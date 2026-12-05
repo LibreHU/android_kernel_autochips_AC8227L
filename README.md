@@ -12,7 +12,7 @@ boots on an AC8227L unit yet.
 | Branch | Kernel | What it is | Why it is here |
 |---|---|---|---|
 | `base/iscle-ac8227l-3.18.119` | 3.18.119 | Iscle's tree: MediaTek ALPS 3.18 with MT8127 files, `arch/arm/configs/ac8227l_defconfig` (project `8227L_demo`, `CONSYS_8127`, Mali-450, LVDS panel `cpt_clap070wp03xg_lvds`, 1280×800) and `arch/arm/boot/dts/8227L_demo.dts`. Full upstream history (3 commits). The author's last commit says "still not building". | **Main base.** Same kernel series as stock (3.18) and already aimed at the AC8227L. |
-| `base/alps-o1-mt6580-3.18.79` | 3.18.79 | MediaTek ALPS 3.18.79 tree for the MT6580 (32-bit Cortex-A7, Mali Utgard), committed as "aosp_8.1" by its author, with build notes in `readme`. Full upstream history (1 commit). | Reference for Android 8.1-era ALPS 3.18 code on a close 32-bit SoC. |
+| `base/alps-o1-mt6580-3.18.79` | 3.18.79 | MediaTek ALPS 3.18.79 tree for the MT6580 (32-bit Cortex-A7, Mali Utgard), committed as "aosp_8.1" by its author, with build notes in `readme`. Full upstream history (1 commit). | Reference for Android 8.1-era ALPS 3.18 code on a close 32-bit SoC. The kernel version matches one of the versions reported for stock units. |
 | `base/amazon-mt8127-3.10.96` | 3.10.96 | Amazon MT8127 kernel as maintained for LineageOS (`cm-14.1`). Snapshot without history; the commit message gives the source commit. | Complete MT8127 drivers that the 3.18 bases lack: connectivity (`combo`, `conn_soc`: WMT, Wi-Fi, BT, GPS, FM) and the Mali-450 driver in `drivers/misc/mediatek/gpu/mt8127/mali`. |
 
 `main` holds this README only.
@@ -37,6 +37,8 @@ boots on an AC8227L unit yet.
   camera, AV-in / TV decoder, MCU link...). They have to come from the stock kernel of a unit.
 - `ac8227l_defconfig` enables `CONFIG_MTK_COMBO_CHIP_CONSYS_8127`, but the Iscle tree has no
   `conn_soc` driver. The amazon-oss tree has one.
+- Both 3.18 bases carry the generic Mali Utgard driver (`drivers/gpu/arm/mali`) with only the
+  ARM reference platform (`platform/arm`). The MT8127 platform code is in the amazon-oss tree.
 - The exact stock kernel version is not confirmed: owners report 3.18.22 and 3.18.79.
   Read `/proc/version` and `/proc/config.gz` on a unit to settle it.
 
