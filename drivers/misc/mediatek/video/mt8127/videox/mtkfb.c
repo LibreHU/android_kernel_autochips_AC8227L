@@ -2879,7 +2879,8 @@ static ssize_t lcd_mipi_write_store(struct device* dev,
 	if (ret != 2)
 		return -EINVAL;
 
-	lcd_mipi_reg_write(mipi_reg,mipi_reg_val);
+	/* lcd_mipi_reg_write() is declared in disp_drv.h but no MT8127 tree implements it */
+	pr_warn("mtkfb: lcd_mipi_write not supported (0x%x 0x%x)\n", mipi_reg, mipi_reg_val);
 
 	return count;
 }

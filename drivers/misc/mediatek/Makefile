@@ -20,6 +20,8 @@ subdir-ccflags-y += -I$(srctree)/drivers/misc/mediatek/include/mt-plat
 subdir-ccflags-y += -I$(srctree)/drivers/mmc/host/mediatek/$(MTK_PLATFORM)
 
 obj-$(CONFIG_MTK_EMI_MPU)	+= emi_mpu/
+# Weak stand-ins for drivers not built for the AC8227L yet (LibreHU)
+obj-$(CONFIG_ARCH_MT8127) += mt8127_stubs.o
 obj-$(CONFIG_MTK_DCS) += mtkdcs/
 obj-$(CONFIG_MTK_BASE_POWER) += base/
 obj-$(CONFIG_MTK_POWER_GS) += power_gs/

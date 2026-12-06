@@ -3304,7 +3304,8 @@ static struct mmc_blk_data *mmc_blk_alloc(struct mmc_card *card)
 		size = card->csd.capacity << (card->csd.read_blkbits - 9);
 	}
 
-#if  defined(CONFIG_ARCH_MT8127) && defined(CONFIG_MTK_EMMC_SUPPORT)
+/* msdc_get_info() (mt_sd_misc.c) is only built without the GPT scheme; with GPT there is no PMT reserve */
+#if  defined(CONFIG_ARCH_MT8127) && defined(CONFIG_MTK_EMMC_SUPPORT) && !defined(CONFIG_MTK_GPT_SCHEME_SUPPORT)
 	if (!mmc_card_sd(card)) {
 		msdc_get_info(EMMC_CARD_BOOT, EMMC_RESERVE, &s_info);
 		l_reserve =  s_info.emmc_reserve;

@@ -155,7 +155,8 @@ static long int get_current_time_us(void)
 
 static void lcm_mdelay(uint32_t ms)
 {
-	udelay(1000 * ms);
+	/* mdelay, not udelay(1000 * ms): ARM refuses constant udelays over 2 ms (__bad_udelay) */
+	mdelay(ms);
 }
 
 void DSI_Enable_Log(bool enable)
