@@ -14,9 +14,11 @@ Rien n'est testé sur une unité. Ce tableau suit la compilation.
 | Démarrage sur une unité | pas essayé |
 
 ## Avant un premier essai
-- **Écran et montage** : il faut le pilote d'écran `cpt_1024_lvds` et les nœuds DT `fstab` / `odm` (sans eux
-  l'ODMDTBO ne s'applique pas et Android ne monte pas `/system`). Détail : [MISSING.md](MISSING.md), section
-  « Affichage et démarrage ».
+- **Écran et montage** (ajoutés le 06/12/2026, pas essayés) : pilote d'écran `cpt_1024_lvds` reconstruit du stock
+  (réglages par défaut 1024 × 600, la metazone n'est pas encore portée), nœuds DT `fstab` / `odm` (sans eux
+  l'ODMDTBO ne s'applique pas et Android ne monte pas `/system`), `clk_ignore_unused` dans la ligne de commande des
+  images. Si l'écran de l'unité n'est pas un 1024 × 600 VESA, il restera faux tant que la metazone n'est pas lue.
+  Détail : [MISSING.md](MISSING.md), section « Affichage et démarrage ».
 - **Signature des images** : les boot.img / recovery.img stock finissent par 256 octets de signature (vérification
   du LK MediaTek : chaînes `verified boot`, états green / yellow / orange / red). Nos images ne l'ont pas : un LK
   verrouillé les refusera probablement. Vérifier d'abord l'état du LK (`fastboot getvar unlocked`, ou l'état
@@ -37,10 +39,11 @@ Rien n'est testé sur une unité. Ce tableau suit la compilation.
 
 ## Remplacés par des stubs faibles (`drivers/misc/mediatek/mt8127_stubs.c`)
 `Enable_BATDRV_LOG`, `mt_get_charger_type` (hôte USB standard), `get_dynamic_period` (période SPM par défaut),
-`vdec_power_on_off` (faux), `mt_irq_dump_status`. Un vrai pilote les remplace dès qu'il est compilé.
+`vdec_power_on_off` (faux), `mt_irq_dump_status`, `MetaZone_Read` (échoue : le pilote d'écran garde ses réglages
+par défaut). Un vrai pilote les remplace dès qu'il est compilé.
 
 ## Manque encore (par rapport au stock)
 Pilotes Autochips (ARM2, metazone, recul, TVD / AV-in, désentrelaceur, réduction de bruit, write channel, TVE,
-chemin LVDS), Jancar (`gpios`, `ir_tv`, `mfi_encrypt`), panneau `CPT_1024_LVDS`, codec TDA7729, device tree AC8227L
+chemin LVDS), Jancar (`gpios`, `ir_tv`, `mfi_encrypt`), codec TDA7729, device tree AC8227L
 (compatibles `mediatek,ac8227l-*`), connectivité hors arbre. Tableau complet, fichier par fichier : [MISSING.md](MISSING.md) ; détail : [STOCK.md](STOCK.md) ; plan :
 [PORTING.md](PORTING.md).

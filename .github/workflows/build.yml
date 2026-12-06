@@ -92,13 +92,15 @@ jobs:
           K=out/arch/arm/boot/zImage-dtb
           [ -f "$K" ] || K=out/arch/arm/boot/zImage
           ST=tools/ac8227l/stock
+          # First tests: keep the display clocks the LK turned on, even if no driver claims them yet
+          EXTRA="clk_ignore_unused"
           # Header v0 like the stock boot.img (tools/ac8227l/mkbootimg.py); boot and recovery partitions are 16 MiB
           # boot partition: this kernel + the stock Android ramdisk
-          python3 tools/ac8227l/mkbootimg.py "$K" $ST/boot_ramdisk_v1.1.80r6.cpio.gz dist/boot_ac8227l.img --size 16777216
+          python3 tools/ac8227l/mkbootimg.py "$K" $ST/boot_ramdisk_v1.1.80r6.cpio.gz dist/boot_ac8227l.img --size 16777216 --cmdline-append "$EXTRA"
           # recovery partition, for testing: same image, so a crash ends with a normal boot on the stock kernel
           cp dist/boot_ac8227l.img dist/recovery_test_ac8227l.img
           # recovery partition: this kernel + the stock recovery ramdisk (stock recovery UI)
-          python3 tools/ac8227l/mkbootimg.py "$K" $ST/recovery_ramdisk_v1.1.80r6.cpio.gz dist/recovery_ac8227l.img --size 16777216
+          python3 tools/ac8227l/mkbootimg.py "$K" $ST/recovery_ramdisk_v1.1.80r6.cpio.gz dist/recovery_ac8227l.img --size 16777216 --cmdline-append "$EXTRA"
           sha256sum dist/* | tee -a dist/BUILD_INFO.txt
 
       - uses: actions/upload-artifact@v4

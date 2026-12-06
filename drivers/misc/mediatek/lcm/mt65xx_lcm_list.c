@@ -45,6 +45,9 @@ LCM_DRIVER *lcm_driver_list[] = {
 #if defined(CPT_CLAP070WP03XG_LVDS)
 	&cpt_clap070wp03xg_lvds_lcm_drv,
 #endif
+#if defined(CPT_1024_LVDS)
+	&cpt_1024_lvds_lcm_drv,
+#endif
 };
 
 unsigned char lcm_name_list[][128] = {
@@ -58,6 +61,9 @@ unsigned char lcm_name_list[][128] = {
 
 #if defined(CPT_CLAP070WP03XG_LVDS)
     "cpt_clap070wp03xg_lvds",
+#endif
+#if defined(CPT_1024_LVDS)
+    "cpt_1024_lvds",
 #endif
 };
 

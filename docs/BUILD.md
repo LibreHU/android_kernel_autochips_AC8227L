@@ -32,6 +32,9 @@ make O=out ARCH=arm SUBARCH=arm TARGET_ARCH=arm CROSS_COMPILE=arm-linux-androide
 ramdisk `0x84000000`, tags `0x86900000`, `buildvariant=user`). Avec le noyau et le ramdisk stock, il redonne le
 boot.img et le recovery.img stock à l'octet près, sauf leur signature finale de 256 octets.
 
+La CI ajoute `clk_ignore_unused` à la ligne de commande (`--cmdline-append`) : pour les premiers essais, le noyau
+ne coupe pas les horloges qu'aucun pilote ne prend (celles de l'écran allumé par le LK, par exemple).
+
 | Image (16 Mio, taille des partitions du scatter stock) | Contenu | Partition |
 |---|---|---|
 | `boot_ac8227l.img` | ce noyau + ramdisk Android stock | `boot` |

@@ -19,6 +19,7 @@
 extern LCM_DRIVER rm68200_hd_dsi_vdo_u17_ctp;
 extern LCM_DRIVER ili9881c_hd_dsi_vdo_sbyh_u19_hsd;
 extern LCM_DRIVER cpt_clap070wp03xg_lvds_lcm_drv;
+extern LCM_DRIVER cpt_1024_lvds_lcm_drv;
 
 #ifdef BUILD_LK
 extern void mdelay(unsigned long msec);

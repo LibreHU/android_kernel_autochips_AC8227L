@@ -450,6 +450,7 @@ typedef struct {
 	unsigned int i2x_edge;
 	unsigned int embsync;
 	unsigned int lvds_tx_en;
+	unsigned int lvds_ve_je_mode;	/* LVDS mapping, 0 VESA, 1 JEIDA (AC8227L stock layout) */
 	unsigned int bit_swap;
 	/* intermediate buffers parameters */
 	unsigned int intermediat_buffer_num;	/* 2..3 */

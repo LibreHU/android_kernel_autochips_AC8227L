@@ -29,6 +29,25 @@
 		reg = <0 0x80000000 0 0x40000000>;
 	};
 
+	/*
+	 * Empty nodes of the stock DT. The LK applies the ODMDTBO overlay through the __symbols__ labels: it
+	 * fills "fstab" (Android mounts /system and /vendor from it) and adds devices under "odm". Without
+	 * these labels the whole overlay fails, the lcm_power_gpio and the touch / audio nodes included.
+	 */
+	firmware {
+		android {
+			compatible = "android,firmware";
+
+			fstab: fstab {
+				compatible = "android,fstab";
+			};
+		};
+	};
+
+	odm: odm {
+		compatible = "simple-bus";
+	};
+
 	cust_accel@0 {
 		compatible = "mediatek,mpu6050g";
 		i2c_num = <2>;

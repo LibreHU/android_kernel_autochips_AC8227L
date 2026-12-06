@@ -1,6 +1,7 @@
 /*
  * Weak stand-ins for functions of MediaTek drivers that are not built for the
- * AC8227L (MT8127) yet: battery / charger, video decoder, MediaTek GIC.
+ * AC8227L (MT8127) yet: battery / charger, video decoder, MediaTek GIC,
+ * Autochips MetaZone.
  * Built-in callers (USB, PMIC charger, SPM, cpufreq, I2C) need the symbols to
  * link. A real driver, once enabled, overrides them.
  *
@@ -40,4 +41,13 @@ bool __weak vdec_power_on_off(void)
 void __weak mt_irq_dump_status(int irq)
 {
 	pr_info("mt_irq_dump_status(%d): not available on this kernel\n", irq);
+}
+
+/*
+ * drivers/misc/autochips/metazone (not ported yet). Non-zero = no value: the LCM driver
+ * (cpt_1024_lvds) keeps its default timings.
+ */
+u32 __weak MetaZone_Read(unsigned int u4Idx, unsigned int *pu4Data)
+{
+	return 1;
 }
