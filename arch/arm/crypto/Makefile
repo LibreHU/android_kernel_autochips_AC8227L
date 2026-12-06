@@ -45,4 +45,5 @@ $(src)/sha256-core.S_shipped: $(src)/sha256-armv4.pl
 	$(call cmd,perl)
 
 
-.PRECIOUS: $(obj)/sha256-core.S
+# Keep generated assembly across builds to avoid unnecessary AES rebuilds.
+.PRECIOUS: $(obj)/sha256-core.S $(obj)/aesbs-core.S
