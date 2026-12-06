@@ -47,11 +47,14 @@ Details and the part-by-part comparison with the stock kernel: [LIBREHU.md](LIBR
 CI: [.github/workflows/build.yml](.github/workflows/build.yml), on every push to `main`.
 
 ```bash
-make O=out ARCH=arm CROSS_COMPILE=arm-linux-androideabi- HOSTCC="gcc -fcommon" mt8127_defconfig
+mkdir -p out
+ARCH=arm CROSS_COMPILE=arm-linux-androideabi- scripts/kconfig/merge_config.sh -O out \
+  arch/arm/configs/mt8127_defconfig arch/arm/configs/ford.config
 make O=out ARCH=arm CROSS_COMPILE=arm-linux-androideabi- HOSTCC="gcc -fcommon" -j"$(nproc)"
 ```
 
-Toolchain: AOSP GCC 4.9 `arm-linux-androideabi` (LineageOS mirror, branch `lineage-17.1`).
+`ford.config` sets the board (`CONFIG_ARCH_MTK_PROJECT="ford"`, Amazon Fire 7 2015: MT8127,
+1024×600 LVDS), the closest board of this tree. Toolchain: AOSP GCC 4.9 `arm-linux-androideabi` (LineageOS mirror, branch `lineage-17.1`).
 Output: `out/arch/arm/boot/zImage`. The CI keeps it with `.config`, `System.map` and the build
 log as artifacts, and in the `latest-main` prerelease. No boot image is packed yet: the kernel
 does not boot on AC8227L units.

@@ -1,6 +1,6 @@
 name: Build AC8227L kernel
 
-# Builds the MT8127 3.10 base of main (mt8127_defconfig) with the AOSP GCC 4.9 ARM toolchain.
+# Builds the MT8127 3.10 base of main (mt8127_defconfig + ford.config) with the AOSP GCC 4.9 ARM toolchain.
 # Output: zImage, .config, System.map and the build log, as artifacts and in the latest-<branch> prerelease.
 # No boot image is packed: the kernel does not boot on AC8227L units yet (README.md).
 
@@ -17,6 +17,9 @@ env:
   TOOLCHAIN_REPO: https://github.com/LineageOS/android_prebuilts_gcc_linux-x86_arm_arm-linux-androideabi-4.9
   TOOLCHAIN_SHA: 0e7d16580dd5fb78734174d56887f1e681d0ee4a
   DEFCONFIG: mt8127_defconfig
+  # Project fragment merged on top: sets CONFIG_ARCH_MTK_PROJECT (board files in arch/arm/mach-mt8127/ford/).
+  # ford = Amazon Fire 7 (2015), MT8127 with a 1024x600 LVDS panel, the closest board of this tree.
+  PROJECT_CONFIG: ford.config
   # make arguments. Each make also gets HOSTCC="gcc -fcommon": scripts/dtc of 3.10 defines yylloc twice, which host
   # GCC >= 10 refuses at link time.
   KMAKE: ARCH=arm CROSS_COMPILE=arm-linux-androideabi-
@@ -60,7 +63,9 @@ jobs:
           arm-linux-androideabi-gcc --version | head -1
           # The 3.10 Makefile does not create the O= directory
           mkdir -p out
-          make O=out $KMAKE HOSTCC="gcc -fcommon" "$DEFCONFIG"
+          ARCH=arm CROSS_COMPILE=arm-linux-androideabi- scripts/kconfig/merge_config.sh -O out \
+            "arch/arm/configs/$DEFCONFIG" "arch/arm/configs/$PROJECT_CONFIG"
+          grep '^CONFIG_ARCH_MTK_PROJECT=' out/.config
 
       - name: Build
         run: |
@@ -101,7 +106,7 @@ jobs:
             echo
             echo "Build check only: this kernel does not boot on AC8227L units yet. Do not flash it."
             echo
-            echo "- \`zImage\`: kernel (mt8127_defconfig)"
+            echo "- \`zImage\`: kernel (mt8127_defconfig + ford.config)"
             echo "- \`config\`, \`System.map\`, \`build.log\`, \`BUILD_INFO.txt\`"
           } > notes.md
           git tag -f "$TAG" "$GITHUB_SHA"
