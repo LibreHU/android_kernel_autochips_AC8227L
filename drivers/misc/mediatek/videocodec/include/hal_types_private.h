@@ -14,11 +14,6 @@
 #ifndef _HAL_TYPES_PRIVATE_H_
 #define _HAL_TYPES_PRIVATE_H_
 
-#define DumpReg__   /* /< Dump Reg for debug */
-#ifdef DumpReg__
-#include <stdio.h>
-#endif
-
 #include "val_types_private.h"
 #include "hal_types_public.h"
 
@@ -159,9 +154,7 @@ typedef struct _HAL_HANDLE_T_ {
 	VAL_DRIVER_TYPE_T    driverType;    /* /< driverType */
 	VAL_UINT32_T    u4TimeOut;          /* /< u4TimeOut */
 	VAL_UINT32_T    u4FrameCount;       /* /< u4FrameCount */
-#ifdef DumpReg__
-	FILE *pf_out;
-#endif
+	void *pf_out;                  /* opaque debug output handle */
 	VAL_BOOL_T      bProfHWTime;        /* /< bProfHWTime */
 	VAL_UINT64_T    u8HWTime[2];        /* /< u8HWTime */
 } HAL_HANDLE_T;
