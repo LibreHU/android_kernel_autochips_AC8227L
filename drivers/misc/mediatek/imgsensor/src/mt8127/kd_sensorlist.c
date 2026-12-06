@@ -1564,6 +1564,7 @@ inline static int adopt_CAMERA_HW_Close(void)
     return 0;
 }	/* adopt_CAMERA_HW_Close() */
 /* DTS2016121315044 ywx429347 20161213 begin */
+#ifdef KDIMGSENSORIOC_X_SET_HARDWARE_INFO /* Huawei ioctl, not defined for the AC8227L */
 static  int kdSensorSetHardwareInfo(sensor_version *pbuf)
 {
     int ret  = 0;
@@ -1586,7 +1587,34 @@ static  int kdSensorSetHardwareInfo(sensor_version *pbuf)
      }
     return ret;
 }
+#endif
 /* DTS2016121315044 ywx429347 20161213 end */
+
+/*******************************************************************************
+* kdGetSignalStatus: video signal of an analog decoder (TP9950 / TP9951), like the stock Jancar kernel.
+* *pStatus = value of SensorGetSignalStatus() (TP9950: 2 = locked, 1 = no lock); returns ERROR_INVALID_PARA (7)
+* when a driver reports 0.
+********************************************************************************/
+static int kdGetSignalStatus(u32 *pStatus)
+{
+	u32 i, status = 0;
+	int ret = 0;
+
+	if (pStatus == NULL)
+		return -EFAULT;
+	for (i = KDIMGSENSOR_INVOKE_DRIVER_0; i < KDIMGSENSOR_MAX_INVOKE_DRIVERS; i++) {
+		if (g_bEnableDriver[i] && g_pInvokeSensorFunc[i] &&
+		    g_pInvokeSensorFunc[i]->SensorGetSignalStatus) {
+			status = g_pInvokeSensorFunc[i]->SensorGetSignalStatus();
+			if (status == 0) {
+				PK_DBG("[kdGetSignalStatus] driver %d: no signal status\n", i);
+				ret = ERROR_INVALID_PARA;
+			}
+		}
+	}
+	*pStatus = status;
+	return ret;
+}
 
 
 /*******************************************************************************
@@ -1673,8 +1701,13 @@ static long CAMERA_HW_Ioctl(
         case KDIMGSENSORIOC_X_SET_SHUTTER_GAIN_WAIT_DONE:
             i4RetValue = kdSensorSetExpGainWaitDone((int*)pBuff);
             break;
+#ifdef KDIMGSENSORIOC_X_SET_HARDWARE_INFO
         case KDIMGSENSORIOC_X_SET_HARDWARE_INFO:
             i4RetValue = kdSensorSetHardwareInfo((sensor_version*)pBuff);
+            break;
+#endif
+        case KDIMGSENSORIOC_X_GET_SIGNAL_STATUS:
+            i4RetValue = kdGetSignalStatus((u32 *)pBuff);
             break;
 /* DTS2016121315044 ywx429347 20161213 end*/
 		    

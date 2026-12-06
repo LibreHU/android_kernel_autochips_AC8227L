@@ -10,6 +10,7 @@ Rien n'est testé sur une unité. Ce tableau suit la compilation.
 | `zImage-dtb` | OK : 5 878 678 octets, DTB ajouté `ac8227l_dtbo` ; `Linux version 3.18.79-g34a65672 (dokt@librehu) (gcc version 4.9.x 20150123 (prerelease))` |
 | Images boot / recovery de test | `9478c2e` : `boot_ac8227l.img`, `recovery_test_ac8227l.img`, `recovery_ac8227l.img` (ramdisks stock, [BUILD.md](BUILD.md)) |
 | Boot menu | à faire ([PORTING.md](PORTING.md)) |
+| Caméra de recul TP9950 / TP9951 (`tp9950_yuv`, `MTK_IMGSENSOR`) | ajoutée, attend la CI ([CAMERA.md](CAMERA.md)) |
 | Démarrage sur une unité | pas essayé |
 
 ## Avant un premier essai
@@ -27,7 +28,6 @@ Rien n'est testé sur une unité. Ce tableau suit la compilation.
 | Option | Raison | À faire |
 |---|---|---|
 | `MTK_GPU_SUPPORT` (Mali-450) | en-têtes GED / Mali MT8127 absents (`mt_gpufreq.h`, `platform_pmm.h`) | colle Mali Utgard MT8127 |
-| `MTK_IMGSENSOR` | `SENSOR_DRVNAME_*` / `sensor_version` absents pour MT8127 | capteur `tp9950_yuv` du stock (`CUSTOM_KERNEL_IMGSENSOR`) |
 | `MTK_VIDEOCODEC_DRIVER` | `hal_types_private.h` inclut `stdio.h` | corriger l'en-tête |
 | `MTK_USBFSH` | `musbfsh_core.h` absent | USB 1.1 (port 2) |
 | `MTK_CONN_MD`, `MTK_CONN_LTE_IDC_SUPPORT` | pas de modem sur un autoradio (le stock les a aussi coupés) | rien |

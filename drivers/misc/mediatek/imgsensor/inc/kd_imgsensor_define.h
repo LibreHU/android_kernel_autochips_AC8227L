@@ -453,6 +453,27 @@ typedef struct {
 	MUINT32 Custom5DelayFrame;
 	MUINT16 SensorGrabStartX;
 	MUINT16 SensorGrabStartY;
+	/* per scenario grab start, as in the stock Jancar AC8227L kernel (camera HAL ABI, 216 bytes struct) */
+	MUINT16 SensorGrabStartX_PRV;
+	MUINT16 SensorGrabStartY_PRV;
+	MUINT16 SensorGrabStartX_CAP;
+	MUINT16 SensorGrabStartY_CAP;
+	MUINT16 SensorGrabStartX_VD;
+	MUINT16 SensorGrabStartY_VD;
+	MUINT16 SensorGrabStartX_VD1;
+	MUINT16 SensorGrabStartY_VD1;
+	MUINT16 SensorGrabStartX_VD2;
+	MUINT16 SensorGrabStartY_VD2;
+	MUINT16 SensorGrabStartX_CST1;
+	MUINT16 SensorGrabStartY_CST1;
+	MUINT16 SensorGrabStartX_CST2;
+	MUINT16 SensorGrabStartY_CST2;
+	MUINT16 SensorGrabStartX_CST3;
+	MUINT16 SensorGrabStartY_CST3;
+	MUINT16 SensorGrabStartX_CST4;
+	MUINT16 SensorGrabStartY_CST4;
+	MUINT16 SensorGrabStartX_CST5;
+	MUINT16 SensorGrabStartY_CST5;
 	MUINT16 SensorDrivingCurrent;
 	MUINT8 SensorMasterClockSwitch;
 	MUINT8 AEShutDelayFrame;    /* The frame of setting shutter default 0 for TG int */
@@ -461,6 +482,11 @@ typedef struct {
 	MUINT8 FrameTimeDelayFrame; /* The delay frame of setting frame length  */
 	MUINT8 MIPIDataLowPwr2HighSpeedTermDelayCount;
 	MUINT8 MIPIDataLowPwr2HighSpeedSettleDelayCount;
+	MUINT8 MIPIDataLowPwr2HSSettleDelayM0;
+	MUINT8 MIPIDataLowPwr2HSSettleDelayM1;
+	MUINT8 MIPIDataLowPwr2HSSettleDelayM2;
+	MUINT8 MIPIDataLowPwr2HSSettleDelayM3;
+	MUINT8 MIPIDataLowPwr2HSSettleDelayM4;
 	MUINT8 MIPICLKLowPwr2HighSpeedTermDelayCount;
 	MUINT8 SensorWidthSampling;
 	MUINT8 SensorHightSampling;
@@ -478,6 +504,11 @@ typedef struct {
 	MUINT8 PDAF_Support;
 	MUINT8 HDR_Support;/*0: NO HDR, 1: iHDR, 2:mvHDR, 3:zHDR*/
 	MUINT8 DPCM_INFO;
+	MUINT8 IMGSENSOR_DPCM_TYPE_PRE;
+	MUINT8 IMGSENSOR_DPCM_TYPE_CAP;
+	MUINT8 IMGSENSOR_DPCM_TYPE_VD;
+	MUINT8 IMGSENSOR_DPCM_TYPE_VD1;
+	MUINT8 IMGSENSOR_DPCM_TYPE_VD2;
 	MUINT8 PerFrameCTL_Support;
 	SENSOR_SCAM_DATA_CHANNEL_ENUM SCAM_DataNumber;
 	MUINT8 SCAM_DDR_En;
@@ -489,7 +520,8 @@ typedef struct {
 	MUINT32 SensorMIPIDeskew;
 	MUINT16 SensorHorFOV;
 	MUINT16 SensorVerFOV;
-	MUINT16 SensorOrientation;
+	MUINT32 SensorOrientation;
+	MUINT32 SensorModuleID;
 } ACDK_SENSOR_INFO_STRUCT, *PACDK_SENSOR_INFO_STRUCT;
 
 typedef struct {
@@ -1073,6 +1105,8 @@ typedef struct {
 	MUINT32(*SensorFeatureControl)(MSDK_SENSOR_FEATURE_ENUM FeatureId, MUINT8 *pFeaturePara, MUINT32 *pFeatureParaLen);
 	MUINT32(*SensorControl)(MSDK_SCENARIO_ID_ENUM ScenarioId, MSDK_SENSOR_EXPOSURE_WINDOW_STRUCT *pImageWindow, MSDK_SENSOR_CONFIG_STRUCT *pSensorConfigData);
 	MUINT32(*SensorClose)(void);
+	/* TP9950 / TP9951 analog decoders: video signal present (KDIMGSENSORIOC_X_GET_SIGNAL_STATUS) */
+	MUINT32(*SensorGetSignalStatus)(void);
 #if 1 /* isp suspend resume patch */
 	MSDK_SCENARIO_ID_ENUM ScenarioId;
 	MSDK_SENSOR_EXPOSURE_WINDOW_STRUCT imageWindow;

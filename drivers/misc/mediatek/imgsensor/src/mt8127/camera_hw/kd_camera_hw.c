@@ -32,6 +32,9 @@
 #define PK_XLOG_INFO(fmt, args...)
 #endif
 /*DTS2017010701583  by yangyale/ywx429347 begin */
+/* TP9950 / TP9951 decoder: reset pin of camera 1, as wired on Jancar AC8227L boards */
+#define TP9950_PIN_IDX 1
+
 #define REAR_CAMERA_IDX  0
 #define FRONT_CAMERA_IDX 1
 /*DTS2017010701583  by yangyale/ywx429347 end */
@@ -196,7 +199,7 @@ bool _hwPowerOnCnt(int PinIdx, KD_REGULATOR_TYPE_T powerId, int powerVolt, char 
 			cntVCAMA += 1;
 		else if (powerId == VCAMIO)
 			cntVCAMIO += 1;
-		else if (powerId == VCAMIO)
+		else if (powerId == VCAMAF)
 			cntVCAMAF += 1;
 		else if (powerId == SUB_VCAMD)
 			cntVCAMD_SUB += 1;
@@ -270,6 +273,7 @@ int kdCISModulePowerOn(CAMERA_DUAL_CAMERA_SENSOR_ENUM SensorIdx, char *currSenso
 #define IDX_PS_ON   2
 #define IDX_PS_OFF  3
 
+#define VOL_3300 3300000
 #define VOL_2800 2800000
 #define VOL_1800 1800000
 #define VOL_1500 1500000
@@ -320,7 +324,31 @@ int kdCISModulePowerOn(CAMERA_DUAL_CAMERA_SENSOR_ENUM SensorIdx, char *currSenso
 
 		ISP_MCLK1_EN(1);
 
-		if ((pinSetIdx==0) && currSensorName && (0 == strcmp(SENSOR_DRVNAME_OV5647_RAW, currSensorName))) {
+		if (currSensorName && (0 == strcmp(SENSOR_DRVNAME_TP9950_YUV, currSensorName))) {
+			/* TP9950 / TP9951: same order, voltages and reset pulse as the stock Jancar AC8227L kernel */
+			if (TRUE != _hwPowerOnCnt(TP9950_PIN_IDX, VCAMIO, VOL_1800, mode_name)) {
+				PK_DBG("[CAMERA SENSOR] Fail to enable IO power (VCAM_IO), power id = %d\n", VCAMIO);
+				goto _kdCISModulePowerOn_exit_;
+			}
+			if (TRUE != _hwPowerOnCnt(TP9950_PIN_IDX, VCAMD, VOL_1200, mode_name)) {
+				PK_DBG("[CAMERA SENSOR] Fail to enable digital power (VCAM_D), power id = %d\n", VCAMD);
+				goto _kdCISModulePowerOn_exit_;
+			}
+			if (TRUE != _hwPowerOnCnt(TP9950_PIN_IDX, VCAMA, VOL_1200, mode_name)) {
+				PK_DBG("[CAMERA SENSOR] Fail to enable analog power (VCAM_A), power id = %d\n", VCAMA);
+				goto _kdCISModulePowerOn_exit_;
+			}
+			if (TRUE != _hwPowerOnCnt(TP9950_PIN_IDX, VCAMAF, VOL_3300, mode_name)) {
+				PK_DBG("[CAMERA SENSOR] Fail to enable AF power (VCAM_AF), power id = %d\n", VCAMAF);
+				goto _kdCISModulePowerOn_exit_;
+			}
+			udelay(100);
+			/* the stock driver ends with the reset pin low */
+			mtkcam_gpio_set(TP9950_PIN_IDX, CAMRST, 1);
+			mdelay(50);
+			mtkcam_gpio_set(TP9950_PIN_IDX, CAMRST, 0);
+			mdelay(50);
+		} else if ((pinSetIdx==0) && currSensorName && (0 == strcmp(SENSOR_DRVNAME_OV5647_RAW, currSensorName))) {
 			/* First Power Pin low and Reset Pin Low */
 			if (GPIO_CAMERA_INVALID != pinSet[pinSetIdx][IDX_PS_CMRST])
 				mtkcam_gpio_set(pinSetIdx, CAMRST, pinSet[pinSetIdx][IDX_PS_CMRST + IDX_PS_OFF]);
@@ -708,7 +736,26 @@ int kdCISModulePowerOn(CAMERA_DUAL_CAMERA_SENSOR_ENUM SensorIdx, char *currSenso
 	} else { /* power OFF */
 		PK_DBG("[PowerOFF]pinSetIdx:%d\n", pinSetIdx);
 		ISP_MCLK1_EN(0);
-		if (pinSetIdx == 0 && currSensorName && (0 == strcmp(currSensorName, SENSOR_DRVNAME_OV5647_RAW))) {
+		if (currSensorName && (0 == strcmp(currSensorName, SENSOR_DRVNAME_TP9950_YUV))) {
+			/* TP9950 / TP9951: as the stock kernel, reset low then D, A, IO, AF off */
+			mtkcam_gpio_set(TP9950_PIN_IDX, CAMRST, 0);
+			if (TRUE != _hwPowerDownCnt(TP9950_PIN_IDX, VCAMD, mode_name)) {
+				PK_DBG("[CAMERA SENSOR] Fail to OFF digital power (VCAM_D), power id = %d\n", VCAMD);
+				goto _kdCISModulePowerOn_exit_;
+			}
+			if (TRUE != _hwPowerDownCnt(TP9950_PIN_IDX, VCAMA, mode_name)) {
+				PK_DBG("[CAMERA SENSOR] Fail to OFF analog power (VCAM_A), power id = %d\n", VCAMA);
+				goto _kdCISModulePowerOn_exit_;
+			}
+			if (TRUE != _hwPowerDownCnt(TP9950_PIN_IDX, VCAMIO, mode_name)) {
+				PK_DBG("[CAMERA SENSOR] Fail to OFF IO power (VCAM_IO), power id = %d\n", VCAMIO);
+				goto _kdCISModulePowerOn_exit_;
+			}
+			if (TRUE != _hwPowerDownCnt(TP9950_PIN_IDX, VCAMAF, mode_name)) {
+				PK_DBG("[CAMERA SENSOR] Fail to OFF AF power (VCAM_AF), power id = %d\n", VCAMAF);
+				goto _kdCISModulePowerOn_exit_;
+			}
+		} else if (pinSetIdx == 0 && currSensorName && (0 == strcmp(currSensorName, SENSOR_DRVNAME_OV5647_RAW))) {
 			/* Set Power Pin low and Reset Pin Low */
 			if (GPIO_CAMERA_INVALID != pinSet[pinSetIdx][IDX_PS_CMRST])
 				mtkcam_gpio_set(pinSetIdx, CAMRST, pinSet[pinSetIdx][IDX_PS_CMRST + IDX_PS_OFF]);

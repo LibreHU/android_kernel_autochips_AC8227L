@@ -96,6 +96,8 @@
 #define KDIMGSENSORIOC_X_GET_ISP_CLK                _IOWR(IMGSENSORMAGIC, 80, u32)
 /* Get CSI CLK */
 #define KDIMGSENSORIOC_X_GET_CSI_CLK                _IOWR(IMGSENSORMAGIC, 85, u32)
+/* Get video signal status of an analog camera decoder (TP9950 / TP9951), as in the stock Jancar AC8227L kernel */
+#define KDIMGSENSORIOC_X_GET_SIGNAL_STATUS          _IOR(IMGSENSORMAGIC, 90, u32)
 
 #ifdef CONFIG_COMPAT
 #define COMPAT_KDIMGSENSORIOC_X_GET_CONFIG_INFO    _IOWR(IMGSENSORMAGIC, 5, COMPAT_IMGSENSOR_GET_CONFIG_INFO_STRUCT)
@@ -117,6 +119,9 @@
 /*SP*/
 #define SP2508_SENSOR_ID                        0x2508
 #define SP5409_SENSOR_ID                        0x5409
+/*TP (Techpoint analog HD decoders, rear camera of Jancar AC8227L units)*/
+#define TP9950_SENSOR_ID                        0x2850
+#define TP9951_SENSOR_ID                        0x2860
 
 /* CAMERA DRIVER NAME */
 #define CAMERA_HW_DEVNAME                       "kd_camera_hw"
@@ -127,6 +132,17 @@
 /*SP*/
 #define SENSOR_DRVNAME_SP2508_MIPI_RAW          "sp2508mipiraw"
 #define SENSOR_DRVNAME_SP5409_MIPI_RAW          "sp5409mipiraw"
+/*TP*/
+#define SENSOR_DRVNAME_TP9950_YUV               "tp9950_yuv"
+/* names compared in camera_hw/kd_camera_hw.c (sensors of the MT8127 base tree, not on Jancar boards) */
+#define SENSOR_DRVNAME_OV5647_RAW               "ov5647"
+#define SENSOR_DRVNAME_OV2659_YUV               "ov2659yuv"
+#define SENSOR_DRVNAME_OV5648_MIPI_RAW          "ov5648mipi"
+#define SENSOR_DRVNAME_SP2518_YUV               "sp2518yuv"
+#define SENSOR_DRVNAME_SP2509_MIPI_RAW          "sp2509mipiraw"
+#define SENSOR_DRVNAME_SP2509_REAR_MIPI_RAW     "sp2509rearmipiraw"
+#define SENSOR_DRVNAME_GC2375_MIPI_RAW          "gc2375mipiraw"
+#define SENSOR_DRVNAME_GC2375_REAR_MIPI_RAW     "gc2375rearmipiraw"
 
 /*******************************************************************************
 *
