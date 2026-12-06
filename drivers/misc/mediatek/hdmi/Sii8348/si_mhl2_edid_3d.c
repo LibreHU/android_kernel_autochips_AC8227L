@@ -79,6 +79,11 @@ timing_mode_from_data_sheet_t timing_modes_from_data_sheet[]=
 	,{2750,1125, 74250000,{0,0},"1080p,24/30"}
 	,{2640,1125,148500000,{0,0},"1080p50"}
 	,{2200,1125,148500000,{0,0},"1080p60"}
+#ifdef MHL2_ENHANCED_MODE_SUPPORT
+	,{1650,2250, 89100000,{0,0},"4Kp24"} //,{1650,2250, 89100000,{0,0},"4Kp24"}
+	,{1474,2250, 99500000,{0,0},"4Kp30"} //,{1474,2250, 89100000,{0,0},"4Kp30"}
+	,{1760,2250, 99000000,{0,0},"4Kp25"} //,{1474,2250, 89100000,{0,0},"4Kp30"}
+#endif // MHL2_ENHANCED_MODE_SUPPORT
 };
 
 void display_timing_enumeration_begin(edid_3d_data_p mhl_edid_3d_data)
@@ -211,6 +216,14 @@ VIC_info_t VIC_info[]=
 	,CEA_861_D_VIC_info_entry(62,1280, 720,370,30, 30000 ,iar_16_to_9  ,vsm_progressive,par_1_to_1             ,vif_dual_frame_rate  ,0,0)
 	,CEA_861_D_VIC_info_entry(63,1920,1080,280,45,120000 ,iar_16_to_9  ,vsm_progressive,par_1_to_1             ,vif_dual_frame_rate  ,0,0)
 	,CEA_861_D_VIC_info_entry(64,1920,1080,280,45,100000 ,iar_16_to_9  ,vsm_progressive,par_1_to_1             ,vif_single_frame_rate,0,0)
+#ifdef MHL2_ENHANCED_MODE_SUPPORT
+	// Actually use the slot for VIC number 93
+	,CEA_861_D_VIC_info_entry(65,1280,2160,370,90, 24000 ,iar_16_to_9	,vsm_progressive,par_1_to_1 			,vif_single_frame_rate,0,0)
+	// Actually use the slot for VIC number 94
+	,CEA_861_D_VIC_info_entry(66,1280,2160,480,90, 25000 ,iar_16_to_9	,vsm_progressive,par_1_to_1 			,vif_single_frame_rate,0,0)
+	// Actually use the slot for VIC number 95
+	,CEA_861_D_VIC_info_entry(67,1280,2160,194,90, 30000 ,iar_16_to_9	,vsm_progressive,par_1_to_1 			,vif_single_frame_rate,0,0)
+#endif // MHL2_ENHANCED_MODE_SUPPORT
 
 };
 
@@ -387,86 +400,43 @@ PMHL2_video_descriptor_t pMHL2_video_descriptor = p_MHL2_video_descriptor_parm;
 
 	return ret_val;
 }
-#ifdef PRUNE_EDID
+
 void si_mhl_tx_prune_dtd_list(edid_3d_data_p mhl_edid_3d_data,
 							  P_18_byte_descriptor_u p_desc,uint8_t limit)
 {
 	uint8_t i;
 	uint8_t number_that_we_pruned = 0;
-	#define DTD_Demoresolution
-	#ifdef DTD_Demoresolution
-	const uint8_t DemodetailTiming [18]={0x01,  0x1D,  0x00,  0x72,  0x51, 0xD0,  0x1E,  0x20,  0x6E,  0x28,  0x55,  0x00,  0xC4,  0x8E,  0x21,  0x00,  0x00,  0x1E};
-	//extern void *memcpy(void *dest, const void *src,  uint8_t n);
-	#endif
-
 	MHL_TX_EDID_INFO(mhl_edid_3d_data->dev_context,"limit: %d\n",(uint16_t)limit);
-	MHL_TX_EDID_INFO(mhl_edid_3d_data->dev_context," si_peer_supports_packed_pixel(mhl_edid_3d_data->dev_context) :0x%02x\n",   (uint16_t) si_peer_supports_packed_pixel(mhl_edid_3d_data->dev_context) );
-	  if (limit&&(! si_peer_supports_packed_pixel(mhl_edid_3d_data->dev_context) ))
-    {
-        for (i = 0 ; i < limit -1 ; ++i)
-        {
-        	TX_PRUNE_PRINT(("limit4444: %d,i=%d,(p_desc->dtd.pixel_clock_high):0x%02x, si_peer_supports_packed_pixel(mhl_edid_3d_data->dev_context) :0x%02x\n",
-        		(uint16_t)limit,i,(uint16_t)(p_desc->dtd.pixel_clock_high),(uint16_t) si_peer_supports_packed_pixel(mhl_edid_3d_data->dev_context) ));
-		//DumpEdidBlock(pEdidBlock0,sizeof(*pEdidBlock0));
-
-		if ((0 != p_desc->dtd.pixel_clock_low) || (0 != p_desc->dtd.pixel_clock_high))
-	            {
-	                if ((0 == p_desc->dtd.horz_active_7_0)&&(0 == p_desc->dtd.horz_active_blanking_high.horz_blanking_11_8))
-	                {
-	                P_18_byte_descriptor_u pHolder=p_desc,pNextDesc = p_desc+1;
-	                uint8_t j;
-	                    number_that_we_pruned++;
-	                    for (j = i+1; j < limit ; ++j)
-	                    {TX_PRUNE_PRINT(("limit555555: %d, i=%d, j=%d\n",(uint16_t)limit,i,j));
-	                        // move the rest of the entries one by one
-	                        *p_desc++ = *pNextDesc++;
-	                    }
-	                    // re-consider the new occupant of the i'th entry on the next iteration
-	                    //i--;
-	                    p_desc=pHolder;
-	                }
-	            }
-			if ((p_desc->dtd.pixel_clock_high>0x20)&&(! si_peer_supports_packed_pixel(mhl_edid_3d_data->dev_context) ))
-				#ifndef DTD_Demoresolution
-				{
-					P_18_byte_descriptor_u pNextDesc = p_desc+1;//pHolder=p_desc,
+	if (limit) {
+		for (i = 0 ; i < limit -1 ; ++i) {
+			if ((0 != p_desc->dtd.pixel_clock_low) || (0 != p_desc->dtd.pixel_clock_high)) {
+				if ((0 == p_desc->dtd.horz_active_7_0)&&(0 == p_desc->dtd.horz_active_blanking_high.horz_active_11_8)) {
+					P_18_byte_descriptor_u p_holder=p_desc,p_next_desc = p_desc+1;
 					uint8_t j;
 					number_that_we_pruned++;
-					for (j = i+1; j < limit ; ++j)
-					{
-						//TX_PRUNE_PRINT(("limit6666666: %d,*p_desc:0x%02x\n",(uint16_t)limit,*p_desc));
-						// move the rest of the entries one by one
-						*p_desc++ = *pNextDesc++;
+					for (j = i+1; j < limit ; ++j) {
+						/* move the rest of the entries one by one */
+						*p_desc++ = *p_next_desc++;
 					}
-					// re-consider the new occupant of the i'th entry on the next iteration
+					/* re-consider the new occupant of the i'th entry on the next iteration */
 					i--;
-					//p_desc=pHolder;
-               		 }
-				#else
-				{
-					//TX_PRUNE_PRINT(("limit6666666: %d,*p_desc:0x%02x\n",(uint16_t)limit,*p_desc));
-				        memcpy(p_desc, &DemodetailTiming[0],18);				   
+					p_desc=p_holder;
 				}
-				#endif
-	
-        }
-        TX_PRUNE_PRINT(("limit2: %d\n",(uint16_t)limit));
-        // at this point "i" holds the value of mhlTxConfig.svdDataBlockLength-1
-        //  and p_desc points to the last entry in the list
-        for (;number_that_we_pruned >0;--number_that_we_pruned,--p_desc)
-        {
-        uint8_t *pu8Temp = (uint8_t *)p_desc;
-        uint8_t size;
-
-            for (size = sizeof(*p_desc); size > 0; --size)
-            {TX_PRUNE_PRINT(("*pu8Temp: %d\n",(uint16_t)*pu8Temp));
-                *pu8Temp++ = 0;
 			}
-        }
-        TX_PRUNE_PRINT(("limit3: %d\n",(uint16_t)limit));
-    }
+		}
+		/* at this point "i" holds the value of mhl_edid_3d_data->svddata_block_length-1 
+			and p_desc points to the last entry in the list 
+		*/
+		for (;number_that_we_pruned >0;--number_that_we_pruned,--p_desc) {
+			uint8_t *pu8_temp = (uint8_t *)p_desc;
+			uint8_t size;
+
+			for (size = sizeof(*p_desc); size > 0; --size) {
+				*pu8_temp-- = 0;
+			}
+		}
+	}
 }
-#endif
 
 
 /*
@@ -515,7 +485,7 @@ static bool si_mhl_tx_parse_detailed_timing_descriptor(
 
 				for (i = 0; i < 13; i++) {
 // TODO: FD, TBI
-					printk("%c", p_desc->name.ascii_name[i]); /* Display monitor name */
+					pr_debug("%c", p_desc->name.ascii_name[i]); /* Display monitor name */
 #if 0
 					MHL_TX_EDID_INFO(mhl_edid_3d_data->dev_context,
 							"%c", p_desc->name.ascii_name[i]); /* Display monitor name */
@@ -716,12 +686,11 @@ static bool si_mhl_tx_parse_detailed_timing_descriptor(
 	return true;
 }
 
+/*
 static uint8_t si_mhl_tx_parse_861_long_descriptors(edid_3d_data_p mhl_edid_3d_data,uint8_t *p_EDID_block_data)
 {
 	PCEA_extension_t p_CEA_extension = (PCEA_extension_t)p_EDID_block_data;
 
-
-	/* per CEA-861-D, table 27 */
 	if (!p_CEA_extension->byte_offset_to_18_byte_descriptors) {
 		MHL_TX_DBG_ERR(mhl_edid_3d_data->dev_context,
 				"EDID -> No Detailed Descriptors\n");
@@ -757,8 +726,8 @@ static uint8_t si_mhl_tx_parse_861_long_descriptors(edid_3d_data_p mhl_edid_3d_d
 	}
 
 }
+*/
 
-#ifdef PRUNE_EDID
 static void si_mhl_tx_prune_edid(edid_3d_data_p mhl_edid_3d_data)
 {
 	PEDID_block0_t p_EDID_block_0 = (PEDID_block0_t)&mhl_edid_3d_data->EDID_block_data[0];
@@ -1192,17 +1161,16 @@ static void si_mhl_tx_prune_edid(edid_3d_data_p mhl_edid_3d_data)
 
 
 	/*
-		TODO: adjust all pointers into the EDID along the way of pruning the contents, instead of re-parsing here
+		can be optimized: adjust all pointers into the EDID along the way of pruning the contents, instead of re-parsing here
 	*/
 #ifndef EDID_PASSTHROUGH //(
     if (0 == si_mhl_tx_drv_set_upstream_edid(mhl_edid_3d_data->drv_context,mhl_edid_3d_data->EDID_block_data,2*EDID_BLOCK_SIZE))
 #endif //)
 	{
 		SET_3D_FLAG(mhl_edid_3d_data,FLAGS_EDID_READ_DONE)
-		si_mhl_tx_drv_enable_video_path(mhl_edid_3d_data->drv_context);	// TODO: FD, TBI, debug?
+		//si_mhl_tx_drv_enable_video_path(mhl_edid_3d_data->drv_context);
 	}
 }
-#endif
 /*
 */
 static uint8_t IsQualifiedMhlVIC(edid_3d_data_p mhl_edid_3d_data,uint8_t VIC,PMHL2_video_descriptor_t p_mhl2_video_descriptor)
@@ -1496,13 +1464,9 @@ static void si_mhl_tx_display_timing_enumeration_end(edid_3d_data_p mhl_edid_3d_
 	/* notify the app (board specific) layer */
 	display_timing_enumeration_end(mhl_edid_3d_data);
 	SET_3D_FLAG(mhl_edid_3d_data,FLAGS_BURST_3D_DONE);
-	#ifdef PRUNE_EDID
 	si_mhl_tx_prune_edid(mhl_edid_3d_data);
-	#else
-	SET_3D_FLAG(mhl_edid_3d_data,FLAGS_EDID_READ_DONE)
-	si_mhl_tx_drv_enable_video_path(mhl_edid_3d_data->drv_context);	// //TODO: FD, TBI, debug?
-	#endif
 }
+
 
 static void CheckForAll3DBurstDone(edid_3d_data_p mhl_edid_3d_data)
 {
@@ -1783,6 +1747,7 @@ if (p_EDID_block_0->group.et##width##x##height##_##refresh##Hz##progressive) { \
 	} \
 }
 
+/*
 static void si_mhl_tx_parse_established_timing (edid_3d_data_p mhl_edid_3d_data,PEDID_block0_t p_EDID_block_0)
 {
 
@@ -1811,7 +1776,6 @@ static void si_mhl_tx_parse_established_timing (edid_3d_data_p mhl_edid_3d_data,
 	DUMP_OFFSET(mhl_edid_3d_data, EDID_block0_t,white_x);
 	DUMP_OFFSET(mhl_edid_3d_data, EDID_block0_t,white_y);
 
-	/* MHL cannot support these modes, so prune them */
 	p_EDID_block_0->established_timings_II.et1280x1024_75Hz = 0;
 	p_EDID_block_0->manufacturers_timings.et1152x870_75Hz = 0;
 
@@ -1820,9 +1784,7 @@ static void si_mhl_tx_parse_established_timing (edid_3d_data_p mhl_edid_3d_data,
 	MHL_TX_EDID_INFO(mhl_edid_3d_data->dev_context,
 			"===========================\n");
 
-
-	DUMP_OFFSET(mhl_edid_3d_data, EDID_block0_t,established_timings_I) /* no semicolon needed here ... ... see macro */
-	/* Parse Established Timing Byte #0 */
+	DUMP_OFFSET(mhl_edid_3d_data, EDID_block0_t,established_timings_I) 
 	DUMP_ESTABLISHED_TIMING(mhl_edid_3d_data, established_timings_I,720,400,70,)
 	DUMP_ESTABLISHED_TIMING(mhl_edid_3d_data, established_timings_I,720,400,88,)
 	DUMP_ESTABLISHED_TIMING(mhl_edid_3d_data, established_timings_I,640,480,60,)
@@ -1832,9 +1794,6 @@ static void si_mhl_tx_parse_established_timing (edid_3d_data_p mhl_edid_3d_data,
 	DUMP_ESTABLISHED_TIMING(mhl_edid_3d_data, established_timings_I,800,600,56,)
 	DUMP_ESTABLISHED_TIMING(mhl_edid_3d_data, established_timings_I,800,600,60,)
 
-	/* Parse Established Timing Byte #1: */
-
-	DUMP_OFFSET(mhl_edid_3d_data, EDID_block0_t,established_timings_II) /* no semicolon needed here ... ... see macro */
 	DUMP_ESTABLISHED_TIMING(mhl_edid_3d_data, established_timings_II, 800, 600,72,)
 	DUMP_ESTABLISHED_TIMING(mhl_edid_3d_data, established_timings_II, 800, 600,75,)
 	DUMP_ESTABLISHED_TIMING(mhl_edid_3d_data, established_timings_II, 832, 624,75,)
@@ -1844,9 +1803,7 @@ static void si_mhl_tx_parse_established_timing (edid_3d_data_p mhl_edid_3d_data,
 	DUMP_ESTABLISHED_TIMING(mhl_edid_3d_data, established_timings_II,1024, 768,75,)
 	DUMP_ESTABLISHED_TIMING(mhl_edid_3d_data, established_timings_II,1280,1024,75,)
 
-	/* Parse Established Timing Byte #2: */
-
-	DUMP_OFFSET(mhl_edid_3d_data, EDID_block0_t,manufacturers_timings) /* no semicolon needed here ... ... see macro */
+	DUMP_OFFSET(mhl_edid_3d_data, EDID_block0_t,manufacturers_timings) 
 	DUMP_ESTABLISHED_TIMING(mhl_edid_3d_data, manufacturers_timings,1152,870,75,)
 
 	if(   (!p_EDID_block_0->header_data[0])
@@ -1857,6 +1814,8 @@ static void si_mhl_tx_parse_established_timing (edid_3d_data_p mhl_edid_3d_data,
 					"No established video modes\n");
 	}
 }
+*/
+	
 /*
 
  FUNCTION     :   si_mhl_tx_parse_standard_timing()
@@ -1875,6 +1834,7 @@ static void si_mhl_tx_parse_established_timing (edid_3d_data_p mhl_edid_3d_data,
 
 */
 
+/*
 static void si_mhl_tx_parse_standard_timing(edid_3d_data_p mhl_edid_3d_data,PEDID_block0_t p_EDID_block_0)
 {
 	uint8_t i;
@@ -1889,7 +1849,6 @@ static void si_mhl_tx_parse_standard_timing(edid_3d_data_p mhl_edid_3d_data,PEDI
 				&& (1 == p_EDID_block_0->standard_timings[i].field_refresh_rate_minus_60)
 				&& (0 == p_EDID_block_0->standard_timings[i].image_aspect_ratio)
 		   ) {
-			/* per VESA EDID standard, Release A, Revision 1, February 9, 2000, Sec. 3.9 */
 			MHL_TX_EDID_INFO(mhl_edid_3d_data->dev_context,
 					"Standard Timing Undefined\n");
 		} else {
@@ -1898,7 +1857,6 @@ static void si_mhl_tx_parse_standard_timing(edid_3d_data_p mhl_edid_3d_data,PEDI
 			uint16_t refresh_rate_in_milliHz = (uint16_t)(p_EDID_block_0->standard_timings[i].field_refresh_rate_minus_60+ 60)*1000;
 			char *psz_ratio_string="";
 
-			/* per VESA EDID standard, Release A, Revision 1, February 9, 2000, Table 3.15 */
 			AR_code = p_EDID_block_0->standard_timings[i].image_aspect_ratio;
 
 			switch(AR_code)
@@ -1929,7 +1887,6 @@ static void si_mhl_tx_parse_standard_timing(edid_3d_data_p mhl_edid_3d_data,PEDI
 					refresh_rate_in_milliHz);
 
 			if (!is_MHL_timing_mode(mhl_edid_3d_data,horz_active, vert_active, refresh_rate_in_milliHz,NULL,0)) {
-				/* disable this mode */
 				p_EDID_block_0->standard_timings[i].horz_pix_div_8_minus_31 = 1;
 				p_EDID_block_0->standard_timings[i].field_refresh_rate_minus_60 = 1;
 				p_EDID_block_0->standard_timings[i].image_aspect_ratio = 0;
@@ -1939,7 +1896,7 @@ static void si_mhl_tx_parse_standard_timing(edid_3d_data_p mhl_edid_3d_data,PEDI
 		}
 	}
 }
-
+*/
 
 /*
 
@@ -2091,7 +2048,6 @@ void SiiMhlTxMakeItDVI(edid_3d_data_p mhl_edid_3d_data,PEDID_block0_t p_EDID_blo
 			,"EDID: second block now all 0xFF\n");
 }
 
-#if 0
 static void SiiMhlTx3dReqForNonTranscodeMode( edid_3d_data_p mhl_edid_3d_data )
 {
 	MHL_TX_EDID_INFO(mhl_edid_3d_data->dev_context,
@@ -2125,13 +2081,8 @@ static void SiiMhlTx3dReqForNonTranscodeMode( edid_3d_data_p mhl_edid_3d_data )
 
 			// EDID read need to be done in SW TPI mode, as it is done now, switch back to default TPI mode: HW TPI mode
 			si_mhl_tx_drv_set_hw_tpi_mode( mhl_edid_3d_data->drv_context, true );
-			#ifdef PRUNE_EDID
-			si_mhl_tx_prune_edid(mhl_edid_3d_data);
-			#else
-			SET_3D_FLAG(mhl_edid_3d_data,FLAGS_EDID_READ_DONE)
-			si_mhl_tx_drv_enable_video_path(mhl_edid_3d_data->drv_context);	// //TODO: FD, TBI, debug?
-			#endif
 
+			si_mhl_tx_prune_edid(mhl_edid_3d_data);
 		}
 	} else {
 #ifndef EDID_PASSTHROUGH //(
@@ -2142,11 +2093,10 @@ static void SiiMhlTx3dReqForNonTranscodeMode( edid_3d_data_p mhl_edid_3d_data )
 			si_mhl_tx_drv_set_hw_tpi_mode( mhl_edid_3d_data->drv_context, true );
 
 			SET_3D_FLAG(mhl_edid_3d_data, FLAGS_EDID_READ_DONE);
-			si_mhl_tx_drv_enable_video_path(mhl_edid_3d_data->drv_context);	// TODO: FD, TBI, debug?
+			//si_mhl_tx_drv_enable_video_path(mhl_edid_3d_data->drv_context);
 		}
 	}
 }
-#endif
 
 
 uint8_t CA=0;//Channel/Speaker Allocation.
@@ -2156,13 +2106,17 @@ uint8_t  Samplebit;
 uint8_t  Cap_MAX_channel;
 uint8_t  Cap_Samplebit;
 uint16_t Cap_SampleRate;
+extern void update_av_info_edid(bool audio_video, unsigned int param1, unsigned int param2);
 static uint8_t parse_861_short_descriptors (
 				  edid_3d_data_p mhl_edid_3d_data
 			  	, uint8_t *p_EDID_block_data)
 {
-uint8_t i;
-	PCEA_extension_t p_CEA_extension = (PCEA_extension_t)p_EDID_block_data;
+	uint8_t i;
+	uint8_t  p_speaker_payload;
+	PCEA_extension_t p_CEA_extension;
 
+	CA = 0;
+	p_CEA_extension= (PCEA_extension_t)p_EDID_block_data;
 	if (EDID_EXTENSION_TAG != p_CEA_extension->tag) {
 		MHL_TX_DBG_ERR(mhl_edid_3d_data->dev_context,
 				"EDID -> Non-CEA Extension\n");
@@ -2413,8 +2367,6 @@ uint8_t i;
 
 				case DBTC_SPEAKER_ALLOCATION_DATA_BLOCK:
 					{
-						uint8_t  p_speaker_payload;
-						CA = 0;
 						Pspeaker_allocation_data_block_t p_speaker_allocation_data_block = (Pspeaker_allocation_data_block_t) p_data_u.puc_data_block;
 
 						*((Pspeaker_allocation_flags_t)&mhl_edid_3d_data->parse_data.speaker_alloc[i++]) = p_speaker_allocation_data_block->payload.speaker_alloc_flags;
@@ -2483,6 +2435,19 @@ uint8_t i;
 								MHL_TX_EDID_INFO(mhl_edid_3d_data->dev_context,
 										"EDID -> Short Descriptor Colorimetry Block\n");
 								break;
+				case ETC_VENDOR_SPECIFIC_VIDEO_DATA_BLOCK:
+				case ETC_VESA_VIDEO_DISPLAY_DEVICE_INFORMATION_DATA_BLOCK:
+				case ETC_VESA_VIDEO_DATA_BLOCK:
+				case ETC_HDMI_VIDEO_DATA_BLOCK:
+				case ETC_VIDEO_RELATED:
+				case ETC_CEA_MISC_AUDIO_FIELDS:
+				case ETC_VENDOR_SPECIFIC_AUDIO_DATA_BLOCK:
+				case ETC_HDMI_AUDIO_DATA_BLOCK:
+				case ETC_AUDIO_RELATED:
+				case ETC_GENERAL:
+					break;
+				default:
+					break;
 						}
 					}
 
@@ -2492,7 +2457,10 @@ uint8_t i;
                     {
                     P_vsdb_t p_vsdb = (P_vsdb_t) p_data_u.puc_data_block;
                     uint8_t *puc_next_db = ((uint8_t *)&p_vsdb->header) + sizeof(p_vsdb->header) + data_block_length;
-
+                    uint8_t MHL_4k_VIC[5] ={ 0}; 
+                    uint8_t i=0;
+                    extern bool MHL_3D_Support;
+                    MHL_3D_Support = false;
 		    // TODO: FD, TBI, any chance of MHL OUI here? 0x030C00 is HDMI OUI
 		    if (   (p_vsdb->IEEE_OUI[0] == 0x03)
 				    && (p_vsdb->IEEE_OUI[1] == 0x0C)
@@ -2522,8 +2490,21 @@ uint8_t i;
 				    mhl_edid_3d_data->parse_data._3D_supported = false;
 			    } else if (mhl_edid_3d_data->parse_data.p_byte_13_through_byte_15->byte13._3D_present) {
 				    mhl_edid_3d_data->parse_data._3D_supported = true;
+				    MHL_3D_Support= true;
 			    } else {
 				    mhl_edid_3d_data->parse_data._3D_supported = false;
+				    MHL_3D_Support= false;
+			    }
+
+				 if  (mhl_edid_3d_data->parse_data.p_byte_13_through_byte_15->byte14.HDMI_VIC_len) {
+				 	for(i = 0; i < mhl_edid_3d_data->parse_data.p_byte_13_through_byte_15->byte14.HDMI_VIC_len && i < 5; i++){
+				   		MHL_4k_VIC[i]= mhl_edid_3d_data->parse_data.p_byte_13_through_byte_15->vicList[i];
+				   		if(MHL_4k_VIC[i] == 1)
+				   			update_av_info_edid(true, HDMI_4k30_DSC, 0);
+				   		else if( (MHL_4k_VIC[i] == 3) || (MHL_4k_VIC[i] == 4))	
+				   			update_av_info_edid(true, HDMI_4k24_DSC, 0);
+						pr_info("MHL_4k_VIC[%d]=%d\n", i, MHL_4k_VIC[i]);
+					}
 			    }
 
 			    MHL_TX_EDID_INFO(mhl_edid_3d_data->dev_context,
@@ -2651,12 +2632,12 @@ void si_mhl_tx_handle_atomic_hw_edid_read_complete(edid_3d_data_p mhl_edid_3d_da
 	 */
 	p_EDID_block_0->checksum = 0;
 	p_EDID_block_0->checksum = calculate_generic_checksum((uint8_t *)p_EDID_block_0,0,sizeof(*p_EDID_block_0));
-
-	//SiiMhlTx3dReqForNonTranscodeMode(mhl_edid_3d_data);
+	if(0)
+	SiiMhlTx3dReqForNonTranscodeMode(mhl_edid_3d_data);
 }
 
 /*
-		EXPORTED FUNCTIONS
+		EXPORTED FUNCTIONS 
 */
 
 void si_mhl_tx_initiate_edid_sequence(void *context)
@@ -2753,6 +2734,22 @@ int si_edid_find_pixel_clock_from_HDMI_VIC(void *context, uint8_t vic)
 }
 int si_edid_find_pixel_clock_from_AVI_VIC(void *context, uint8_t vic)
 {
+#ifdef MHL2_ENHANCED_MODE_SUPPORT
+		// Use the slot of 65 for VIC number 93
+		if (93 == vic)
+		{
+			vic = 65;
+		}
+		if (94 == vic)
+		{
+			vic = 66;
+		}
+		if (95 == vic)
+		{
+			vic = 67;
+		}
+#endif // MHL2_ENHANCED_MODE_SUPPORT
+
 	return calculate_pixel_clock(context
 			, (uint16_t)VIC_info[vic].columns
 			, (uint16_t)VIC_info[vic].rows
@@ -2800,21 +2797,21 @@ void si_edid_destroy_context(void *context)
 void dump_EDID_block_impl(const char *pszFunction, int iLineNum,uint8_t override,uint8_t *pData,uint16_t length)
 {
     uint16_t i;
-    printk("%s:%d EDID DATA:\n",pszFunction,iLineNum);
+    pr_debug("%s:%d EDID DATA:\n",pszFunction,iLineNum);
 	for (i = 0; i < length; )
 	{
 	uint16_t j;
 	uint16_t temp = i;
 		for(j=0; (j < 16)&& (i<length);++j,++i)
 		{
-			printk("%02X ", pData[i]);
+			pr_debug("%02X ", pData[i]);
 		}
-		printk(" | ");
+		pr_debug(" | ");
 		for(j=0; (j < 16)&& (temp<length);++j,++temp)
 		{
-			printk("%c",((pData[temp]>=' ')&&(pData[temp]<='z'))?pData[temp]:'.');
+			pr_debug("%c",((pData[temp]>=' ')&&(pData[temp]<='z'))?pData[temp]:'.');
 		}
-		printk("\n");
+		pr_debug("\n");
 	}
 }
 #endif //)

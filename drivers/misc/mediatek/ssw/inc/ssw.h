@@ -1,3 +1,16 @@
+/*
+ * Copyright (C) 2015 MediaTek Inc.
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License version 2 as
+ * published by the Free Software Foundation.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ */
+
 #ifndef __SSW_H__
 #define __SSW_H__
 #include <linux/kernel.h>
@@ -13,38 +26,15 @@
 #include <linux/ctype.h>
 #include <linux/cdev.h>
 #include <linux/string.h>
-#include <asm/uaccess.h>
-#include <asm/io.h>
-
-#include <mach/mt_typedefs.h>
-//#include <mach/mtk_ccci_helper.h>
-#include <mach/mt_reg_base.h>
-#include <mach/mt_gpio.h>
-
-
-/*-------------------------debug log define--------------------------------*/
-static int dbg_en = 1;
-#define SSW_DBG(format, args...) do{ \
-	if(dbg_en) \
-	{\
-		printk(KERN_ERR "[ccci\\ssw] "format,##args);\
-	}\
-}while(0)
-
-
-/*-------------------------variable define----------------------------------*/
-#if 0
-#ifndef SSW_DUAL_TALK
-#define SSW_DUAL_TALK 0
+#include <linux/uaccess.h>
+#include <linux/io.h>
+#if defined(CONFIG_MTK_LEGACY)
+#include <mt-plat/mt_gpio.h>
 #endif
 
-#ifndef SSW_SING_TALK
-#define SSW_SING_TALK 1
-#endif
-#endif
-
+#define SSW_DBG(format, args...)    pr_debug("[ccci/ssw]" format, ##args)
 /*------------------------Error Code---------------------------------------*/
-#define SSW_SUCCESS 			(0)
+#define SSW_SUCCESS (0)
 #define SSW_INVALID_PARA		(-1)
 
 enum {
@@ -54,10 +44,8 @@ enum {
 	SSW_EXT_SINGLE_COMMON = 2,
 	SSW_EXT_DUAL_1X2 = 3,
 	SSW_EXT_SINGLE_2X2 = 4,
-	
+
 	SSW_RESTORE = 0x5AA5,
 };
 
 #endif
-
-

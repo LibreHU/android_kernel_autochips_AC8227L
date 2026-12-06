@@ -56,8 +56,8 @@
 }
 
 #define HW_UNUSUAL_DEV(id_vendor, cl, sc, pr, \
-vendorName, productName,useProtocol, useTransport, \
-initFunction, flags) \
+	vendorName, productName, useProtocol, useTransport, \
+	initFunction, flags) \
 { \
 .match_flags = USB_DEVICE_ID_MATCH_INT_INFO | USB_DEVICE_ID_MATCH_VENDOR, \
 .idVendor = (id_vendor), \
@@ -65,11 +65,11 @@ initFunction, flags) \
 .bInterfaceSubClass = (sc), \
 .bInterfaceProtocol = (pr), \
 .driver_info = (flags)}
-
 struct usb_device_id usb_storage_usb_ids[] = {
 #	include "unusual_devs.h"
-	{ }		/* Terminating entry */
+	{}			/* Terminating entry */
 };
+
 MODULE_DEVICE_TABLE(usb, usb_storage_usb_ids);
 
 #undef UNUSUAL_DEV
@@ -82,7 +82,7 @@ MODULE_DEVICE_TABLE(usb, usb_storage_usb_ids);
  * The table of devices to ignore
  */
 struct ignore_entry {
-	u16	vid, pid, bcdmin, bcdmax;
+	u16 vid, pid, bcdmin, bcdmax;
 };
 
 #define UNUSUAL_DEV(id_vendor, id_product, bcdDeviceMin, bcdDeviceMax, \
@@ -90,7 +90,7 @@ struct ignore_entry {
 		    initFunction, flags) \
 {					\
 	.vid	= id_vendor,		\
-	.pid 	= id_product,		\
+	.pid	= id_product,		\
 	.bcdmin	= bcdDeviceMin,		\
 	.bcdmax = bcdDeviceMax,		\
 }
@@ -109,7 +109,7 @@ static struct ignore_entry ignore_ids[] = {
 #	include "unusual_sddr09.h"
 #	include "unusual_sddr55.h"
 #	include "unusual_usbat.h"
-	{ }		/* Terminating entry */
+	{}			/* Terminating entry */
 };
 
 #undef UNUSUAL_DEV
@@ -125,11 +125,6 @@ int usb_usual_ignore_device(struct usb_interface *intf)
 	vid = le16_to_cpu(udev->descriptor.idVendor);
 	pid = le16_to_cpu(udev->descriptor.idProduct);
 	bcd = le16_to_cpu(udev->descriptor.bcdDevice);
-
-	if((0x19d2 == vid) && (0xfff1 == pid)){
-     		//  printk("disable zte dongle mass storage driver\n");
-       		return -ENXIO;
-    	}
 
 	for (p = ignore_ids; p->vid; ++p) {
 		if (p->vid == vid && p->pid == pid &&

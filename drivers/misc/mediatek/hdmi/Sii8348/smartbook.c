@@ -1,9 +1,20 @@
+/*
+ * Copyright (C) 2015 MediaTek Inc.
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License version 2 as
+ * published by the Free Software Foundation.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ */
+
 // [START]{ SMARTBOOK CUSTOM CODE. TODO: move to standalone file
 // Original MHL driver use tabstop=4, this policy is followed here.
 #include <linux/delay.h>
-#include <mach/mt_gpio.h>
-#include <cust_gpio_usage.h>
-#include <cust_eint.h>
+/*#include <mach/mt_gpio.h>*/
 #include <linux/interrupt.h>
 #include <linux/input.h>
 #include <linux/time.h>
@@ -20,7 +31,7 @@
 #include <linux/module.h>
 #include <linux/cdev.h>
 
-#include "linux/aee.h"
+/*#include "linux/aee.h"*/
 #include "si_fw_macros.h"
 #include "si_mhl_defs.h"
 #include "si_infoframe.h"
@@ -32,7 +43,7 @@
 #include "mhl_supp.h"
 #include "smartbook.h"
 
-#include <linux/mmprofile.h>
+#include "mmprofile.h"
 struct SMB_MMP_Events_t
 {
     MMP_Event SmartBook;
@@ -411,7 +422,7 @@ static void smartbook_kb(void) {
 			smb_mmp_print(SMB_MMP_Events.Keyboard_Normal, MMProfileFlagPulse, 1, kcode, print_kb_map[chidbuf[i]]);
             //for aee dump temp solution
             if(kcode == KEY_4 && ((chidbuf[2] & 0x5) == 0x5 || (chidbuf[2] & 0x50) == 0x50)) {
-                aee_kernel_reminding("manual dump", "CTRL + ALT + 4 to trigger dump");
+                /*aee_kernel_reminding("manual dump", "CTRL + ALT + 4 to trigger dump");*/
             }
         }
         else kb_codes[j] = 0;
@@ -555,7 +566,7 @@ int smartbook_kthread(void *data) {
     int retval = 0;
 
     //adjust priority
-    param.sched_priority = RTPM_PRIO_SCRN_UPDATE;
+    param.sched_priority = 94; /*RTPM_PRIO_SCRN_UPDATE*/
     sched_setscheduler(current, SCHED_RR, &param);
 
     while(1) {

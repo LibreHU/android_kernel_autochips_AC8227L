@@ -1,9 +1,23 @@
-#ifdef CONFIG_MTK_MT8193_HDMI_SUPPORT
+/*
+ * Copyright (C) 2015 MediaTek Inc.
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License version 2 as
+ * published by the Free Software Foundation.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ */
 
-#include "mt8193_ctrl.h"
+#ifdef HDMI_MT8193_SUPPORT
+
 #include "mt8193hdmicmd.h"
+#include "mt8193_ctrl.h"
 
-static u32 pdMpegInfoReg[] = {
+
+static unsigned int pdMpegInfoReg[] = {
 	0x19c, 0x00000001,	/* version */
 	0x1A0, 0x00000085,	/* type */
 	0x1A4, 0x0000000a,	/* length */
@@ -20,7 +34,7 @@ static u32 pdMpegInfoReg[] = {
 	0x188, 0x00000000
 };
 
-static u32 pdMpegInfoReg2[] = {
+static unsigned int pdMpegInfoReg2[] = {
 	0x19c, 0x00000001,	/* version */
 	0x1A0, 0x00000085,	/* type */
 	0x1A4, 0x0000000a,	/* length */
@@ -38,7 +52,7 @@ static u32 pdMpegInfoReg2[] = {
 };
 
 
-static u32 pdSpdInfoReg[] = {
+static unsigned int pdSpdInfoReg[] = {
 	0x19c, 0x00000001,	/* version */
 	0x1A0, 0x00000083,	/* type */
 	0x1A4, 0x00000019,	/* length, 25 bytes */
@@ -70,7 +84,7 @@ static u32 pdSpdInfoReg[] = {
 	0x188, 0x00000000
 };
 
-static u32 pdSpdInfoReg2[] = {
+static unsigned int pdSpdInfoReg2[] = {
 	0x19c, 0x00000001,	/* version */
 	0x1A0, 0x00000083,	/* type */
 	0x1A4, 0x00000019,	/* length, 25 bytes */
@@ -104,7 +118,7 @@ static u32 pdSpdInfoReg2[] = {
 
 
 
-static u32 pdAudioInfoReg[] = {
+static unsigned int pdAudioInfoReg[] = {
 	0x19c, 0x00000001,	/* version */
 	0x1A0, 0x00000084,	/* type */
 	0x1A4, 0x0000000a,	/* length */
@@ -121,7 +135,7 @@ static u32 pdAudioInfoReg[] = {
 	0x188, 0x00000000
 };
 
-static u32 pdAudioInfoReg2[] = {
+static unsigned int pdAudioInfoReg2[] = {
 	0x19c, 0x00000001,	/* version */
 	0x1A0, 0x00000084,	/* type */
 	0x1A4, 0x0000000a,	/* length */
@@ -139,7 +153,7 @@ static u32 pdAudioInfoReg2[] = {
 };
 
 
-static u32 pdVendorSpecInfoReg[] = {
+static unsigned int pdVendorSpecInfoReg[] = {
 	0x19c, 0x00000001,	/* version */
 	0x1A0, 0x00000081,	/* type */
 	0x1A4, 0x0000000a,	/* length */
@@ -156,7 +170,7 @@ static u32 pdVendorSpecInfoReg[] = {
 	0x188, 0x00000000
 };
 
-static u32 pdVendorSpecInfoReg2[] = {
+static unsigned int pdVendorSpecInfoReg2[] = {
 	0x19c, 0x00000001,	/* version */
 	0x1A0, 0x00000081,	/* type */
 	0x1A4, 0x0000000a,	/* length */
@@ -174,7 +188,7 @@ static u32 pdVendorSpecInfoReg2[] = {
 };
 
 
-static u32 pdGenericInfoReg[] = {
+static unsigned int pdGenericInfoReg[] = {
 	0x19c, 0x00000001,	/* version */
 	0x1A0, 0x00000087,	/* type */
 	0x1A4, 0x0000000a,	/* length */
@@ -191,7 +205,7 @@ static u32 pdGenericInfoReg[] = {
 	0x188, 0x00000000
 };
 
-static u32 pdGenericInfoReg2[] = {
+static unsigned int pdGenericInfoReg2[] = {
 	0x19c, 0x00000001,	/* version */
 	0x1A0, 0x00000087,	/* type */
 	0x1A4, 0x0000000a,	/* length */
@@ -209,7 +223,7 @@ static u32 pdGenericInfoReg2[] = {
 };
 
 
-static u32 pdACPInfoReg[] = {
+static unsigned int pdACPInfoReg[] = {
 	0x19c, 0x00000002,	/* version, acp type */
 	0x1A0, 0x00000004,	/* type */
 	0x1A4, 0x00000000,	/* length */
@@ -220,7 +234,7 @@ static u32 pdACPInfoReg[] = {
 	0x188, 0x00000002
 };
 
-static u32 pdACPInfoReg2[] = {
+static unsigned int pdACPInfoReg2[] = {
 	0x19c, 0x00000002,	/* version, acp type */
 	0x1A0, 0x00000004,	/* type */
 	0x1A4, 0x00000000,	/* length */
@@ -232,7 +246,7 @@ static u32 pdACPInfoReg2[] = {
 };
 
 
-static u32 pdISRC1InfoReg[] = {
+static unsigned int pdISRC1InfoReg[] = {
 	0x19c, 0x00000002,	/* version, ISRC status */
 	0x1A0, 0x00000005,	/* type */
 	0x1A4, 0x00000000,	/* length */
@@ -243,7 +257,7 @@ static u32 pdISRC1InfoReg[] = {
 	0x188, 0x00000002
 };
 
-static u32 pdISRC1InfoReg2[] = {
+static unsigned int pdISRC1InfoReg2[] = {
 	0x19c, 0x00000002,	/* version, ISRC status */
 	0x1A0, 0x00000005,	/* type */
 	0x1A4, 0x00000000,	/* length */
@@ -255,7 +269,7 @@ static u32 pdISRC1InfoReg2[] = {
 };
 
 
-static u32 pdISRC2InfoReg[] = {
+static unsigned int pdISRC2InfoReg[] = {
 	0x19c, 0x00000000,	/* version, ISRC status */
 	0x1A0, 0x00000006,	/* type */
 	0x1A4, 0x00000000,	/* length */
@@ -266,7 +280,7 @@ static u32 pdISRC2InfoReg[] = {
 	0x188, 0x00000002
 };
 
-static u32 pdISRC2InfoReg2[] = {
+static unsigned int pdISRC2InfoReg2[] = {
 	0x19c, 0x00000000,	/* version, ISRC status */
 	0x1A0, 0x00000006,	/* type */
 	0x1A4, 0x00000000,	/* length */
@@ -278,34 +292,34 @@ static u32 pdISRC2InfoReg2[] = {
 };
 
 
-static u32 pdGamutInfoReg[] = {
+static unsigned int pdGamutInfoReg[] = {
 	0x19c, 0x00000080,	/* HB1 version */
 	0x1A0, 0x0000000a,	/* HB0 type */
 	0x1A4, 0x00000030,	/* HB2 */
 	0x188, 0x00000000	/* PB0 */
 };
 
-static u32 pdGamutInfoReg2[] = {
+static unsigned int pdGamutInfoReg2[] = {
 	0x19c, 0x00000080,	/* HB1 version */
 	0x1A0, 0x0000000a,	/* HB0 type */
 	0x1A4, 0x00000030,	/* HB2 */
 	0x188, 0x00000001	/* PB0 */
 };
 
-void mt8193_InfoframeSetting(u8 i1typemode, u8 i1typeselect)
+void mt8193_InfoframeSetting(unsigned char i1typemode, unsigned char i1typeselect)
 {
-	u32 u4Ind;
-	u8 bData;
+	unsigned int u4Ind;
+	unsigned char bData;
 
 	if ((i1typemode == 0xff) && (i1typeselect == 0xff)) {
-		pr_debug("Arg1: Infoframe output type\n");
-		pr_debug("1: AVi, 2: Mpeg, 3: SPD\n");
-		pr_debug("4: Vendor, 5: Audio, 6: ACP\n");
-		pr_debug("7: ISRC1, 8: ISRC2,  9:GENERIC\n");
-		pr_debug("10:GAMUT\n");
+		hdmi_print("Arg1: Infoframe output type\n");
+		hdmi_print("1: AVi, 2: Mpeg, 3: SPD\n");
+		hdmi_print("4: Vendor, 5: Audio, 6: ACP\n");
+		hdmi_print("7: ISRC1, 8: ISRC2,  9:GENERIC\n");
+		hdmi_print("10:GAMUT\n");
 
-		pr_debug("Arg2: Infoframe data select\n");
-		pr_debug("0: old(default), 1: new;\n");
+		hdmi_print("Arg2: Infoframe data select\n");
+		hdmi_print("0: old(default), 1: new;\n");
 		return;
 	}
 
@@ -418,7 +432,8 @@ void mt8193_InfoframeSetting(u8 i1typemode, u8 i1typeselect)
 			bData &= ~(0x1 << 7);
 			vWriteByteHdmiGRL(GRL_CTRL, bData);
 
-			for (u4Ind = 0; u4Ind < 27; u4Ind += 1);
+			for (u4Ind = 0; u4Ind < 27; u4Ind += 1)
+				;
 
 			bData |= (0x1 << 7);
 
@@ -431,7 +446,8 @@ void mt8193_InfoframeSetting(u8 i1typemode, u8 i1typeselect)
 			bData &= ~(0x1 << 6);	/* disable */
 			vWriteByteHdmiGRL(GRL_CFG4, bData);
 
-			for (u4Ind = 0; u4Ind < 27; u4Ind += 1);
+			for (u4Ind = 0; u4Ind < 27; u4Ind += 1)
+				;
 
 			bData &= ~(0x1 << 5);	/* disable original mute */
 			bData |= (0x1 << 6);	/* disable */
@@ -449,13 +465,15 @@ void mt8193_InfoframeSetting(u8 i1typemode, u8 i1typeselect)
 			bData &= ~(0x1 << 7);
 			vWriteByteHdmiGRL(GRL_CTRL, bData);
 
-			for (u4Ind = 0; u4Ind < 27; u4Ind += 1);
+			for (u4Ind = 0; u4Ind < 27; u4Ind += 1)
+				;
 
 			bData |= (0x1 << 7);
 
 			vWriteByteHdmiGRL(GRL_CTRL, bData);
 
-			for (u4Ind = 0; u4Ind < 27; u4Ind += 1);
+			for (u4Ind = 0; u4Ind < 27; u4Ind += 1)
+				;
 
 			bData &= ~(0x1 << 7);
 			vWriteByteHdmiGRL(GRL_CTRL, bData);
@@ -465,7 +483,8 @@ void mt8193_InfoframeSetting(u8 i1typemode, u8 i1typeselect)
 			bData = bReadByteHdmiGRL(GRL_CFG4);
 			bData |= (0x1 << 6);	/* disable */
 			vWriteByteHdmiGRL(GRL_CFG4, bData);
-			for (u4Ind = 0; u4Ind < 27; u4Ind += 1);
+			for (u4Ind = 0; u4Ind < 27; u4Ind += 1)
+				;
 			bData &= ~(0x1 << 6);
 			vWriteByteHdmiGRL(GRL_CFG4, bData);
 
@@ -593,7 +612,8 @@ void mt8193_InfoframeSetting(u8 i1typemode, u8 i1typeselect)
 			bData &= ~(0x1 << 7);
 			vWriteByteHdmiGRL(GRL_CTRL, bData);
 
-			for (u4Ind = 0; u4Ind < 27; u4Ind += 1);
+			for (u4Ind = 0; u4Ind < 27; u4Ind += 1)
+				;
 
 			bData |= (0x1 << 7);
 
@@ -606,7 +626,8 @@ void mt8193_InfoframeSetting(u8 i1typemode, u8 i1typeselect)
 			bData &= ~(0x1 << 6);	/* disable */
 			vWriteByteHdmiGRL(GRL_CFG4, bData);
 
-			for (u4Ind = 0; u4Ind < 27; u4Ind += 1);
+			for (u4Ind = 0; u4Ind < 27; u4Ind += 1)
+				;
 
 			bData &= ~(0x1 << 5);	/* disable original mute */
 			bData |= (0x1 << 6);	/* disable */
@@ -624,13 +645,15 @@ void mt8193_InfoframeSetting(u8 i1typemode, u8 i1typeselect)
 			bData &= ~(0x1 << 7);
 			vWriteByteHdmiGRL(GRL_CTRL, bData);
 
-			for (u4Ind = 0; u4Ind < 27; u4Ind += 1);
+			for (u4Ind = 0; u4Ind < 27; u4Ind += 1)
+				;
 
 			bData |= (0x1 << 7);
 
 			vWriteByteHdmiGRL(GRL_CTRL, bData);
 
-			for (u4Ind = 0; u4Ind < 27; u4Ind += 1);
+			for (u4Ind = 0; u4Ind < 27; u4Ind += 1)
+				;
 
 			bData &= ~(0x1 << 7);
 			vWriteByteHdmiGRL(GRL_CTRL, bData);
@@ -640,7 +663,8 @@ void mt8193_InfoframeSetting(u8 i1typemode, u8 i1typeselect)
 
 			bData |= (0x1 << 6);	/* disable */
 			vWriteByteHdmiGRL(GRL_CFG4, bData);
-			for (u4Ind = 0; u4Ind < 27; u4Ind += 1);
+			for (u4Ind = 0; u4Ind < 27; u4Ind += 1)
+				;
 			bData &= ~(0x1 << 6);
 			vWriteByteHdmiGRL(GRL_CFG4, bData);
 

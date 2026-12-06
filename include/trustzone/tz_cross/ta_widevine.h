@@ -1,3 +1,16 @@
+/*
+ * Copyright (C) 2015 MediaTek Inc.
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License version 2 as
+ * published by the Free Software Foundation.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ */
+
 #ifndef __TRUSTZONE_TA_WIDEVINE__
 #define __TRUSTZONE_TA_WIDEVINE__
 
@@ -22,31 +35,30 @@
 #define TZCMD_WIDEVINE_RANDOM                            11
 #define TZCMD_WIDEVINE_TEST                              12
 #define TZCMD_WIDEVINE_READ_NAL                          13
-//Disable or enable debug level log in tee
+/* Disable or enable debug level log in tee */
 #define TZCMD_WIDEVINE_SET_DEBUG_LOG                     14
 
-typedef enum TEE_MTK_CryptoResult
-{
-    TEE_MTK_Crypto_SUCCESS = 0,
-    TEE_MTK_Crypto_ERROR_INIT_FAILED,
-    TEE_MTK_Crypto_ERROR_TERMINATE_FAILED,
-    TEE_MTK_Crypto_ERROR_ENTER_SECURE_PLAYBACK_FAILED,
-    TEE_MTK_Crypto_ERROR_EXIT_SECURE_PLAYBACK_FAILED,
-    TEE_MTK_Crypto_ERROR_SHORT_BUFFER,
-    TEE_MTK_Crypto_ERROR_NO_DEVICE_KEY,
-    TEE_MTK_Crypto_ERROR_NO_ASSET_KEY,
-    TEE_MTK_Crypto_ERROR_KEYBOX_INVALID,
-    TEE_MTK_Crypto_ERROR_NO_KEYDATA,
-    TEE_MTK_Crypto_ERROR_NO_CW,
-    TEE_MTK_Crypto_ERROR_DECRYPT_FAILED,
-    TEE_MTK_Crypto_ERROR_WRITE_KEYBOX,
-    TEE_MTK_Crypto_ERROR_WRAP_KEYBOX,
-    TEE_MTK_Crypto_ERROR_BAD_MAGIC,
-    TEE_MTK_Crypto_ERROR_BAD_CRC,
-    TEE_MTK_Crypto_ERROR_NO_DEVICEID,
-    TEE_MTK_Crypto_ERROR_RNG_FAILED,
-    TEE_MTK_Crypto_ERROR_RNG_NOT_SUPPORTED,
-    TEE_MTK_Crypto_ERROR_SETUP,
-    TEE_MTK_Crypto_LEFT_NAL
+typedef enum TEE_MTK_CryptoResult {
+	TEE_MTK_Crypto_SUCCESS = 0,
+	TEE_MTK_Crypto_ERROR_INIT_FAILED,
+	TEE_MTK_Crypto_ERROR_TERMINATE_FAILED,
+	TEE_MTK_Crypto_ERROR_ENTER_SECURE_PLAYBACK_FAILED,
+	TEE_MTK_Crypto_ERROR_EXIT_SECURE_PLAYBACK_FAILED,
+	TEE_MTK_Crypto_ERROR_SHORT_BUFFER,
+	TEE_MTK_Crypto_ERROR_NO_DEVICE_KEY,
+	TEE_MTK_Crypto_ERROR_NO_ASSET_KEY,
+	TEE_MTK_Crypto_ERROR_KEYBOX_INVALID,
+	TEE_MTK_Crypto_ERROR_NO_KEYDATA,
+	TEE_MTK_Crypto_ERROR_NO_CW,
+	TEE_MTK_Crypto_ERROR_DECRYPT_FAILED,
+	TEE_MTK_Crypto_ERROR_WRITE_KEYBOX,
+	TEE_MTK_Crypto_ERROR_WRAP_KEYBOX,
+	TEE_MTK_Crypto_ERROR_BAD_MAGIC,
+	TEE_MTK_Crypto_ERROR_BAD_CRC,
+	TEE_MTK_Crypto_ERROR_NO_DEVICEID,
+	TEE_MTK_Crypto_ERROR_RNG_FAILED,
+	TEE_MTK_Crypto_ERROR_RNG_NOT_SUPPORTED,
+	TEE_MTK_Crypto_ERROR_SETUP,
+	TEE_MTK_Crypto_LEFT_NAL
 } TEE_MTK_CryptoResult;
-#endif /* __TRUSTZONE_TA_WIDEVINE__ */
+#endif				/* __TRUSTZONE_TA_WIDEVINE__ */

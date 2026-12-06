@@ -4,49 +4,57 @@
 #include <linux/semaphore.h>
 #include <linux/device.h>
 #include <linux/platform_device.h>
-#include <linux/xlog.h>
+#include <linux/of.h>
+#include <linux/of_address.h>
+#include <linux/of_irq.h>
 
-#include "mach/mt_reg_base.h"
+
 #include "mach/emi_bwl.h"
-#include "mach/sync_write.h"
+#include <mt-plat/sync_write.h>
+#include <mt-plat/mtk_meminfo.h>
 
 DEFINE_SEMAPHORE(emi_bwl_sem);
 
+void __iomem *DRAMC_BASE_ADDR = NULL;
+void __iomem *EMI_BASE_ADDR = NULL;
+
+
+
 static struct platform_driver mem_bw_ctrl = {
-    .driver     = {
-        .name = "mem_bw_ctrl",
-        .owner = THIS_MODULE,
-    },
+	.driver = {
+		.name = "mem_bw_ctrl",
+		.owner = THIS_MODULE,
+	},
 };
 
 static struct platform_driver ddr_type = {
-    .driver     = {
-        .name = "ddr_type",
-        .owner = THIS_MODULE,
-    },
+	.driver = {
+		.name = "ddr_type",
+		.owner = THIS_MODULE,
+	},
 };
 
 #if 0
 
 static struct platform_driver dramc_high = {
-    .driver     = {
-        .name = "dramc_high",
-        .owner = THIS_MODULE,
-    },
+	.driver = {
+		.name = "dramc_high",
+		.owner = THIS_MODULE,
+	},
 };
 
 static struct platform_driver mem_bw_finetune_md = {
-    .driver     = {
-        .name = "mem_bw_finetune_md",
-        .owner = THIS_MODULE,
-    },
+	.driver = {
+		.name = "mem_bw_finetune_md",
+		.owner = THIS_MODULE,
+	},
 };
 
 static struct platform_driver mem_bw_finetune_mm = {
-    .driver     = {
-        .name = "mem_bw_finetune_mm",
-        .owner = THIS_MODULE,
-    },
+	.driver = {
+		.name = "mem_bw_finetune_mm",
+		.owner = THIS_MODULE,
+	},
 };
 #endif
 
@@ -57,42 +65,39 @@ static struct emi_bwl_ctrl ctrl_tbl[NR_CON_SCE];
 static int cur_con_sce = 0x0FFFFFFF;
 
 /* define concurrency scenario strings */
-static const char *con_sce_str[] =
-{
-#define X_CON_SCE(con_sce, arba, arbb, arbc, arbd, arbe) #con_sce,
+static const char * const con_sce_str[] = {
+#define X_CON_SCE(con_sce, arba, arbb, arbc, arbd, arbe) (#con_sce),
 #include "mach/con_sce_lpddr2.h"
 #undef X_CON_SCE
 };
 
 /* define EMI bandwidth allocation tables */
 /****************** For LPDDR2 ******************/
-static const unsigned int emi_arba_lpddr2_val[] =
-{
+static const unsigned int emi_arba_lpddr2_val[] = {
 #define X_CON_SCE(con_sce, arba, arbb, arbc, arbd, arbe) arba,
 #include "mach/con_sce_lpddr2.h"
 #undef X_CON_SCE
 };
 
-static const unsigned int emi_arbb_lpddr2_val[] =
-{
+static const unsigned int emi_arbb_lpddr2_val[] = {
 #define X_CON_SCE(con_sce, arba, arbb, arbc, arbd, arbe) arbb,
 #include "mach/con_sce_lpddr2.h"
 #undef X_CON_SCE
 };
-static const unsigned int emi_arbc_lpddr2_val[] =
-{
+
+static const unsigned int emi_arbc_lpddr2_val[] = {
 #define X_CON_SCE(con_sce, arba, arbb, arbc, arbd, arbe) arbc,
 #include "mach/con_sce_lpddr2.h"
 #undef X_CON_SCE
 };
-static const unsigned int emi_arbd_lpddr2_val[] =
-{
+
+static const unsigned int emi_arbd_lpddr2_val[] = {
 #define X_CON_SCE(con_sce, arba, arbb, arbc, arbd, arbe) arbd,
 #include "mach/con_sce_lpddr2.h"
 #undef X_CON_SCE
 };
-static const unsigned int emi_arbe_lpddr2_val[] =
-{
+
+static const unsigned int emi_arbe_lpddr2_val[] = {
 #define X_CON_SCE(con_sce, arba, arbb, arbc, arbd, arbe) arbe,
 #include "mach/con_sce_lpddr2.h"
 #undef X_CON_SCE
@@ -100,33 +105,31 @@ static const unsigned int emi_arbe_lpddr2_val[] =
 
 /****************** For DDR3-16bit ******************/
 
-static const unsigned int emi_arba_ddr3_16_val[] =
-{
+static const unsigned int emi_arba_ddr3_16_val[] = {
 #define X_CON_SCE(con_sce, arba, arbb, arbc, arbd, arbe) arba,
 #include "mach/con_sce_ddr3_16.h"
 #undef X_CON_SCE
 };
 
-static const unsigned int emi_arbb_ddr3_16_val[] =
-{
+static const unsigned int emi_arbb_ddr3_16_val[] = {
 #define X_CON_SCE(con_sce, arba, arbb, arbc, arbd, arbe) arbb,
 #include "mach/con_sce_ddr3_16.h"
 #undef X_CON_SCE
 };
-static const unsigned int emi_arbc_ddr3_16_val[] =
-{
+
+static const unsigned int emi_arbc_ddr3_16_val[] = {
 #define X_CON_SCE(con_sce, arba, arbb, arbc, arbd, arbe) arbc,
 #include "mach/con_sce_ddr3_16.h"
 #undef X_CON_SCE
 };
-static const unsigned int emi_arbd_ddr3_16_val[] =
-{
+
+static const unsigned int emi_arbd_ddr3_16_val[] = {
 #define X_CON_SCE(con_sce, arba, arbb, arbc, arbd, arbe) arbd,
 #include "mach/con_sce_ddr3_16.h"
 #undef X_CON_SCE
 };
-static const unsigned int emi_arbe_ddr3_16_val[] =
-{
+
+static const unsigned int emi_arbe_ddr3_16_val[] = {
 #define X_CON_SCE(con_sce, arba, arbb, arbc, arbd, arbe) arbe,
 #include "mach/con_sce_ddr3_16.h"
 #undef X_CON_SCE
@@ -134,33 +137,31 @@ static const unsigned int emi_arbe_ddr3_16_val[] =
 
 /****************** For LPDDR3 ******************/
 
-static const unsigned int emi_arba_lpddr3_val[] =
-{
+static const unsigned int emi_arba_lpddr3_val[] = {
 #define X_CON_SCE(con_sce, arba, arbb, arbc, arbd, arbe) arba,
 #include "mach/con_sce_lpddr3.h"
 #undef X_CON_SCE
 };
 
-static const unsigned int emi_arbb_lpddr3_val[] =
-{
+static const unsigned int emi_arbb_lpddr3_val[] = {
 #define X_CON_SCE(con_sce, arba, arbb, arbc, arbd, arbe) arbb,
 #include "mach/con_sce_lpddr3.h"
 #undef X_CON_SCE
 };
-static const unsigned int emi_arbc_lpddr3_val[] =
-{
+
+static const unsigned int emi_arbc_lpddr3_val[] = {
 #define X_CON_SCE(con_sce, arba, arbb, arbc, arbd, arbe) arbc,
 #include "mach/con_sce_lpddr3.h"
 #undef X_CON_SCE
 };
-static const unsigned int emi_arbd_lpddr3_val[] =
-{
+
+static const unsigned int emi_arbd_lpddr3_val[] = {
 #define X_CON_SCE(con_sce, arba, arbb, arbc, arbd, arbe) arbd,
 #include "mach/con_sce_lpddr3.h"
 #undef X_CON_SCE
 };
-static const unsigned int emi_arbe_lpddr3_val[] =
-{
+
+static const unsigned int emi_arbe_lpddr3_val[] = {
 #define X_CON_SCE(con_sce, arba, arbb, arbc, arbd, arbe) arbe,
 #include "mach/con_sce_lpddr3.h"
 #undef X_CON_SCE
@@ -168,35 +169,30 @@ static const unsigned int emi_arbe_lpddr3_val[] =
 
 int get_ddr_type(void)
 {
-  unsigned int value;
-  
-  value = DRAMC_READ(DRAMC_LPDDR2);
-  if((value>>28) & 0x1) //check LPDDR2_EN
-  {
-    return LPDDR2;
-  }  
-  
-  value = DRAMC_READ(DRAMC_PADCTL4);
-  if((value>>7) & 0x1) //check DDR3_EN
-  {
-    if (DRAMC_READ(DRAMC_CONF1) & 0x1)
-    {
-      return DDR3_32;
-    }
-    else
-    {
-      return DDR3_16;
-    }
-  }  
+	unsigned int value;
 
-  value = DRAMC_READ(DRAMC_ACTIM1);
-  if((value>>28) & 0x1) //check LPDDR3_EN
-  {
-    return LPDDR3;
-  }  
-  
-  return mDDR;  
+	value = readl(DRAMC_BASE_ADDR + DRAMC_LPDDR2);
+
+	if ((value >> 28) & 0x1)
+		return LPDDR2;
+
+	value = readl(DRAMC_BASE_ADDR + DRAMC_PADCTL4);
+	if ((value >> 7) & 0x1) {
+		if (readl(DRAMC_BASE_ADDR + DRAMC_CONF1) & 0x1)
+			return DDR3_32;
+		else
+			return DDR3_16;
+	}
+
+
+	value = readl(DRAMC_BASE_ADDR + DRAMC_ACTIM1);
+
+	if ((value >> 28) & 0x1)
+		return LPDDR3;
+
+	return mDDR;
 }
+EXPORT_SYMBOL(get_ddr_type);
 
 /*
  * mtk_mem_bw_ctrl: set EMI bandwidth limiter for memory bandwidth control
@@ -206,84 +202,65 @@ int get_ddr_type(void)
  */
 int mtk_mem_bw_ctrl(int sce, int op)
 {
-  int i, highest;
-  
-  if (sce >= NR_CON_SCE) {
-    return -1;
-  }
-  
-  if (op != ENABLE_CON_SCE && op != DISABLE_CON_SCE) {
-    return -1;
-  }
-  if (in_interrupt()) {
-   return -1;
-  }
-  
-  down(&emi_bwl_sem);
-  
-  if (op == ENABLE_CON_SCE) {
-    ctrl_tbl[sce].ref_cnt++;
-  } 
-  else if (op == DISABLE_CON_SCE) {
-    if (ctrl_tbl[sce].ref_cnt != 0) {
-      ctrl_tbl[sce].ref_cnt--;
-    } 
-  }
-  
-  /* find the scenario with the highest priority */
-  highest = -1;
-  for (i = 0; i < NR_CON_SCE; i++) {
-      if (ctrl_tbl[i].ref_cnt != 0) {
-          highest = i;
-          break;
-      }
-  }
-  if (highest == -1) {
-      highest = CON_SCE_NORMAL;
-  }
-  
-  /* set new EMI bandwidth limiter value */
-  if (highest != cur_con_sce) {
-  
-#if 1    
-    if(get_ddr_type() == LPDDR2)
-    {
-      mt65xx_reg_sync_writel(emi_arba_lpddr2_val[highest], EMI_ARBA);
-      mt65xx_reg_sync_writel(emi_arbb_lpddr2_val[highest], EMI_ARBB);
-      mt65xx_reg_sync_writel(emi_arbc_lpddr2_val[highest], EMI_ARBC);
-      mt65xx_reg_sync_writel(emi_arbd_lpddr2_val[highest], EMI_ARBD);
-      mt65xx_reg_sync_writel(emi_arbe_lpddr2_val[highest], EMI_ARBE);
-    }
-    else if(get_ddr_type() == DDR3_16)
-    {
-      mt65xx_reg_sync_writel(emi_arba_ddr3_16_val[highest], EMI_ARBA);
-      mt65xx_reg_sync_writel(emi_arbb_ddr3_16_val[highest], EMI_ARBB);
-      mt65xx_reg_sync_writel(emi_arbc_ddr3_16_val[highest], EMI_ARBC);
-      mt65xx_reg_sync_writel(emi_arbd_ddr3_16_val[highest], EMI_ARBD);
-      mt65xx_reg_sync_writel(emi_arbe_ddr3_16_val[highest], EMI_ARBE);       
-    }
-    else if(get_ddr_type() == LPDDR3)
-    {
-      mt65xx_reg_sync_writel(emi_arba_lpddr3_val[highest], EMI_ARBA);
-#ifdef CONFIG_ARCH_MT8127_TANK
-      mt65xx_reg_sync_writel(emi_arbb_lpddr3_val[highest], EMI_ARBB);
-      mt65xx_reg_sync_writel(emi_arbc_lpddr3_val[highest], EMI_ARBC);
-      mt65xx_reg_sync_writel(emi_arbd_lpddr3_val[highest], EMI_ARBD);
-      mt65xx_reg_sync_writel(emi_arbe_lpddr3_val[highest], EMI_ARBE);
-#else
-      mt65xx_reg_sync_writel(emi_arba_lpddr3_val[highest], EMI_ARBB);
-      mt65xx_reg_sync_writel(emi_arba_lpddr3_val[highest], EMI_ARBC);
-      mt65xx_reg_sync_writel(emi_arba_lpddr3_val[highest], EMI_ARBD);
-      mt65xx_reg_sync_writel(emi_arba_lpddr3_val[highest], EMI_ARBE);       
-#endif
-    }
-#endif    
-      cur_con_sce = highest;
-  }
-  
-  up(&emi_bwl_sem);
+	int i, highest;
 
-  return 0;  
+	if (sce >= NR_CON_SCE)
+		return -1;
+
+	if (op != ENABLE_CON_SCE && op != DISABLE_CON_SCE)
+		return -1;
+
+	if (in_interrupt())
+		return -1;
+
+	down(&emi_bwl_sem);
+
+	if (op == ENABLE_CON_SCE) {
+		ctrl_tbl[sce].ref_cnt++;
+	} else if (op == DISABLE_CON_SCE) {
+		if (ctrl_tbl[sce].ref_cnt != 0)
+			ctrl_tbl[sce].ref_cnt--;
+	}
+
+  /* find the scenario with the highest priority */
+	highest = -1;
+	for (i = 0; i < NR_CON_SCE; i++) {
+		if (ctrl_tbl[i].ref_cnt != 0) {
+			highest = i;
+			break;
+		}
+	}
+
+	if (highest == -1)
+		highest = CON_SCE_NORMAL;
+
+  /* set new EMI bandwidth limiter value */
+	if (highest != cur_con_sce) {
+		if (get_ddr_type() == LPDDR2) {
+			mt_reg_sync_writel(emi_arba_lpddr2_val[highest], EMI_ARBA);
+			mt_reg_sync_writel(emi_arbb_lpddr2_val[highest], EMI_ARBB);
+			mt_reg_sync_writel(emi_arbc_lpddr2_val[highest], EMI_ARBC);
+			mt_reg_sync_writel(emi_arbd_lpddr2_val[highest], EMI_ARBD);
+			mt_reg_sync_writel(emi_arbe_lpddr2_val[highest], EMI_ARBE);
+		} else if (get_ddr_type() == DDR3_16) {
+			mt_reg_sync_writel(emi_arba_ddr3_16_val[highest], EMI_ARBA);
+			mt_reg_sync_writel(emi_arbb_ddr3_16_val[highest], EMI_ARBB);
+			mt_reg_sync_writel(emi_arbc_ddr3_16_val[highest], EMI_ARBC);
+			mt_reg_sync_writel(emi_arbd_ddr3_16_val[highest], EMI_ARBD);
+			mt_reg_sync_writel(emi_arbe_ddr3_16_val[highest], EMI_ARBE);
+		} else if (get_ddr_type() == LPDDR3) {
+			mt_reg_sync_writel(emi_arba_lpddr3_val[highest], EMI_ARBA);
+			mt_reg_sync_writel(emi_arbb_lpddr3_val[highest], EMI_ARBB);
+			mt_reg_sync_writel(emi_arbc_lpddr3_val[highest], EMI_ARBC);
+			mt_reg_sync_writel(emi_arbd_lpddr3_val[highest], EMI_ARBD);
+			mt_reg_sync_writel(emi_arbe_lpddr3_val[highest], EMI_ARBE);
+		}
+		cur_con_sce = highest;
+	}
+
+	up(&emi_bwl_sem);
+
+	return 0;
 }
 
 /*
@@ -294,28 +271,18 @@ int mtk_mem_bw_ctrl(int sce, int op)
  */
 static ssize_t ddr_type_show(struct device_driver *driver, char *buf)
 {
-    if(get_ddr_type() == LPDDR2)
-    {
-      sprintf(buf, "LPDDR2\n");
-    }
-    else if(get_ddr_type() == DDR3_16)
-    {
-      sprintf(buf, "DDR3_16\n");
-    }
-    else if(get_ddr_type() == DDR3_32)
-    {
-      sprintf(buf, "DDR3_32\n");
-    }
-    else if(get_ddr_type() == LPDDR3)
-    {
-      sprintf(buf, "LPDDR3\n");
-    }
-    else
-    {
-      sprintf(buf, "mDDR\n");
-    }  
-      
-    return strlen(buf);
+	if (get_ddr_type() == LPDDR2)
+		sprintf(buf, "LPDDR2\n");
+	else if (get_ddr_type() == DDR3_16)
+		sprintf(buf, "DDR3_16\n");
+	else if (get_ddr_type() == DDR3_32)
+		sprintf(buf, "DDR3_32\n");
+	else if (get_ddr_type() == LPDDR3)
+		sprintf(buf, "LPDDR3\n");
+	else
+		sprintf(buf, "mDDR\n");
+
+	return strlen(buf);
 }
 
 /*
@@ -327,13 +294,13 @@ static ssize_t ddr_type_show(struct device_driver *driver, char *buf)
  */
 static ssize_t ddr_type_store(struct device_driver *driver, const char *buf, size_t count)
 {
-  /*do nothing*/
-  return count;
+	/*do nothing*/
+	return count;
 }
 
 DRIVER_ATTR(ddr_type, 0644, ddr_type_show, ddr_type_store);
 
-extern unsigned int get_actual_DRAM_size(void);
+
 /*
  * ddr_type_show: sysfs ddr_size file show function.
  * @driver:
@@ -342,24 +309,12 @@ extern unsigned int get_actual_DRAM_size(void);
  */
 static ssize_t ddr_size_show(struct device_driver *driver, char *buf)
 {
-    sprintf(buf, "%d\n", get_actual_DRAM_size());
-      
-    return strlen(buf);
-}
-/*
- * ddr_size_store: sysfs ddr_size file store function.
- * @driver:
- * @buf:
- * @count:
- * Return the number of write bytes.
- */
-static ssize_t ddr_size_store(struct device_driver *driver, const char *buf, size_t count)
-{
-  /*do nothing*/
-  return count;
+	sprintf(buf, "%d\n", get_max_DRAM_size());
+
+	return strlen(buf);
 }
 
-DRIVER_ATTR(ddr_size, 0644, ddr_size_show, ddr_size_store);
+DRIVER_ATTR(ddr_size, 0444, ddr_size_show, NULL);
 /*
  * con_sce_show: sysfs con_sce file show function.
  * @driver:
@@ -368,13 +323,12 @@ DRIVER_ATTR(ddr_size, 0644, ddr_size_show, ddr_size_store);
  */
 static ssize_t con_sce_show(struct device_driver *driver, char *buf)
 {
-    if (cur_con_sce >= NR_CON_SCE) {
-        sprintf(buf, "none\n");
-    } else {
-        sprintf(buf, "%s\n", con_sce_str[cur_con_sce]);
-    }
+	if (cur_con_sce >= NR_CON_SCE)
+		sprintf(buf, "none\n");
+	else
+		sprintf(buf, "%s\n", con_sce_str[cur_con_sce]);
 
-    return strlen(buf);
+	return strlen(buf);
 }
 
 /*
@@ -386,24 +340,24 @@ static ssize_t con_sce_show(struct device_driver *driver, char *buf)
  */
 static ssize_t con_sce_store(struct device_driver *driver, const char *buf, size_t count)
 {
-  int i;
+	int i;
 
-  for (i = 0; i < NR_CON_SCE; i++) {
-    if (!strncmp(buf, con_sce_str[i], strlen(con_sce_str[i]))) {
-      if (!strncmp(buf + strlen(con_sce_str[i]) + 1, EN_CON_SCE_STR, strlen(EN_CON_SCE_STR))) {
-        mtk_mem_bw_ctrl(i, ENABLE_CON_SCE);
-        printk("concurrency scenario %s ON\n", con_sce_str[i]);
-        break;
-      } 
-      else if (!strncmp(buf + strlen(con_sce_str[i]) + 1, DIS_CON_SCE_STR, strlen(DIS_CON_SCE_STR))) {
-        mtk_mem_bw_ctrl(i, DISABLE_CON_SCE);
-        printk("concurrency scenario %s OFF\n", con_sce_str[i]);
-        break;
-      }
-    }
-  }
+	for (i = 0; i < NR_CON_SCE; i++) {
+		if (!strncmp(buf, con_sce_str[i], strlen(con_sce_str[i]))) {
+			if (!strncmp(buf + strlen(con_sce_str[i]) + 1, EN_CON_SCE_STR, strlen(EN_CON_SCE_STR))) {
+				mtk_mem_bw_ctrl(i, ENABLE_CON_SCE);
+				pr_err("concurrency scenario %s ON\n", con_sce_str[i]);
+				break;
+			} else if (!strncmp(buf + strlen(con_sce_str[i]) + 1,
+						DIS_CON_SCE_STR, strlen(DIS_CON_SCE_STR))) {
+				mtk_mem_bw_ctrl(i, DISABLE_CON_SCE);
+				pr_err("concurrency scenario %s OFF\n", con_sce_str[i]);
+				break;
+			}
+		}
+	}
 
-  return count;
+	return count;
 }
 
 DRIVER_ATTR(concurrency_scenario, 0644, con_sce_show, con_sce_store);
@@ -417,41 +371,30 @@ DRIVER_ATTR(concurrency_scenario, 0644, con_sce_show, con_sce_store);
  */
 static ssize_t finetune_md_show(struct device_driver *driver, char *buf)
 {
-  unsigned int dram_type;
-  
-  dram_type = get_ddr_type();
-  
-  if(dram_type == LPDDR2) /*LPDDR2. FIXME*/
-  {
-    switch(cur_con_sce)
-    {
-      case CON_SCE_VR:
-        sprintf(buf, "true");
-        break;
-      default:
-        sprintf(buf, "false");
-        break;        
-    }
-  }
-  else if(dram_type == DDR3_16) /*DDR3-16bit. FIXME*/
-  {
+	unsigned int dram_type;
+
+	dram_type = get_ddr_type();
+
+	if (dram_type == LPDDR2) {
+		switch (cur_con_sce) {
+		case CON_SCE_VR:
+			sprintf(buf, "true");
+			break;
+		default:
+			sprintf(buf, "false");
+			break;
+		}
+	} else if (dram_type == DDR3_16) {/*DDR3-16bit. FIXME*/
     /*TBD*/
-  }      
-  else if(dram_type == DDR3_32) /*DDR3-32bit. FIXME*/
-  {
+	} else if (dram_type == DDR3_32) {/*DDR3-32bit. FIXME*/
     /*TBD*/
-  }      
-  else if(dram_type == mDDR) /*mDDR. FIXME*/
-  {
+	} else if (dram_type == mDDR) {/*mDDR. FIXME*/
     /*TBD*/
-  } 
-  else
-  {
-    /*unkown dram type*/
-    sprintf(buf, "ERROR: unkown dram type!");
-  }   
-  
-  return strlen(buf);
+	} else {
+		sprintf(buf, "ERROR: unknown dram type!");    /*unknown dram type*/
+	}
+
+	return strlen(buf);
 }
 
 /*
@@ -463,8 +406,8 @@ static ssize_t finetune_md_show(struct device_driver *driver, char *buf)
  */
 static ssize_t finetune_md_store(struct device_driver *driver, const char *buf, size_t count)
 {
-  /*Do nothing*/
-  return count;
+	/*Do nothing*/
+	return count;
 }
 
 DRIVER_ATTR(finetune_md, 0644, finetune_md_show, finetune_md_store);
@@ -478,38 +421,26 @@ DRIVER_ATTR(finetune_md, 0644, finetune_md_show, finetune_md_store);
  */
 static ssize_t finetune_mm_show(struct device_driver *driver, char *buf)
 {
-  unsigned int dram_type;
-  
-  dram_type = get_ddr_type();
-  
-  if(dram_type == LPDDR2) /*LPDDR2. FIXME*/
-  {
-    switch(cur_con_sce)
-    {    
-      default:
-        sprintf(buf, "false");
-        break;        
-    }
-  }
-  else if(dram_type == DDR3_16) /*DDR3-16bit. FIXME*/
-  {
+	unsigned int dram_type;
+
+	dram_type = get_ddr_type();
+
+	if (dram_type == LPDDR2) {
+		switch (cur_con_sce) {
+		default:
+			sprintf(buf, "false");
+		break;
+		}
+	} else if (dram_type == DDR3_16) {/*DDR3-16bit. FIXME*/
     /*TBD*/
-  }
-  else if(dram_type == DDR3_32) /*DDR3-32bit. FIXME*/
-  {
+	} else if (dram_type == DDR3_32) {/*DDR3-32bit. FIXME*/
     /*TBD*/
-  }
-  else if(dram_type == mDDR) /*mDDR. FIXME*/
-  {
+	} else if (dram_type == mDDR) {/*mDDR. FIXME*/
     /*TBD*/
-  } 
-  else
-  {
-    /*unkown dram type*/
-    sprintf(buf, "ERROR: unkown dram type!");
-  }   
-  
-  return strlen(buf);
+	} else
+		sprintf(buf, "ERROR: unknown dram type!"); /*unknown dram type*/
+
+	return strlen(buf);
 }
 
 /*
@@ -521,8 +452,8 @@ static ssize_t finetune_mm_show(struct device_driver *driver, char *buf)
  */
 static ssize_t finetune_mm_store(struct device_driver *driver, const char *buf, size_t count)
 {
-  /*Do nothing*/
-  return count;
+	/*Do nothing*/
+	return count;
 }
 
 DRIVER_ATTR(finetune_mm, 0644, finetune_mm_show, finetune_mm_store);
@@ -536,13 +467,13 @@ DRIVER_ATTR(finetune_mm, 0644, finetune_mm_show, finetune_mm_store);
  */
 static ssize_t dramc_high_show(struct device_driver *driver, char *buf)
 {
- unsigned int dramc_hi;
- 
- dramc_hi = (readl(EMI_TESTB) >> 12) & 0x1;
- if(dramc_hi == 1)
-  return sprintf(buf, "DRAMC_HI is ON\n");
- else
-  return sprintf(buf, "DRAMC_HI is OFF\n");
+	unsigned int dramc_hi;
+
+	dramc_hi = (readl(EMI_TESTB) >> 12) & 0x1;
+	if (dramc_hi == 1)
+		return sprintf(buf, "DRAMC_HI is ON\n");
+	else
+		return sprintf(buf, "DRAMC_HI is OFF\n");
 }
 
 /*
@@ -554,28 +485,24 @@ static ssize_t dramc_high_show(struct device_driver *driver, char *buf)
 */
 static ssize_t dramc_high_store(struct device_driver *driver, const char *buf, size_t count)
 {
-  unsigned int value;
-  unsigned int emi_testb;
-  
-  if (sscanf(buf, "%u", &value) != 1)
-    return -EINVAL;
-  
-  emi_testb = readl(EMI_TESTB);
-  
-  if(value == 1)
-  {
-    emi_testb |= 0x1000; /* Enable DRAM_HI */
-    mt65xx_reg_sync_writel(emi_testb, EMI_TESTB);
-  }  
-  else if(value == 0)
-  {
-    emi_testb &= ~0x1000; /* Disable DRAM_HI */
-    mt65xx_reg_sync_writel(emi_testb, EMI_TESTB);  
-  }
-  else
-    return -EINVAL;
-  
-  return count;  
+	unsigned int value;
+	unsigned int emi_testb;
+
+	if (kstrtoint(buf, "%u", &value) != 1)
+		return -EINVAL;
+
+	emi_testb = readl(EMI_TESTB);
+
+	if (value == 1) {
+		emi_testb |= 0x1000; /* Enable DRAM_HI */
+		mt_reg_sync_writel(emi_testb, EMI_TESTB);
+	} else if (value == 0) {
+		emi_testb &= ~0x1000; /* Disable DRAM_HI */
+		mt_reg_sync_writel(emi_testb, EMI_TESTB);
+	} else
+		return -EINVAL;
+
+	return count;
 }
 
 DRIVER_ATTR(dramc_high, 0644, dramc_high_show, dramc_high_store);
@@ -585,140 +512,143 @@ DRIVER_ATTR(dramc_high, 0644, dramc_high_show, dramc_high_store);
  */
 static int __init emi_bwl_mod_init(void)
 {
-  int ret;    
-  
-#if 0 //Marcos: TBD
-  if(get_ddr_type() == LPDDR2) //LPDDR2
-  {
-    /* apply co-sim result for LPDDR2. */
-    mt65xx_reg_sync_writel(0x14212836, EMI_CONB);
-    mt65xx_reg_sync_writel(0x0f131314, EMI_CONC);
-    mt65xx_reg_sync_writel(0x14212836, EMI_COND);
-    mt65xx_reg_sync_writel(0x0f131314, EMI_CONE);
-    mt65xx_reg_sync_writel(0x0f131428, EMI_CONG);
-    mt65xx_reg_sync_writel(0x0f131428, EMI_CONH);
-    /* testing for MD2 timing fail */
-    mt65xx_reg_sync_writel(0x0c8f0ccd, EMI_SLCT);
-    //mt65xx_reg_sync_writel(0x088b08cd, EMI_SLCT);
-    mt65xx_reg_sync_writel(0x00720038, EMI_ARBK);
-    mt65xx_reg_sync_writel(0x00720038, EMI_ARBK_2ND);
-    mt65xx_reg_sync_writel(0x84462f2f, EMI_ARBJ);
-    mt65xx_reg_sync_writel(0x84462f2f, EMI_ARBJ_2ND);
-    mt65xx_reg_sync_writel(0x10202488, EMI_ARBI);
-    mt65xx_reg_sync_writel(0x10202488, EMI_ARBI_2ND);
-    mt65xx_reg_sync_writel(0x00070714, EMI_TESTB);
-    //mt65xx_reg_sync_writel(0x00070754, EMI_TESTB);
-    //mt65xx_reg_sync_writel(0x10000000, EMI_TESTD);    
-  }
+	int ret;
+	struct device_node *node;
 
-  else if(get_ddr_type() == DDR3_16) //DDR3-16bit
-  {
-    //write overhead value
-    mt65xx_reg_sync_writel(0x0B0B0E17, EMI_CONB);	//read  overhead for 4~1
-    mt65xx_reg_sync_writel(0x0B0B0B0B, EMI_CONC);	//read  overhead for 8~5
-    mt65xx_reg_sync_writel(0x1012161E, EMI_COND);	//write overhead for 4~1
-    mt65xx_reg_sync_writel(0x0B0B0D0E, EMI_CONE);   //write overhead for 8~5
-  }
-  else if(get_ddr_type() == DDR3_32)
-  {
-    /* apply co-sim result for LPDDR2. */
-    mt65xx_reg_sync_writel(0x14212836, EMI_CONB);
-    mt65xx_reg_sync_writel(0x0f131314, EMI_CONC);
-    mt65xx_reg_sync_writel(0x14212836, EMI_COND);
-    mt65xx_reg_sync_writel(0x0f131314, EMI_CONE);
-    mt65xx_reg_sync_writel(0x0f131428, EMI_CONG);
-    mt65xx_reg_sync_writel(0x0f131428, EMI_CONH);
-    /* testing for MD2 timing fail */
-    mt65xx_reg_sync_writel(0x088b08cd, EMI_SLCT);
-    mt65xx_reg_sync_writel(0x00720038, EMI_ARBK);
-    mt65xx_reg_sync_writel(0x00720038, EMI_ARBK_2ND);
-    mt65xx_reg_sync_writel(0x84462f2f, EMI_ARBJ);
-    mt65xx_reg_sync_writel(0x84462f2f, EMI_ARBJ_2ND);
-    mt65xx_reg_sync_writel(0x10202488, EMI_ARBI);
-    mt65xx_reg_sync_writel(0x10202488, EMI_ARBI_2ND);
-    mt65xx_reg_sync_writel(0x00070714, EMI_TESTB);
-    //mt65xx_reg_sync_writel(0x00070754, EMI_TESTB);
-    //mt65xx_reg_sync_writel(0x10000000, EMI_TESTD);  
-  }  
-  else if(get_ddr_type() == LPDDR3)
-  {
-    //TBD
-  }  */
-  else //mDDR
-  {
-    mt65xx_reg_sync_writel(0x2B2C2C2E, EMI_CONB);	//read  overhead for 4~1
-    mt65xx_reg_sync_writel(0x2627292B, EMI_CONC);	//read  overhead for 8~5
-    mt65xx_reg_sync_writel(0x2B2C2C2E, EMI_COND);	//write overhead for 4~1
-    mt65xx_reg_sync_writel(0x2627292B, EMI_CONE);       //write overhead for 8~5
-  }
-#endif  
-    
-  //write Filter Priority Encode
-  //writel(0x01812488, EMI_ARBI); //TBD. need to set EMI_ARBI_2ND???
+	pr_err("Initialize EMI_BWL");
 
-  ret = mtk_mem_bw_ctrl(CON_SCE_NORMAL, ENABLE_CON_SCE);
-  if (ret) {
-    xlog_printk(ANDROID_LOG_ERROR, "EMI/BWL", "fail to set EMI bandwidth limiter\n");
-  }
+	node = of_find_compatible_node(NULL, NULL, "mediatek,mt8127-dramc");
+	if (node) {
+		DRAMC_BASE_ADDR = of_iomap(node, 0);
+		/*pr_err("get DRAMC_BASE_ADDR @ %p\n", DRAMC_BASE_ADDR);*/
+	} else {
+		pr_err("can't find compatible node\n");
+		return -1;
+	}
 
-  /* Register BW ctrl interface */
-  ret = platform_driver_register(&mem_bw_ctrl);
-  if (ret) {
-    xlog_printk(ANDROID_LOG_ERROR, "EMI/BWL", "fail to register EMI_BW_LIMITER driver\n");
-  }
+	node = of_find_compatible_node(NULL, NULL, "mediatek,mt8127-emi");
+	if (node) {
+		EMI_BASE_ADDR = of_iomap(node, 0);
+	} else {
+		pr_err("can't find compatible node\n");
+		return -1;
+	}
+#if 0 /*Marcos: TBD*/
+	if (get_ddr_type() == LPDDR2) { /*LPDDR2*/
+		/* apply co-sim result for LPDDR2. */
+		mt_reg_sync_writel(0x14212836, EMI_CONB);
+		mt_reg_sync_writel(0x0f131314, EMI_CONC);
+		mt_reg_sync_writel(0x14212836, EMI_COND);
+		mt_reg_sync_writel(0x0f131314, EMI_CONE);
+		mt_reg_sync_writel(0x0f131428, EMI_CONG);
+		mt_reg_sync_writel(0x0f131428, EMI_CONH);
+		/* testing for MD2 timing fail */
+		mt_reg_sync_writel(0x0c8f0ccd, EMI_SLCT);
+		/*mt_reg_sync_writel(0x088b08cd, EMI_SLCT);*/
+		mt65xx_reg_sync_writel(0x00720038, EMI_ARBK);
+		mt65xx_reg_sync_writel(0x00720038, EMI_ARBK_2ND);
+		mt65xx_reg_sync_writel(0x84462f2f, EMI_ARBJ);
+		mt65xx_reg_sync_writel(0x84462f2f, EMI_ARBJ_2ND);
+		mt65xx_reg_sync_writel(0x10202488, EMI_ARBI);
+		mt65xx_reg_sync_writel(0x10202488, EMI_ARBI_2ND);
+		mt65xx_reg_sync_writel(0x00070714, EMI_TESTB);
+		/*mt65xx_reg_sync_writel(0x00070754, EMI_TESTB);*/
+		/*mt65xx_reg_sync_writel(0x10000000, EMI_TESTD);*/
+	} else if (get_ddr_type() == DDR3_16) {/*DDR3-16bit*/
+		mt_reg_sync_writel(0x0B0B0E17, EMI_CONB);	/*read  overhead for 4~1*/
+		mt_reg_sync_writel(0x0B0B0B0B, EMI_CONC);	/*read  overhead for 8~5*/
+		mt_reg_sync_writel(0x1012161E, EMI_COND);	/*write overhead for 4~1*/
+		mt_reg_sync_writel(0x0B0B0D0E, EMI_CONE);   /*write overhead for 8~5*/
+	} else if (get_ddr_type() == DDR3_32) {
+		/* apply co-sim result for LPDDR2. */
+		mt_reg_sync_writel(0x14212836, EMI_CONB);
+		mt_reg_sync_writel(0x0f131314, EMI_CONC);
+		mt_reg_sync_writel(0x14212836, EMI_COND);
+		mt_reg_sync_writel(0x0f131314, EMI_CONE);
+		mt_reg_sync_writel(0x0f131428, EMI_CONG);
+		mt_reg_sync_writel(0x0f131428, EMI_CONH);
+		/* testing for MD2 timing fail */
+		mt_reg_sync_writel(0x088b08cd, EMI_SLCT);
+		mt_reg_sync_writel(0x00720038, EMI_ARBK);
+		mt_reg_sync_writel(0x00720038, EMI_ARBK_2ND);
+		mt_reg_sync_writel(0x84462f2f, EMI_ARBJ);
+		mt_reg_sync_writel(0x84462f2f, EMI_ARBJ_2ND);
+		mt_reg_sync_writel(0x10202488, EMI_ARBI);
+		mt_reg_sync_writel(0x10202488, EMI_ARBI_2ND);
+		mt_reg_sync_writel(0x00070714, EMI_TESTB);
+		/*mt_reg_sync_writel(0x00070754, EMI_TESTB);*/
+		/*mt_reg_sync_writel(0x10000000, EMI_TESTD);*/
+	} else if (get_ddr_type() == LPDDR3) {
+			/*TBD*/
+	} else {
+		mt_reg_sync_writel(0x2B2C2C2E, EMI_CONB);	/*read  overhead for 4~1*/
+		mt_reg_sync_writel(0x2627292B, EMI_CONC);	/*read  overhead for 8~5*/
+		mt_reg_sync_writel(0x2B2C2C2E, EMI_COND);	/*write overhead for 4~1*/
+		mt_reg_sync_writel(0x2627292B, EMI_CONE);   /*write overhead for 8~5*/
+	}
+#endif
 
-  ret = driver_create_file(&mem_bw_ctrl.driver, &driver_attr_concurrency_scenario);
-  if (ret) {
-    xlog_printk(ANDROID_LOG_ERROR, "EMI/BWL", "fail to create EMI_BW_LIMITER sysfs file\n");
-  }
+  /*write Filter Priority Encode*/
+  /*writel(0x01812488, EMI_ARBI); //TBD. need to set EMI_ARBI_2ND???*/
 
-  /* Register DRAM type information interface */
-  ret = platform_driver_register(&ddr_type);
-  if (ret) {
-    xlog_printk(ANDROID_LOG_ERROR, "EMI/BWL", "fail to register DRAM_TYPE driver\n");
-  }
-  
-  ret = driver_create_file(&ddr_type.driver, &driver_attr_ddr_type);
-  if (ret) {
-    xlog_printk(ANDROID_LOG_ERROR, "EMI/BWL", "fail to create DRAM_TYPE sysfs file\n");
-  }
-  ret = driver_create_file(&ddr_type.driver, &driver_attr_ddr_size);
-  if (ret) {
-    xlog_printk(ANDROID_LOG_ERROR, "EMI/BWL", "fail to create DRAM_SIZE sysfs file\n");
-  }
+	ret = mtk_mem_bw_ctrl(CON_SCE_NORMAL, ENABLE_CON_SCE);
+	if (ret)
+		pr_err("fail to set EMI bandwidth limiter\n");
+
+
+	/* Register BW ctrl interface */
+	ret = platform_driver_register(&mem_bw_ctrl);
+	if (ret)
+		pr_err("fail to register EMI_BW_LIMITER driver\n");
+
+	ret = driver_create_file(&mem_bw_ctrl.driver, &driver_attr_concurrency_scenario);
+	if (ret)
+		pr_err("fail to create EMI_BW_LIMITER sysfs file\n");
+
+
+	/* Register DRAM type information interface */
+	ret = platform_driver_register(&ddr_type);
+	if (ret)
+		pr_err("fail to register DRAM_TYPE driver\n");
+
+	ret = driver_create_file(&ddr_type.driver, &driver_attr_ddr_type);
+	if (ret)
+		pr_err("fail to create DRAM_TYPE sysfs file\n");
+
+	ret = driver_create_file(&ddr_type.driver, &driver_attr_ddr_size);
+	if (ret)
+		pr_err("fail to create DRAM_SIZE sysfs file\n");
+
 #if 0
-  /* Register DRAMC ultra high interface */
-  ret = platform_driver_register(&dramc_high);
-  ret = driver_create_file(&dramc_high.driver, &driver_attr_dramc_high);
-  if (ret) {
-    xlog_printk(ANDROID_LOG_ERROR, "EMI/BWL", "fail to create DRAMC_HIGH sysfs file\n");
-  }
+	/* Register DRAMC ultra high interface */
+	ret = platform_driver_register(&dramc_high);
+	ret = driver_create_file(&dramc_high.driver, &driver_attr_dramc_high);
+	if (ret)
+		pr_err("fail to create DRAMC_HIGH sysfs file\n");
 #endif
 #if 0
-  /* Register MD feature fine-tune interface */
-  ret = platform_driver_register(&mem_bw_finetune_md);
-  if (ret) {
-    xlog_printk(ANDROID_LOG_ERROR, "EMI/BWL", "fail to register EMI_BW_FINETUNE_MD driver\n");
-  }
-  
-  ret = driver_create_file(&mem_bw_finetune_md.driver, &driver_attr_finetune_md);
-  if (ret) {
-    xlog_printk(ANDROID_LOG_ERROR, "EMI/BWL", "fail to create EMI_BW_FINETUNE_MD sysfs file\n");
-  }
-  
-  /* Register MM feature fine-tune interface */
-  ret = platform_driver_register(&mem_bw_finetune_mm);
-  if (ret) {
-    xlog_printk(ANDROID_LOG_ERROR, "EMI/BWL", "fail to register EMI_BW_FINETUNE_MM driver\n");
-  }
-  
-  ret = driver_create_file(&mem_bw_finetune_mm.driver, &driver_attr_finetune_mm);
-  if (ret) {
-    xlog_printk(ANDROID_LOG_ERROR, "EMI/BWL", "fail to create EMI_BW_FINETUNE_MM sysfs file\n");
-  }
+	/* Register MD feature fine-tune interface */
+	ret = platform_driver_register(&mem_bw_finetune_md);
+	if (ret)
+		pr_err("fail to register EMI_BW_FINETUNE_MD driver\n");
+
+	ret = driver_create_file(&mem_bw_finetune_md.driver, &driver_attr_finetune_md);
+	if (ret)
+		pr_err("fail to create EMI_BW_FINETUNE_MD sysfs file\n");
+
+
+	/* Register MM feature fine-tune interface */
+	ret = platform_driver_register(&mem_bw_finetune_mm);
+	if (ret)
+		pr_err("fail to register EMI_BW_FINETUNE_MM driver\n");
+
+
+	ret = driver_create_file(&mem_bw_finetune_mm.driver, &driver_attr_finetune_mm);
+	if (ret)
+		pr_err("fail to create EMI_BW_FINETUNE_MM sysfs file\n");
 #endif
-  
-  return 0;  
+
+	return 0;
 }
 
 /*
@@ -728,8 +658,6 @@ static void __exit emi_bwl_mod_exit(void)
 {
 }
 
-EXPORT_SYMBOL(get_ddr_type);
- 
 module_init(emi_bwl_mod_init);
 module_exit(emi_bwl_mod_exit);
 

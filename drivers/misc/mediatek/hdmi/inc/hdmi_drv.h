@@ -1,7 +1,20 @@
+/*
+ * Copyright (C) 2015 MediaTek Inc.
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License version 2 as
+ * published by the Free Software Foundation.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ */
+
 #ifndef __HDMI_DRV_H__
 #define __HDMI_DRV_H__
 
-#ifdef CONFIG_MTK_MT8193_HDMI_SUPPORT
+#ifdef HDMI_MT8193_SUPPORT
 
 #include "mt8193hdmictrl.h"
 #include "mt8193edid.h"
@@ -10,13 +23,13 @@
 #define AVD_TMR_ISR_TICKS   10
 #define MDI_BOUCING_TIMING  50	/* 20 //20ms */
 
-typedef enum {
+enum HDMI_TASK_COMMAND_TYPE_T {
 	HDMI_CEC_CMD = 0,
 	HDMI_PLUG_DETECT_CMD,
 	HDMI_HDCP_PROTOCAL_CMD,
 	HDMI_DISABLE_HDMI_TASK_CMD,
 	MAX_HDMI_TMR_NUMBER
-} HDMI_TASK_COMMAND_TYPE_T;
+};
 
 #endif
 
@@ -24,53 +37,68 @@ typedef enum {
 #define ARY_SIZE(x) (sizeof((x)) / sizeof((x[0])))
 #endif
 
-typedef enum {
+enum HDMI_POLARITY {
 	HDMI_POLARITY_RISING = 0,
 	HDMI_POLARITY_FALLING = 1
-} HDMI_POLARITY;
+};
 
-typedef enum {
+enum HDMI_CLOCK_PHASE {
 	HDMI_CLOCK_PHASE_0 = 0,
 	HDMI_CLOCK_PHASE_90 = 1
-} HDMI_CLOCK_PHASE;
+};
 
-typedef enum {
+enum HDMI_COLOR_ORDER {
 	HDMI_COLOR_ORDER_RGB = 0,
 	HDMI_COLOR_ORDER_BGR = 1
-} HDMI_COLOR_ORDER;
+};
 
-typedef enum {
+enum IO_DRIVING_CURRENT {
 	IO_DRIVING_CURRENT_8MA = (1 << 0),
 	IO_DRIVING_CURRENT_4MA = (1 << 1),
 	IO_DRIVING_CURRENT_2MA = (1 << 2),
 	IO_DRIVING_CURRENT_SLEW_CNTL = (1 << 3),
-} IO_DRIVING_CURRENT;
+};
 
-#if !defined(CONFIG_MTK_MT8193_HDMI_SUPPORT)
-typedef enum {
+#if !defined(HDMI_MT8193_SUPPORT)
+enum HDMI_VIDEO_RESOLUTION {
 	HDMI_VIDEO_720x480p_60Hz = 0,
+	HDMI_VIDEO_1440x480i_60Hz = 1,
 	HDMI_VIDEO_1280x720p_60Hz = 2,
+	HDMI_VIDEO_1920x1080i_60Hz = 5,
 	HDMI_VIDEO_1920x1080p_30Hz = 6,
+	HDMI_VIDEO_720x480i_60Hz = 0xD,
 	HDMI_VIDEO_1920x1080p_60Hz = 0x0b,
+	HDMI_VIDEO_2160p_DSC_30Hz = 0x13,
+	HDMI_VIDEO_2160p_DSC_24Hz = 0x14,
 	HDMI_VIDEO_RESOLUTION_NUM
-} HDMI_VIDEO_RESOLUTION;
+};
 #endif
 
-typedef enum {
+enum TEST_CASE_TYPE {
+	Test_RGB888    = 0
+	, Test_YUV422    = 1
+	, Test_YUV444    = 2
+	, Test_Reserved  = 3
+};
+
+enum HDMI_VIDEO_INPUT_FORMAT {
 	HDMI_VIN_FORMAT_RGB565,
 	HDMI_VIN_FORMAT_RGB666,
 	HDMI_VIN_FORMAT_RGB888,
-} HDMI_VIDEO_INPUT_FORMAT;
+};
 
-typedef enum {
+enum HDMI_VIDEO_OUTPUT_FORMAT {
 	HDMI_VOUT_FORMAT_RGB888,
 	HDMI_VOUT_FORMAT_YUV422,
 	HDMI_VOUT_FORMAT_YUV444,
-} HDMI_VIDEO_OUTPUT_FORMAT;
 
-//Must align to MHL Tx chip driver define
-typedef enum
-{
+	HDMI_VOUT_FORMAT_2D     = 1<<16,
+	HDMI_VOUT_FORMAT_3D_SBS = 1<<17,
+	HDMI_VOUT_FORMAT_3D_TAB = 1<<18,
+};
+
+/* Must align to MHL Tx chip driver define */
+enum HDMI_AUDIO_FORMAT {
 	HDMI_AUDIO_32K_2CH		= 0x01,
 	HDMI_AUDIO_44K_2CH		= 0x02,
 	HDMI_AUDIO_48K_2CH		= 0x03,
@@ -82,39 +110,48 @@ typedef enum
 	HDMI_AUDIO_96K_8CH		= 0x85,
 	HDMI_AUDIO_192K_8CH	    = 0x87,
 	HDMI_AUDIO_INITIAL		= 0xFF
-}HDMI_AUDIO_FORMAT;
+};
 
-typedef struct {
-	HDMI_VIDEO_RESOLUTION vformat;
-	HDMI_VIDEO_INPUT_FORMAT vin;
-	HDMI_VIDEO_OUTPUT_FORMAT vout;
-	HDMI_AUDIO_FORMAT aformat;
-} HDMI_CONFIG;
+struct HDMI_CONFIG {
+	enum HDMI_VIDEO_RESOLUTION vformat;
+	enum HDMI_VIDEO_INPUT_FORMAT vin;
+	enum HDMI_VIDEO_OUTPUT_FORMAT vout;
+	enum HDMI_AUDIO_FORMAT aformat;
+};
 
-typedef enum {
+enum HDMI_OUTPUT_MODE {
 	HDMI_OUTPUT_MODE_LCD_MIRROR,
 	HDMI_OUTPUT_MODE_VIDEO_MODE,
 	HDMI_OUTPUT_MODE_DPI_BYPASS
-} HDMI_OUTPUT_MODE;
+};
 
-typedef enum {
+enum HDMI_CABLE_TYPE {
 	HDMI_CABLE,
 	MHL_CABLE,
 	MHL_SMB_CABLE,
-	MHL_2_CABLE		/* /MHL 2.0 */
-} HDMI_CABLE_TYPE;
+	MHL_2_CABLE,		/* /MHL 2.0 */
+	MHL_3D_GLASSES,
+	SLIMPORT_CABLE
+};
 
-typedef struct {
+enum HDMI_3D_FORMAT_ENUM {
+	HDMI_2D,
+	HDMI_3D_SBS,
+	HDMI_3D_TAB,
+	HDMI_3D_FP
+};
+
+struct HDMI_PARAMS {
 	unsigned int width;
 	unsigned int height;
 
-	HDMI_CONFIG init_config;
+	struct HDMI_CONFIG init_config;
 
 	/* polarity parameters */
-	HDMI_POLARITY clk_pol;
-	HDMI_POLARITY de_pol;
-	HDMI_POLARITY vsync_pol;
-	HDMI_POLARITY hsync_pol;
+	enum HDMI_POLARITY clk_pol;
+	enum HDMI_POLARITY de_pol;
+	enum HDMI_POLARITY vsync_pol;
+	enum HDMI_POLARITY hsync_pol;
 
 	/* timing parameters */
 	unsigned int hsync_pulse_width;
@@ -125,43 +162,45 @@ typedef struct {
 	unsigned int vsync_front_porch;
 
 	/* output format parameters */
-	HDMI_COLOR_ORDER rgb_order;
+	enum HDMI_COLOR_ORDER rgb_order;
 
 	/* intermediate buffers parameters */
 	unsigned int intermediat_buffer_num;	/* 2..3 */
 
 	/* iopad parameters */
-	IO_DRIVING_CURRENT io_driving_current;
-	HDMI_OUTPUT_MODE output_mode;
+	enum IO_DRIVING_CURRENT io_driving_current;
+	enum HDMI_OUTPUT_MODE output_mode;
 
 	int is_force_awake;
 	int is_force_landscape;
 
 	unsigned int scaling_factor;	/* determine the scaling of output screen size, valid value 0~10 */
 	/* 0 means no scaling, 5 means scaling to 95%, 10 means 90% */
-	HDMI_CABLE_TYPE cabletype;
-	bool HDCPSupported;
-} HDMI_PARAMS;
+	enum HDMI_CABLE_TYPE cabletype;
+	unsigned int HDCPSupported;
+	int is_3d_support;
+	unsigned int input_clock;
+};
 
-typedef enum {
+enum HDMI_STATE {
 	HDMI_STATE_NO_DEVICE,
 	HDMI_STATE_ACTIVE,
 	HDMI_STATE_CONNECTING,
 	HDMI_STATE_PLUGIN_ONLY,
 	HDMI_STATE_EDID_UPDATE,
 	HDMI_STATE_CEC_UPDATE
-} HDMI_STATE;
+};
 
 /* --------------------------------------------------------------------------- */
 
-typedef struct {
-	void (*set_reset_pin) (unsigned int value);
-	int (*set_gpio_out) (unsigned int gpio, unsigned int value);
-	void (*udelay) (unsigned int us);
-	void (*mdelay) (unsigned int ms);
-	void (*wait_transfer_done) (void);
-	void (*state_callback) (HDMI_STATE state);
-} HDMI_UTIL_FUNCS;
+struct HDMI_UTIL_FUNCS {
+	void (*set_reset_pin)(unsigned int value);
+	int (*set_gpio_out)(unsigned int gpio, unsigned int value);
+	void (*udelay)(unsigned int us);
+	void (*mdelay)(unsigned int ms);
+	void (*wait_transfer_done)(void);
+	void (*state_callback)(enum HDMI_STATE state);
+};
 
 #define SINK_480P      (1 << 0)
 #define SINK_720P60    (1 << 1)
@@ -184,15 +223,19 @@ typedef struct {
 #define SINK_576I_2880 (1 << 18)
 #define SINK_1080P25   (1 << 19)
 #define SINK_1080P24   (1 << 20)
-#define SINK_1080P23976   (1 << 21)
+#define SINK_1080P23976  (1 << 21)
 #define SINK_1080P2997   (1 << 22)
+#define SINK_2160p30   (1 << 23)
+#define SINK_2160p24   (1 << 24)
 
 
-typedef struct _HDMI_EDID_INFO_T {
+
+#if !defined(HDMI_MT8193_SUPPORT)
+struct HDMI_EDID_INFO_T {
 	unsigned int ui4_ntsc_resolution;	/* use EDID_VIDEO_RES_T, there are many resolution */
 	unsigned int ui4_pal_resolution;	/* use EDID_VIDEO_RES_T */
-	unsigned int ui4_sink_native_ntsc_resolution;	/* use EDID_VIDEO_RES_T, only one NTSC resolution, Zero means none native NTSC resolution is avaiable */
-	unsigned int ui4_sink_native_pal_resolution;	/* use EDID_VIDEO_RES_T, only one resolution, Zero means none native PAL resolution is avaiable */
+	unsigned int ui4_sink_native_ntsc_resolution;
+	unsigned int ui4_sink_native_pal_resolution;
 	unsigned int ui4_sink_cea_ntsc_resolution;	/* use EDID_VIDEO_RES_T */
 	unsigned int ui4_sink_cea_pal_resolution;	/* use EDID_VIDEO_RES_T */
 	unsigned int ui4_sink_dtd_ntsc_resolution;	/* use EDID_VIDEO_RES_T */
@@ -231,65 +274,75 @@ typedef struct _HDMI_EDID_INFO_T {
 	unsigned int ui4_sink_ID_serial_number;	/* (0cH~0fH) */
 	unsigned char ui1_sink_week_of_manufacture;	/* (10H) */
 	unsigned char ui1_sink_year_of_manufacture;	/* (11H)  base on year 1990 */
-} HDMI_EDID_INFO_T;
-
-
-typedef struct {
-	void (*set_util_funcs) (const HDMI_UTIL_FUNCS *util);
-	void (*get_params) (HDMI_PARAMS *params);
-
-	int (*init) (void);
-	int (*enter) (void);
-	int (*exit) (void);
-	void (*suspend) (void);
-	void (*resume) (void);
-	int  (*audio_config)(HDMI_AUDIO_FORMAT aformat, int bitWidth);
-	int  (*video_config)(HDMI_VIDEO_RESOLUTION vformat, HDMI_VIDEO_INPUT_FORMAT vin, HDMI_VIDEO_OUTPUT_FORMAT vou);
-	int (*video_enable) (bool enable);
-	int (*audio_enable) (bool enable);
-	int (*irq_enable) (bool enable);
-	int (*power_on) (void);
-	void (*power_off) (void);
-	 HDMI_STATE(*get_state) (void);
-	void (*set_mode) (unsigned char ucMode);
-	void (*dump) (void);
-	int (*get_external_device_capablity)(void);
-    void (*force_on)(int from_uart_drv);
-#if !defined(CONFIG_MTK_MT8193_HDMI_SUPPORT)
-	void (*read) (unsigned char u8Reg);
-	void (*write) (unsigned char u8Reg, unsigned char u8Data);
-	void (*log_enable) (bool enable);
-	void (*getedid) (void *pv_get_info);
-#else
-	void (*read) (u16 u2Reg, u32 *p4Data);
-	void (*write) (u16 u2Reg, u32 u4Data);
-	void (*log_enable) (u16 enable);
-	void (*InfoframeSetting) (u8 i1typemode, u8 i1typeselect);
-	void (*checkedid) (u8 i1noedid);
-	void (*colordeep) (u8 u1colorspace, u8 u1deepcolor);
-	void (*enablehdcp) (u8 u1hdcponoff);
-	void (*setcecrxmode) (u8 u1cecrxmode);
-	void (*hdmistatus) (void);
-	void (*hdcpkey) (u8 *pbhdcpkey);
-	void (*getedid) (void *pv_get_info);
-	void (*setcecla) (CEC_DRV_ADDR_CFG_T *prAddr);
-	void (*sendsltdata) (u8 *pu1Data);
-	void (*getceccmd) (CEC_FRAME_DESCRIPTION *frame);
-	void (*getsltdata) (CEC_SLT_DATA *rCecSltData);
-	void (*setceccmd) (CEC_SEND_MSG_T *msg);
-	void (*cecenable) (u8 u1EnCec);
-	void (*getcecaddr) (CEC_ADDRESS *cecaddr);
-	void (*mutehdmi) (u8 u1flagvideomute, u8 u1flagaudiomute);
-	 u8(*checkedidheader) (void);
+};
 #endif
 
-} HDMI_DRIVER;
+typedef void (*CABLE_INSERT_CALLBACK)(enum HDMI_STATE state);
+
+struct HDMI_DRIVER {
+	void (*set_util_funcs)(const struct HDMI_UTIL_FUNCS *util);
+	void (*get_params)(struct HDMI_PARAMS *params);
+
+	int (*init)(void);
+	int (*enter)(void);
+	int (*exit)(void);
+	void (*suspend)(void);
+	void (*resume)(void);
+	int  (*audio_config)(enum HDMI_AUDIO_FORMAT aformat, int bitWidth);
+	int  (*video_config)(enum HDMI_VIDEO_RESOLUTION vformat, enum HDMI_VIDEO_INPUT_FORMAT vin, int vou);
+	int (*video_enable)(bool enable);
+	int (*audio_enable)(bool enable);
+	int (*irq_enable)(bool enable);
+	int (*power_on)(void);
+	void (*power_off)(void);
+	enum HDMI_STATE (*get_state)(void);
+	void (*set_mode)(unsigned char ucMode);
+	void (*dump)(void);
+	int (*get_external_device_capablity)(void);
+	void (*force_on)(int from_uart_drv);
+	void (*register_callback)(CABLE_INSERT_CALLBACK cb);
+	void (*unregister_callback)(CABLE_INSERT_CALLBACK cb);
+#if !defined(HDMI_MT8193_SUPPORT)
+	void (*read)(unsigned char u8Reg);
+	void (*write)(unsigned char u8Reg, unsigned char u8Data);
+	void (*log_enable)(bool enable);
+	void (*getedid)(void *pv_get_info);
+#else
+	void (*read)(u16 u2Reg, u32 *p4Data);
+	void (*write)(u16 u2Reg, u32 u4Data);
+	void (*log_enable)(u16 enable);
+	void (*InfoframeSetting)(u8 i1typemode, u8 i1typeselect);
+	void (*checkedid)(u8 i1noedid);
+	void (*colordeep)(u8 u1colorspace, u8 u1deepcolor);
+	void (*enablehdcp)(u8 u1hdcponoff);
+	void (*setcecrxmode)(u8 u1cecrxmode);
+	void (*hdmistatus)(void);
+	void (*hdcpkey)(u8 *pbhdcpkey);
+#if defined(HDMI_MT8193_SUPPORT)
+	      void (*getedid)(HDMI_EDID_T *pv_get_info);
+#else
+	void (*getedid)(void *pv_get_info);
+#endif
+	void (*setcecla)(CEC_DRV_ADDR_CFG_T *prAddr);
+	void (*sendsltdata)(u8 *pu1Data);
+	void (*getceccmd)(CEC_FRAME_DESCRIPTION *frame);
+	void (*getsltdata)(CEC_SLT_DATA *rCecSltData);
+	void (*setceccmd)(CEC_SEND_MSG_T *msg);
+	void (*cecenable)(u8 u1EnCec);
+	void (*getcecaddr)(CEC_ADDRESS *cecaddr);
+	void (*mutehdmi)(u8 u1flagvideomute, u8 u1flagaudiomute);
+	 u8 (*checkedidheader)(void);
+#endif
+
+};
 
 
 /* --------------------------------------------------------------------------- */
 /* HDMI Driver Functions */
 /* --------------------------------------------------------------------------- */
 
-const HDMI_DRIVER *HDMI_GetDriver(void);
-
+const struct HDMI_DRIVER *HDMI_GetDriver(void);
+void Notify_AP_MHL_TX_Event(unsigned int event, unsigned int event_param, void *param);
+extern int	chip_device_id;
+extern bool need_reset_usb_switch;
 #endif				/* __HDMI_DRV_H__ */

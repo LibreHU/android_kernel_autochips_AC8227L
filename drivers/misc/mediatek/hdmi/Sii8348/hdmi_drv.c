@@ -1,7 +1,20 @@
+/*
+ * Copyright (C) 2015 MediaTek Inc.
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License version 2 as
+ * published by the Free Software Foundation.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ */
+
 #if defined(CONFIG_MTK_HDMI_SUPPORT)
 #include <linux/kernel.h>
 
-#include <linux/xlog.h>
+/*#include <linux/xlog.h>*/
 
 #include <linux/module.h>
 #include <linux/init.h>
@@ -11,25 +24,30 @@
 #include <linux/delay.h>
 #include <linux/kthread.h>
 
-#include <mtk_kpd.h>        /* custom file */
+/*#include <mtk_kpd.h>*/
 #include "si_timing_defs.h"
 
 #include "hdmi_drv.h"
+#ifdef CONFIG_MTK_SMARTBOOK_SUPPORT
 #include "smartbook.h"
+#endif
 
+#ifdef CONFIG_MTK_LEGACY
 #include "hdmi_cust.h"
+#endif
 /**
 * MHL TX Chip Driver User Layer Interface
 */
 extern struct mhl_dev_context *si_dev_context;
 extern void ForceSwitchToD3( struct mhl_dev_context *dev_context);
-extern void	ForceNotSwitchToD3();
+extern void	ForceNotSwitchToD3(void);
 extern int si_mhl_tx_post_initialize(struct mhl_dev_context *dev_context, bool bootup);
 extern void siHdmiTx_VideoSel (int vmode);
 extern void siHdmiTx_AudioSel (int AduioMode);
 extern void set_platform_bitwidth(int bitWidth);
 extern bool si_mhl_tx_set_path_en_I(struct mhl_dev_context *dev_context);
 extern bool packed_pixel_available(struct mhl_dev_context *dev_context);
+extern int dongle_dsc_dec_available(struct mhl_dev_context *dev_context);
 extern void configure_and_send_audio_info(struct mhl_dev_context *dev_context, int audio_format);
 
 //Should align to mhl_linux_tx.h
@@ -47,23 +65,23 @@ extern void configure_and_send_audio_info(struct mhl_dev_context *dev_context, i
 * Platform Related Layer Interface
 */
 extern int HalOpenI2cDevice(char const *DeviceName, char const *DriverName);
-extern Mask_MHL_Intr(void);
-extern Unmask_MHL_Intr(void);
 extern int32_t sii_8348_tx_init(void);    //Should  move to MHL TX Chip user layer
 /**
 * LOG For MHL TX Chip HAL
 */
 static size_t hdmi_log_on = true;
 static int txInitFlag = 0;
+int	chip_device_id = 0;
+bool need_reset_usb_switch = true;
 
-#define HDMI_LOG(fmt, arg...)  \
+#define MHL_DBG(fmt, arg...)  \
 	do { \
-		if (hdmi_log_on) printk("[HDMI_Chip_HAL]%s,%d,", __func__, __LINE__); printk(fmt, ##arg); \
+		if (1) pr_debug("[HDMI_Chip_HAL]:"fmt, ##arg);  \
 	}while (0)
 
-#define HDMI_FUNC()    \
+#define MHL_FUNC()    \
 	do { \
-		if(hdmi_log_on) printk("[HDMI_Chip_HAL] %s\n", __func__); \
+		if(hdmi_log_on) pr_debug("[HDMI_Chip_HAL] %s\n", __func__); \
 	}while (0)
 
 void hdmi_drv_log_enable(bool enable)
@@ -74,21 +92,29 @@ void hdmi_drv_log_enable(bool enable)
 static int not_switch_to_d3 = 0;
 static int audio_enable = 0;
 
+#ifndef CONFIG_MTK_LEGACY 
+extern void i2s_gpio_ctrl(int enable);
+extern void dpi_gpio_ctrl(int enable);
+#endif
+
 void hdmi_drv_force_on(int from_uart_drv )
 {
-    HDMI_LOG("hdmi_drv_force_on %d\n", from_uart_drv);
+    MHL_DBG("hdmi_drv_force_on %d\n", from_uart_drv);
+
     if(from_uart_drv == 0)
         ForceNotSwitchToD3();
     not_switch_to_d3 = 1;
-//gpio:uart
-    cust_hdmi_i2s_gpio_on(2);
+#ifndef CONFIG_MTK_LEGACY    
+//gpio:uart  to be impl
+    i2s_gpio_ctrl(0);
+#endif
 }
  
 /************************** Upper Layer To HAL*********************************/
-static HDMI_UTIL_FUNCS hdmi_util = {0};
-static void hdmi_drv_set_util_funcs(const HDMI_UTIL_FUNCS *util)
+static struct HDMI_UTIL_FUNCS hdmi_util = {0};
+static void hdmi_drv_set_util_funcs(const struct HDMI_UTIL_FUNCS *util)
 {
-	memcpy(&hdmi_util, util, sizeof(HDMI_UTIL_FUNCS));
+	memcpy(&hdmi_util, util, sizeof(struct HDMI_UTIL_FUNCS));
 }
 
 static char* cable_type_print(unsigned short type)
@@ -104,47 +130,174 @@ static char* cable_type_print(unsigned short type)
 		case MHL_2_CABLE:
 			return "MHL_2_CABLE";
 		default:
-			HDMI_LOG("Unknow MHL Cable Type\n");
+			MHL_DBG("Unknow MHL Cable Type\n");
 			return "Unknow MHL Cable Type\n";
 	}	
 }
 
-static HDMI_CABLE_TYPE MHL_Connect_type = MHL_CABLE;
-static bool HDCP_Supported_Info = false;
-static void hdmi_drv_get_params(HDMI_PARAMS *params)
+enum HDMI_CABLE_TYPE MHL_Connect_type = MHL_CABLE;
+static unsigned int HDCP_Supported_Info = 0;
+bool MHL_3D_Support = false;
+int MHL_3D_format=0x00;
+static void hdmi_drv_get_params(struct HDMI_PARAMS *params)
 {
-	memset(params, 0, sizeof(HDMI_PARAMS));
-    params->init_config.vformat         = HDMI_VIDEO_1280x720p_60Hz;
-    params->init_config.aformat         = HDMI_AUDIO_44K_2CH;
+	char* cable_str = "";
+	enum HDMI_VIDEO_RESOLUTION input_resolution = params->init_config.vformat;
+	memset(params, 0, sizeof(struct HDMI_PARAMS));
 
-	params->clk_pol           			= HDMI_POLARITY_FALLING;
-	params->de_pol            			= HDMI_POLARITY_RISING;
-	params->vsync_pol         			= HDMI_POLARITY_RISING;
-	params->hsync_pol        		    = HDMI_POLARITY_RISING;
+	switch (input_resolution)
+	{
+		case HDMI_VIDEO_720x480p_60Hz:
+			params->clk_pol   = HDMI_POLARITY_FALLING;
+			params->de_pol    = HDMI_POLARITY_RISING;
+			params->hsync_pol = HDMI_POLARITY_RISING;
+			params->vsync_pol = HDMI_POLARITY_RISING;;
+			
+			params->hsync_pulse_width = 62;
+			params->hsync_back_porch  = 60;
+			params->hsync_front_porch = 16;
+			
+			params->vsync_pulse_width = 6;
+			params->vsync_back_porch  = 30;
+			params->vsync_front_porch = 9;
+			
+			params->width       = 720;
+			params->height      = 480;
+			params->input_clock = 27027;
 
-	params->hsync_front_porch 			= 110;
-	params->hsync_pulse_width 			= 40;
-	params->hsync_back_porch  			= 220;
+			params->init_config.vformat = HDMI_VIDEO_720x480p_60Hz;
+			break;
+		case HDMI_VIDEO_1280x720p_60Hz:
+			params->clk_pol   = HDMI_POLARITY_FALLING;
+			params->de_pol    = HDMI_POLARITY_RISING;
+			params->hsync_pol = HDMI_POLARITY_FALLING;
+			params->vsync_pol = HDMI_POLARITY_FALLING;;
+			
+			params->hsync_pulse_width = 40;
+			params->hsync_back_porch  = 220;
+			params->hsync_front_porch = 110;
+			
+			params->vsync_pulse_width = 5;
+			params->vsync_back_porch  = 20;
+			params->vsync_front_porch = 5;
+		
+			params->width       = 1280;
+			params->height      = 720;
+#ifdef CONFIG_MTK_SMARTBOOK_SUPPORT
+			if (MHL_Connect_type == MHL_SMB_CABLE)
+			{
+				params->width  = 1366;
+				params->height = 768;
+			}
+#endif
+			params->input_clock = 74250;
 
-	params->vsync_front_porch 			= 5;
-	params->vsync_pulse_width 			= 5;
-	params->vsync_back_porch  			= 20;
+			params->init_config.vformat = HDMI_VIDEO_1280x720p_60Hz;
+			break;
+		case HDMI_VIDEO_1920x1080p_30Hz:
+			params->clk_pol   = HDMI_POLARITY_FALLING;
+			params->de_pol    = HDMI_POLARITY_RISING;
+			params->hsync_pol = HDMI_POLARITY_FALLING;
+			params->vsync_pol = HDMI_POLARITY_FALLING;;
+			
+			params->hsync_pulse_width = 44;
+			params->hsync_back_porch  = 148;
+			params->hsync_front_porch = 88;
+			
+			params->vsync_pulse_width = 5;
+			params->vsync_back_porch  = 36;
+			params->vsync_front_porch = 4;
+			
+			params->width       = 1920;
+			params->height      = 1080;
+			params->input_clock = 74250;
 
+			params->init_config.vformat = HDMI_VIDEO_1920x1080p_30Hz;
+			break;
+		case HDMI_VIDEO_1920x1080p_60Hz:
+			params->clk_pol   = HDMI_POLARITY_FALLING;
+			params->de_pol    = HDMI_POLARITY_RISING;
+			params->hsync_pol = HDMI_POLARITY_FALLING;
+			params->vsync_pol = HDMI_POLARITY_FALLING;;
+			
+			params->hsync_pulse_width = 44;
+			params->hsync_back_porch  = 148;
+			params->hsync_front_porch = 88;
+			
+			params->vsync_pulse_width = 5;
+			params->vsync_back_porch  = 36;
+			params->vsync_front_porch = 4;
+			
+			params->width       = 1920;
+			params->height      = 1080;
+			params->input_clock = 148500;
+
+			params->init_config.vformat = HDMI_VIDEO_1920x1080p_60Hz;
+			break;
+		case HDMI_VIDEO_2160p_DSC_24Hz:
+			params->clk_pol   = HDMI_POLARITY_FALLING;
+			params->de_pol    = HDMI_POLARITY_RISING;
+			params->hsync_pol = HDMI_POLARITY_FALLING;
+			params->vsync_pol = HDMI_POLARITY_FALLING;;
+			
+			params->hsync_pulse_width = 30;
+			params->hsync_back_porch  = 98;
+			params->hsync_front_porch = 242;
+			
+			params->vsync_pulse_width = 10;
+			params->vsync_back_porch  = 72;
+			params->vsync_front_porch = 8;
+			
+			params->width       = 3840;  ///1280
+			params->height      = 2160;
+			params->input_clock = 89100;
+
+			params->init_config.vformat = HDMI_VIDEO_2160p_DSC_24Hz;
+			break;
+		case HDMI_VIDEO_2160p_DSC_30Hz:
+			params->clk_pol   = HDMI_POLARITY_FALLING;
+			params->de_pol    = HDMI_POLARITY_RISING;
+			params->hsync_pol = HDMI_POLARITY_FALLING;
+			params->vsync_pol = HDMI_POLARITY_FALLING;;
+			
+			params->hsync_pulse_width = 30;
+			params->hsync_back_porch  = 98;
+			params->hsync_front_porch = 66;
+			
+			params->vsync_pulse_width = 10;
+			params->vsync_back_porch  = 72;
+			params->vsync_front_porch = 8;
+			
+			params->width       = 3840;  ///1280
+			params->height      = 2160;
+			params->input_clock = 99500;
+
+			params->init_config.vformat = HDMI_VIDEO_2160p_DSC_30Hz;
+			break;
+		default:
+			MHL_DBG("Unknow support resolution\n");
+			break;
+	}
+
+	params->init_config.aformat         = HDMI_AUDIO_44K_2CH;
 	params->rgb_order         			= HDMI_COLOR_ORDER_RGB;
-
 	params->io_driving_current 			= IO_DRIVING_CURRENT_2MA;
 	params->intermediat_buffer_num 		= 4;
-    params->scaling_factor 				= 0;
-    params->cabletype 					= MHL_Connect_type;
+	params->scaling_factor 				= 0;
+	params->cabletype 					= MHL_Connect_type;
 	params->HDCPSupported 				= HDCP_Supported_Info;
+	if(MHL_Connect_type== MHL_3D_GLASSES)    
+		params->cabletype 				= MHL_CABLE;
 
-    HDMI_LOG("type %s\n", cable_type_print(params->cabletype));
-	return ;
+	params->is_3d_support 				= MHL_3D_Support;
+	cable_str = cable_type_print(params->cabletype);
+    MHL_DBG("type %s-%d hdcp %d-%d\n", cable_str, MHL_Connect_type, params->HDCPSupported, HDCP_Supported_Info);
+
 }
 
 void hdmi_drv_suspend(void) {return ;}
 void hdmi_drv_resume(void)  {return ;}
-static int hdmi_drv_audio_config(HDMI_AUDIO_FORMAT aformat, int bitWidth)
+static int hdmi_drv_audio_config(enum HDMI_AUDIO_FORMAT aformat, int bitWidth)
 {
 	set_platform_bitwidth(bitWidth);
 	siHdmiTx_AudioSel(aformat);
@@ -159,49 +312,86 @@ static int hdmi_drv_video_enable(bool enable)
 
 static int hdmi_drv_audio_enable(bool enable)  
 {
-    printk("[EXTD]Set_I2S_Pin, enable = %d\n", enable);            
+    MHL_DBG("[EXTD]Set_I2S_Pin, enable = %d\n", enable);   
     //gpio:uart
+#ifdef CONFIG_MTK_LEGACY
     if(not_switch_to_d3 == 1)
         cust_hdmi_i2s_gpio_on(2);
     else
         cust_hdmi_i2s_gpio_on(enable);
-
+#else
+	if (enable)
+		i2s_gpio_ctrl(1);
+	else
+		i2s_gpio_ctrl(0);
+#endif
     audio_enable = enable;
+
     return 0;
 }
 
 static int hdmi_drv_enter(void)  {return 0;}
 static int hdmi_drv_exit(void)  {return 0;}
 
-static int hdmi_drv_video_config(HDMI_VIDEO_RESOLUTION vformat, HDMI_VIDEO_INPUT_FORMAT vin, HDMI_VIDEO_OUTPUT_FORMAT vout)
+extern void si_mhl_tx_drv_video_3d_update(struct mhl_dev_context *dev_context, int video_3d);
+extern void si_mhl_tx_drv_video_3d(struct mhl_dev_context *dev_context, int video_3d);
+static int hdmi_drv_video_config(enum HDMI_VIDEO_RESOLUTION vformat, enum HDMI_VIDEO_INPUT_FORMAT vin, int vout)
 {
 	if(vformat == HDMI_VIDEO_720x480p_60Hz)
 	{
-		HDMI_LOG("[hdmi_drv]480p\n");
+		MHL_DBG("[hdmi_drv]480p\n");
 		siHdmiTx_VideoSel(HDMI_480P60_4X3);
 	}
 	else if(vformat == HDMI_VIDEO_1280x720p_60Hz)
 	{
-		HDMI_LOG("[hdmi_drv]720p\n");
+		MHL_DBG("[hdmi_drv]720p\n");
 		siHdmiTx_VideoSel(HDMI_720P60);
 	}
 	else if(vformat == HDMI_VIDEO_1920x1080p_30Hz)
 	{
-		HDMI_LOG("[hdmi_drv]1080p_30 %p\n", si_dev_context);
+		MHL_DBG("[hdmi_drv]1080p_30\n");
 		siHdmiTx_VideoSel(HDMI_1080P30);
 	}
 	else if(vformat == HDMI_VIDEO_1920x1080p_60Hz)
 	{
-		HDMI_LOG("[hdmi_drv]1080p_60 %p\n", si_dev_context);
+		MHL_DBG("[hdmi_drv]1080p_60\n");
 		siHdmiTx_VideoSel(HDMI_1080P60);
+	}
+	else if(vformat == HDMI_VIDEO_2160p_DSC_24Hz)
+	{
+		MHL_DBG("[hdmi_drv]2160p_24\n");
+		siHdmiTx_VideoSel(HDMI_4k24_DSC);
+	}
+	else if(vformat == HDMI_VIDEO_2160p_DSC_30Hz)
+	{
+		MHL_DBG("[hdmi_drv]2160p_30\n");
+		siHdmiTx_VideoSel(HDMI_4k30_DSC);
 	}
 	else
 	{
-		HDMI_LOG("%s, video format not support now\n", __func__);
+		MHL_DBG("%s, video format not support now\n", __func__);
 	}
-	
-    if(si_dev_context)
-    	si_mhl_tx_set_path_en_I(si_dev_context);
+
+	if(vout & HDMI_VOUT_FORMAT_3D_SBS)
+        MHL_3D_format=VIDEO_3D_SS;
+	else if(vout & HDMI_VOUT_FORMAT_3D_TAB)
+	    MHL_3D_format=VIDEO_3D_TB;
+    	else
+	    MHL_3D_format = VIDEO_3D_NONE;
+	    
+	if(si_dev_context)
+	{	    
+        	MHL_DBG("video format  -- %d, 0x%x, %d\n", MHL_3D_Support, vout, MHL_3D_format);
+		if(vformat < HDMI_VIDEO_RESOLUTION_NUM)
+		{
+		    	///if(MHL_3D_Support && (MHL_3D_format > 0))
+		    	si_mhl_tx_drv_video_3d(si_dev_context, MHL_3D_format);	
+		    	if(vformat <= HDMI_VIDEO_1920x1080p_60Hz)
+            			si_mhl_tx_set_path_en_I(si_dev_context);
+		}
+		else
+		    	si_mhl_tx_drv_video_3d_update(si_dev_context, MHL_3D_format);
+ 	}
     return 0;
 }
 
@@ -210,10 +400,10 @@ static uint8_t ReadConnectionStatus(void)
 {
     return (sii_mhl_connected == MHL_TX_EVENT_CALLBACK)? 1 : 0;
 }
-HDMI_STATE hdmi_drv_get_state(void)
+enum HDMI_STATE hdmi_drv_get_state(void)
 {
 	int ret = ReadConnectionStatus();
-	HDMI_LOG("ret: %d\n", ret);
+	MHL_DBG("ret: %d\n", ret);
 	
 	if(ret == 1)
 		return HDMI_STATE_ACTIVE;
@@ -224,37 +414,46 @@ HDMI_STATE hdmi_drv_get_state(void)
 bool chip_inited = false;
 static int hdmi_drv_init(void)
 {
-    HDMI_LOG("hdmi_drv_init +\n" );
+    MHL_DBG("hdmi_drv_init, not_switch_to_d3: %d, init-%d\n", not_switch_to_d3, chip_inited);
+    if(chip_inited == true)
+        return 0;
 
-	Mask_MHL_Intr();
-	cust_hdmi_power_on(true);
-	if(not_switch_to_d3 == 0)
+	/*cust_hdmi_power_on(true);*/
+	if(not_switch_to_d3 == 0) 
     {
         HalOpenI2cDevice("Sil_MHL", "sii8348drv");
 	}
 	
 	txInitFlag = 0;
-	chip_inited = false;
-    HDMI_LOG("hdmi_drv_init -\n" );
+	chip_inited = true;
+
+	//Should be enhanced
+	chip_device_id = 0;
+	need_reset_usb_switch = true;
+
+    MHL_DBG("hdmi_drv_init -\n" );
     return 0;
 }
 
-//Should be enhanced
-int	chip_device_id = 0;
-bool need_reset_usb_switch = true;
 int hdmi_drv_power_on(void)
 {
     int ret = 1;
-	HDMI_FUNC();
+    MHL_FUNC();
 
+/*
     if(not_switch_to_d3 > 0)
     {
-        HDMI_LOG("hdmi_drv_power_on direct to exit for forceon(%d_\n", not_switch_to_d3 );
+        MHL_DBG("hdmi_drv_power_on direct to exit for forceon(%d_\n", not_switch_to_d3);
         return ;
     }
-    
-	cust_hdmi_power_on(true);	
-	cust_hdmi_dpi_gpio_on(true);    
+*/
+#ifdef CONFIG_MTK_LEGACY     
+	cust_hdmi_power_on(1);	
+	cust_hdmi_dpi_gpio_on(1);  
+#else
+	dpi_gpio_ctrl(1);
+	i2s_gpio_ctrl(1);
+#endif	
     //cust_hdmi_i2s_gpio_on(true);   
     
 	if(txInitFlag == 0)
@@ -289,8 +488,7 @@ power_on_exit:
     if(chip_device_id >0)
         ret = 0;
 	
-	///Unmask_MHL_Intr();
-    HDMI_LOG("status %d, chipid: %x, ret: %d--%d\n", ReadConnectionStatus() , chip_device_id, ret, need_reset_usb_switch);        
+    MHL_DBG("status %d, chipid: %x, ret: %d--%d\n", ReadConnectionStatus() , chip_device_id, ret, need_reset_usb_switch);        
 
     return ret;
 }
@@ -298,22 +496,26 @@ power_on_exit:
 void hdmi_drv_power_off(void)
 {
 
-	HDMI_FUNC();
+	MHL_FUNC();
 	
     if(not_switch_to_d3 > 0)
     {
-        HDMI_LOG("hdmi_drv_power_off direct to exit for forceon(%d_\n", not_switch_to_d3 );
+        MHL_DBG("hdmi_drv_power_off direct to exit for forceon(%d_\n", not_switch_to_d3 );
         return ;
     }
 
-    cust_hdmi_dpi_gpio_on(false);
-    if(audio_enable == 0)
-	    cust_hdmi_i2s_gpio_on(false);
 
+#ifdef CONFIG_MTK_LEGACY      
+    if(audio_enable == 0)
+	    cust_hdmi_i2s_gpio_on(0);
+#else
+    dpi_gpio_ctrl(0);
+	i2s_gpio_ctrl(0);
+    if(audio_enable == 0)
+	    i2s_gpio_ctrl(1);
+#endif
   	return ;
 	
-	Mask_MHL_Intr();
-
     if(ReadConnectionStatus()==1){
         need_reset_usb_switch = true;
     	 ForceSwitchToD3(si_dev_context);
@@ -321,13 +523,18 @@ void hdmi_drv_power_off(void)
     else
         need_reset_usb_switch = false;
 
-	cust_hdmi_power_on(false);
+	/*cust_hdmi_power_on(false);*/
 	chip_inited = false;
     return ;
 
 }
 
-
+/* for otg currency leakage */
+void switch_mhl_to_d3(void)
+{    
+    if(si_dev_context)
+        ForceSwitchToD3(si_dev_context);
+}
 static unsigned int pal_resulution = 0;
 void update_av_info_edid(bool audio_video, unsigned int param1, unsigned int param2)
 {
@@ -350,14 +557,21 @@ void update_av_info_edid(bool audio_video, unsigned int param1, unsigned int par
             case 0x2:
             	pal_resulution |= SINK_480P;
             	break;
-			default:
-				HDMI_LOG("param1: %d\n", param1);
+	    case HDMI_4k24_DSC:
+	  	pal_resulution |= SINK_2160p24;
+	  	break;
+	    case HDMI_4k30_DSC:
+		pal_resulution |= SINK_2160p30;
+		break;
+
+	    default:
+		MHL_DBG("param1: %x\n", param1);
     	}
 	}	
 
 	return ;
 }
-unsigned int si_mhl_get_av_info()
+unsigned int si_mhl_get_av_info(void)
 {
     unsigned int temp = SINK_1080P30;
     
@@ -366,20 +580,20 @@ unsigned int si_mhl_get_av_info()
         
     return pal_resulution;
 }
-void reset_av_info()
+void reset_av_info(void)
 {
     pal_resulution = 0;
 }
 void hdmi_GetEdidInfo(void *pv_get_info)
 {
-    HDMI_EDID_INFO_T *ptr = (HDMI_EDID_INFO_T *)pv_get_info;
+    struct HDMI_EDID_INFO_T *ptr = (struct HDMI_EDID_INFO_T *)pv_get_info;
     if(ptr)
     {
         ptr->ui4_ntsc_resolution = 0;
 		ptr->ui4_pal_resolution = si_mhl_get_av_info();
 		if(ptr->ui4_pal_resolution == 0)
 		{
-			HDMI_LOG("MHL edid parse error \n");
+			MHL_DBG("MHL edid parse error \n");
 			
 	        if(si_dev_context && packed_pixel_available(si_dev_context))
 	            ptr->ui4_pal_resolution = SINK_720P60 | SINK_1080P60 | SINK_480P;
@@ -388,11 +602,30 @@ void hdmi_GetEdidInfo(void *pv_get_info)
 		}
     }
 
+	if (ptr->ui4_pal_resolution & SINK_2160p30)
+		ptr->ui4_pal_resolution &= (~SINK_2160p24);
+
+#ifdef MHL_RESOLUTION_LIMIT_720P_60
+		ptr->ui4_pal_resolution &= (~SINK_1080P60);
+		ptr->ui4_pal_resolution &= (~SINK_1080P30);
+		ptr->ui4_pal_resolution &= (~SINK_2160p30);
+		ptr->ui4_pal_resolution &= (~SINK_2160p24);
+#endif
+
+#ifdef MHL_RESOLUTION_LIMIT_1080P_30
+		if(ptr->ui4_pal_resolution & SINK_1080P60)
+		{
+			ptr->ui4_pal_resolution &= (~SINK_1080P60);
+			ptr->ui4_pal_resolution |= SINK_1080P30;
+		}
+#endif
+
     if(si_dev_context)
     {
-        HDMI_LOG("MHL hdmi_GetEdidInfo ntsc 0x%x,pal: 0x%x, packed: %d, parsed 0x%x\n", ptr->ui4_ntsc_resolution  , 
+        MHL_DBG("MHL hdmi_GetEdidInfo ntsc 0x%x,pal: 0x%x, packed: %d, parsed 0x%x\n", ptr->ui4_ntsc_resolution  , 
         	ptr->ui4_pal_resolution, packed_pixel_available(si_dev_context), si_mhl_get_av_info());
     }
+
 }
 
 
@@ -402,8 +635,9 @@ extern uint8_t  Cap_Samplebit;
 
 int hdmi_drv_get_external_device_capablity(void)
 {
-	HDMI_LOG("Cap_MAX_channel: %d, Cap_Samplebit: %d, Cap_SampleRate: %d\n", Cap_MAX_channel, Cap_Samplebit, Cap_SampleRate);
-	int capablity = Cap_MAX_channel << 3 | Cap_SampleRate << 7 | Cap_Samplebit << 10;
+	int capablity = 0;
+	MHL_DBG("Cap_MAX_channel: %d, Cap_Samplebit: %d, Cap_SampleRate: %d\n", Cap_MAX_channel, Cap_Samplebit, Cap_SampleRate);
+	capablity = Cap_MAX_channel << 3 | Cap_SampleRate << 7 | Cap_Samplebit << 10;
 
 	if(capablity == 0)
 	{
@@ -413,9 +647,72 @@ int hdmi_drv_get_external_device_capablity(void)
 	return capablity;
 }
 
-const HDMI_DRIVER* HDMI_GetDriver(void)
+#define HDMI_MAX_INSERT_CALLBACK   10
+static CABLE_INSERT_CALLBACK hdmi_callback_table[HDMI_MAX_INSERT_CALLBACK];
+void hdmi_register_cable_insert_callback(CABLE_INSERT_CALLBACK cb)
 {
-	static const HDMI_DRIVER HDMI_DRV =
+    int i = 0;
+    for (i = 0; i < HDMI_MAX_INSERT_CALLBACK; i++) {
+        if (hdmi_callback_table[i] == cb)
+            break;
+    }
+    if (i < HDMI_MAX_INSERT_CALLBACK)
+        return;
+
+    for (i = 0; i < HDMI_MAX_INSERT_CALLBACK; i++) {
+        if (hdmi_callback_table[i] == NULL)
+            break;
+    }
+    if (i == HDMI_MAX_INSERT_CALLBACK) {
+        MHL_DBG("not enough mhl callback entries for module\n");
+        return;
+    }
+
+    hdmi_callback_table[i] = cb;
+	MHL_DBG("callback: %p,i: %d\n", hdmi_callback_table[i], i);
+}
+
+void hdmi_unregister_cable_insert_callback(CABLE_INSERT_CALLBACK cb)
+{
+    int i;
+    for (i=0; i<HDMI_MAX_INSERT_CALLBACK; i++)
+    {
+        if (hdmi_callback_table[i] == cb)
+        {
+        	MHL_DBG("unregister cable insert callback: %p, i: %d\n", hdmi_callback_table[i], i);
+            hdmi_callback_table[i] = NULL;
+            break;
+        }
+    }
+    if (i == HDMI_MAX_INSERT_CALLBACK)
+    {
+        MHL_DBG("Try to unregister callback function 0x%lx which was not registered\n",(unsigned long int)cb);
+        return;
+    }
+}
+
+void hdmi_invoke_cable_callbacks(enum HDMI_STATE state)
+{
+    int i = 0, j = 0;   
+    for (i=0; i<HDMI_MAX_INSERT_CALLBACK; i++)   // 0 is for external display
+    {
+        if(hdmi_callback_table[i])
+        {
+			j = i;
+        }
+    }
+
+	if (hdmi_callback_table[j])
+	{
+		MHL_DBG("callback: %p, state: %d, j: %d\n", hdmi_callback_table[j], state, j);
+		hdmi_callback_table[j](state);
+	}
+}
+
+/************************** ****************************************************/
+const struct HDMI_DRIVER* HDMI_GetDriver(void)
+{
+	static const struct HDMI_DRIVER HDMI_DRV =
 	{
 		.set_util_funcs = hdmi_drv_set_util_funcs,
 		.get_params     = hdmi_drv_get_params,
@@ -434,10 +731,12 @@ const HDMI_DRIVER* HDMI_GetDriver(void)
         .log_enable     = hdmi_drv_log_enable,
         .getedid        = hdmi_GetEdidInfo,
         .get_external_device_capablity = hdmi_drv_get_external_device_capablity,
+		.register_callback   = hdmi_register_cable_insert_callback,
+		.unregister_callback = hdmi_unregister_cable_insert_callback,
         .force_on = hdmi_drv_force_on,
 	};
 
-    HDMI_FUNC();
+    MHL_FUNC();
 	return &HDMI_DRV;
 }
 /************************** ****************************************************/
@@ -508,16 +807,17 @@ static char* MHL_TX_Event_Print(unsigned int event)
 		case MHL_TX_EVENT_SMB_DATA:
 			return "MHL_TX_EVENT_SMB_DATA";
 		default:
-			HDMI_LOG("Unknow MHL TX Event Type\n");
+			MHL_DBG("Unknow MHL TX Event Type\n");
 			return "Unknow MHL TX Event Type\n";
 	}	
 }
 
-extern void hdmi_state_callback(HDMI_STATE state);
 void Notify_AP_MHL_TX_Event(unsigned int event, unsigned int event_param, void *param)
 {
+	char* event_str = "";
+	event_str = MHL_TX_Event_Print(event);
 	if(event != MHL_TX_EVENT_SMB_DATA)
-		HDMI_LOG("%s, event_param: %d\n", MHL_TX_Event_Print(event), event_param);
+		MHL_DBG("%s, event_param: %d\n", event_str, event_param);
 	switch(event)
 	{
 		case MHL_TX_EVENT_CONNECTION:
@@ -525,7 +825,7 @@ void Notify_AP_MHL_TX_Event(unsigned int event, unsigned int event_param, void *
 		case MHL_TX_EVENT_DISCONNECTION:
 		{
 			sii_mhl_connected = MHL_TX_EVENT_DISCONNECTION;
-			hdmi_state_callback(HDMI_STATE_NO_DEVICE);
+			hdmi_invoke_cable_callbacks(HDMI_STATE_NO_DEVICE);
 			reset_av_info();
 			SMB_Denit();
 			MHL_Connect_type = MHL_CABLE;
@@ -534,14 +834,17 @@ void Notify_AP_MHL_TX_Event(unsigned int event, unsigned int event_param, void *
 		case MHL_TX_EVENT_HPD_CLEAR:
 		{
 			sii_mhl_connected= MHL_TX_EVENT_DISCONNECTION;
-			hdmi_state_callback(HDMI_STATE_NO_DEVICE);
+			hdmi_invoke_cable_callbacks(HDMI_STATE_NO_DEVICE);
 		}
 			break;
 		case MHL_TX_EVENT_HPD_GOT:
 			break;
 		case MHL_TX_EVENT_DEV_CAP_UPDATE:
 		{
-			MHL_Connect_type = MHL_SMB_CABLE;			
+		    if(event_param == 0xBA)
+                	MHL_Connect_type = MHL_3D_GLASSES;	
+		    else		    
+    			MHL_Connect_type = MHL_SMB_CABLE;			
 		}
 			break;
 		case MHL_TX_EVENT_EDID_UPDATE:
@@ -551,11 +854,12 @@ void Notify_AP_MHL_TX_Event(unsigned int event, unsigned int event_param, void *
 			break;
 		case MHL_TX_EVENT_EDID_DONE:
 		{
-#ifdef HDCP_ENABLE
-			HDCP_Supported_Info = true;
-#endif
+///#ifdef HDCP_ENABLE
+            if(chip_device_id == 0x8346)
+			    HDCP_Supported_Info = 140; ///HDCP 1.4
+///#endif
 			sii_mhl_connected = MHL_TX_EVENT_CALLBACK;
-			hdmi_state_callback(HDMI_STATE_ACTIVE);
+			hdmi_invoke_cable_callbacks(HDMI_STATE_ACTIVE);
 			SMB_Init();
 			SMB_HandShake_Init();
 		}

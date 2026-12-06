@@ -39,8 +39,9 @@ the GNU General Public License for more details at http://www.gnu.org/licenses/g
 #include "platform.h"
 #include "si_8348_drv.h"
 #include "hdmi_drv.h"
+#ifdef CONFIG_MTK_SMARTBOOK_SUPPORT
 #include "smartbook.h"
-
+#endif
 int si_mhl_tx_post_initialize(struct mhl_dev_context *dev_context, bool bootup);
 
 static void cbus_abort_timer_callback(void *callback_param);
@@ -459,8 +460,6 @@ int si_mhl_tx_initialize(struct mhl_dev_context *dev_context, bool bootup)
 
 int si_mhl_tx_post_initialize(struct mhl_dev_context *dev_context, bool bootup)
 {
-	int	ret;
-
 	MHL_TX_DBG_INFO(dev_context, "called\n");
 
 	si_mhl_tx_reset_states(dev_context);
@@ -496,7 +495,7 @@ void cbus_DPI_timer_callback(void *callback_param)
 
 	MHL_TX_DBG_INFO(dev_context, "CBUS DPI timer expired\n");
 	if(!(dev_context->intr_info.flags & DRV_INTR_FLAG_DISCONNECT)){
-	    mhl_event_notify(dev_context, MHL_TX_EVENT_EDID_DONE, NULL, NULL);
+	    mhl_event_notify(dev_context, MHL_TX_EVENT_EDID_DONE, 0, NULL);
 	    }
 }
 //if MHL can't work well and in conenct state, after DPI timer, DPI will send out the video to 8348
@@ -626,7 +625,6 @@ enum scratch_pad_status si_mhl_tx_request_write_burst(
 		uint8_t length, uint8_t *data)
 {
 	struct cbus_req		*req;
-    uint8_t i;
 	enum scratch_pad_status status = SCRATCHPAD_BUSY;
 
 	if (!(dev_context->dev_cap_cache.mdc.featureFlag
@@ -1004,10 +1002,10 @@ void si_mhl_tx_msc_command_done(struct mhl_dev_context *dev_context, uint8_t dat
 		 */           
         if(0x0F == req->reg)
         {
-            if(data1 == 0xB9)
+            if((data1 == 0xB9) || (data1 == 0xBA))
             {
             	//SMB
-            	mhl_event_notify(dev_context, MHL_TX_EVENT_DEV_CAP_UPDATE, NULL, NULL);
+            	mhl_event_notify(dev_context, MHL_TX_EVENT_DEV_CAP_UPDATE, data1, NULL);
             }
 			
         }
@@ -1068,6 +1066,16 @@ void si_mhl_tx_msc_command_done(struct mhl_dev_context *dev_context, uint8_t dat
 			 * Check to see if any other bits besides POW_BIT have changed
 			 */
 			devcap_changes.mdc.deviceCategory &= ~MHL_DEV_CATEGORY_POW_BIT;
+#if 0//def MHL2_ENHANCED_MODE_SUPPORT
+			// Init Enhanced Mode process after both EDID and DEVCAP are processed
+			//else
+			{
+				struct drv_hw_context *hw_context = (struct drv_hw_context *)(&dev_context->drv_context);
+				MHL_TX_DBG_INFO(dev_context, "@@@@@@@@@Init Enhanced Mode process after both EDID and DEVCAP are processed, si_mhl_tx_em_query() called.\n");
+				hw_context->ready_for_mdt = true;
+				si_mhl_tx_em_query(dev_context);
+			}
+#endif // MHL2_ENHANCED_MODE_SUPPORT
 
 			temp = 0;
 			for (i = 0; i < sizeof(devcap_changes);++i){
@@ -1106,7 +1114,7 @@ void si_mhl_tx_msc_command_done(struct mhl_dev_context *dev_context, uint8_t dat
 			if (MHL_STATUS_DCAP_RDY & req->reg_data) {
 				dev_context->misc_flags.flags.sent_dcap_rdy = true;
 
-				MHL_TX_DBG_INFO(dev_context, "\n\nSent DCAP_RDY\n");
+				MHL_TX_DBG_INFO(dev_context, " Sent DCAP_RDY\n");
 				si_mhl_tx_set_int(dev_context, MHL_RCHANGE_INT,
 								  MHL_INT_DCAP_CHG, 0);
 			}
@@ -1224,6 +1232,8 @@ void si_mhl_tx_msc_command_done(struct mhl_dev_context *dev_context, uint8_t dat
 	}
 }
 
+extern bool si_mhl_tx_set_path_en_I(struct mhl_dev_context *dev_context);
+extern void siHdmiTx_VideoSel (int vmode);
 void si_mhl_tx_process_write_burst_data(struct mhl_dev_context *dev_context)
 {
 	int	ret_val = 0;
@@ -1256,7 +1266,9 @@ void si_mhl_tx_process_write_burst_data(struct mhl_dev_context *dev_context)
 			break;
 
 		case LOCAL_ADOPTER_ID:
-#ifdef MEDIA_DATA_TUNNEL_SUPPORT //(
+#if defined(MHL2_ENHANCED_MODE_SUPPORT)
+			si_mhl_tx_em_process_packet(dev_context,(void *)&dev_context->incoming_scratch_pad.asBytes);
+#elif defined(MEDIA_DATA_TUNNEL_SUPPORT) //(
 		case MHL_TEST_ADOPTER_ID:
 			si_mhl_tx_mdt_process_packet(dev_context,(void *)&dev_context->incoming_scratch_pad.asBytes);
 #else //)(
@@ -1296,7 +1308,7 @@ void si_mhl_tx_set_pp_link(struct mhl_dev_context *dev_context, uint8_t value)
 static bool si_mhl_tx_set_path_en(struct mhl_dev_context *dev_context)
 {
 	MHL_TX_DBG_INFO(dev_context, "called\n");
-	si_mhl_tx_drv_enable_video_path((struct drv_hw_context *) (&dev_context->drv_context));	// TODO: FD, TBI, check references of this function for details
+	/*si_mhl_tx_drv_enable_video_path((struct drv_hw_context *) (&dev_context->drv_context));	// TODO: FD, TBI, check references of this function for details */
 	dev_context->link_mode |= MHL_STATUS_PATH_ENABLED;
 	return si_mhl_tx_set_status(dev_context, MHL_STATUS_REG_LINK_MODE, dev_context->link_mode, 1);
 }
@@ -1333,6 +1345,9 @@ static void si_mhl_tx_refresh_peer_devcap_entries(
 					dev_context->current_cbus_req->status.flags.cancel = true;
 				}
 			}
+#ifdef MHL2_ENHANCED_MODE_SUPPORT
+		si_mhl_tx_em_init(dev_context);
+#endif // MHL2_ENHANCED_MODE_SUPPORT
 
 			// TODO: FD, TBC, to read_devcap
 			dev_context->dev_cap_cache_index = 0;
@@ -1650,7 +1665,7 @@ void si_mhl_tx_notify_downstream_hpd_change( struct mhl_dev_context *dev_context
 		dev_context->misc_flags.flags.mhl_hpd = false;
 
         mhl_tx_stop_timer(dev_context, dev_context->cbus_dpi_timer);
-		mhl_event_notify(dev_context, MHL_TX_EVENT_HPD_CLEAR, NULL, NULL);
+		mhl_event_notify(dev_context, MHL_TX_EVENT_HPD_CLEAR, 0, NULL);
 		if (req) {
 			if (MHL_READ_EDID_BLOCK  == req->command){
 
@@ -1667,13 +1682,12 @@ void si_mhl_tx_notify_downstream_hpd_change( struct mhl_dev_context *dev_context
 		si_edid_reset(dev_context->edid_parser_context);
 	} else {
 		dev_context->misc_flags.flags.mhl_hpd = true;
-        process_dpi(dev_context);
-
-		/*
+       		/*
 		 *  possible EDID read is complete here
 		 *  see MHL spec section 5.9.1
 		 */
 		if (dev_context->misc_flags.flags.have_complete_devcap) {
+			 process_dpi(dev_context);
 			/* Devcap refresh is complete */
 			MHL_TX_DBG_INFO(dev_context, "tag:\n");
 			si_mhl_tx_initiate_edid_sequence(dev_context->edid_parser_context);
@@ -1752,16 +1766,16 @@ void DumpIncomingInfoFrameImpl(char *pszId,char *pszFile,int iLine,info_frame_t 
 {
 	uint8_t j;
 	uint8_t *pData = (uint8_t *)pInfoFrame;
-	printk("mhl_tx infoframe: %s: length:0x%02x -- ",pszId,length);
+	pr_debug("mhl_tx infoframe: %s: length:0x%02x -- ",pszId,length);
 	for (j = 0; j < length; j++)
 	{
-	    printk("%02X ", pData[j]);
+	    pr_debug("%02X ", pData[j]);
 		if (AT_ROW_END(j,32))
 		{
-	        printk("\n");
+	        pr_debug("\n");
 		}
 	}
-	printk("\n");
+	pr_debug("\n");
 }
 #endif //)
 

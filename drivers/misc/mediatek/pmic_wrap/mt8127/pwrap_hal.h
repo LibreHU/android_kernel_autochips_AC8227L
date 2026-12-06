@@ -1,60 +1,52 @@
 #ifndef __PMIC_WRAP_REGS_H__
 #define __PMIC_WRAP_REGS_H__
-#include <mach/mt_reg_base.h>
-#include <mach/mt_irq.h>
 
-#include "mach/sync_write.h"
+#include "mt-plat/sync_write.h"
 
 #define PMIC_WRAP_DEBUG
 
 #define PWRAPTAG                "[PWRAP] "
 #ifdef PMIC_WRAP_DEBUG
-  #define PWRAPDEB(fmt, arg...)     printk(PWRAPTAG "cpuid=%d," fmt,raw_smp_processor_id(), ##arg)
-  //#define PWRAPLOG(fmt, arg...)   printk(PWRAPTAG fmt,##arg)
-  #define PWRAPFUC(fmt, arg...)     printk(PWRAPTAG "cpuid=%d,%s\n", raw_smp_processor_id(), __FUNCTION__)
-  //#define PWRAPFUC(fmt, arg...)   printk(PWRAPTAG "%s\n", __FUNCTION__)
+#define PWRAPDEB(fmt, arg...)     pr_debug(PWRAPTAG "cpuid=%d," fmt, raw_smp_processor_id(), ##arg)
+#define PWRAPFUC(fmt, arg...)     pr_warn(PWRAPTAG "cpuid=%d,%s\n", raw_smp_processor_id(), __func__)
 #endif
-//typedef unsigned int        U32;
-//typedef signed int          S32;
-#define PWRAPLOG(fmt, arg...)   printk(PWRAPTAG fmt,##arg)
-#define PWRAPERR(fmt, arg...)   printk(KERN_ERR PWRAPTAG "ERROR,line=%d " fmt, __LINE__, ##arg)
-#define PWRAPREG(fmt, arg...)   printk(PWRAPTAG fmt,##arg)
 
-#ifdef CONFIG_MTK_PMIC_MT6397
+#define PWRAPLOG(fmt, arg...)   pr_warn(PWRAPTAG fmt, ##arg)
+#define PWRAPERR(fmt, arg...)   pr_err(PWRAPTAG "ERROR,line=%d " fmt, __LINE__, ##arg)
+#define PWRAPREG(fmt, arg...)   pr_warn(PWRAPTAG fmt, ##arg)
+
+#ifdef MTK_PMIC_MT6397
 #define SLV_6397
 #else
 #define SLV_6323
 #endif
 
-#define PMIC_WRAP_BASE (PWRAP_BASE)//0x1000D000
-
-#ifdef SLV_6397
-#define MT_PMIC_WRAP_IRQ_ID MT6582_PMIC_WRAP_IRQ_ID
+#ifdef CONFIG_OF
+extern void __iomem *pwrap_base;
+#define PMIC_WRAP_BASE		(pwrap_base)
+#define MT_PMIC_WRAP_IRQ_ID	(pwrap_irq)
+#define INFRACFG_AO_BASE	(infracfg_ao_base)
+#define TOPCKGEN_BASE		(topckgen_base)
 #else
+#define PMIC_WRAP_BASE (PWRAP_BASE)	/* 0x1000D000 */
 #define MT_PMIC_WRAP_IRQ_ID MT6582_PMIC_WRAP_IRQ_ID
+#define INFRACFG_AO_BASE	(INFRACFG_AO_BASE)
+#define TOPCKGEN_BASE		(CKSYS_BASE)
 #endif
-#define CKSYS_BASE              (INFRA_BASE)
 
 #define PMIC_WRAP_REG_RANGE   85.5
 #define PMIC_WRAP_REG_MAX     0xF000F154
 
-//-------macro for timeout setting--------------------------------
-/******************************************************************************
-global variable and  sys interface
-******************************************************************************/
-#define TIMEOUT_RESET	    0xFF //us
-#define TIMEOUT_READ	    0xFF //us
-#define TIMEOUT_WAIT_IDLE	0xFF //us
+/* -------macro for timeout setting-------------------------------- */
+/* global variable and  sys interface */
+#define TIMEOUT_RESET	    0xFF	/* us */
+#define TIMEOUT_READ	    0xFF	/* us */
+#define TIMEOUT_WAIT_IDLE	0xFF	/* us */
 
 
-//-------macro for spi clock config--------------------------------
-#define CLK_CFG_4_CLR                       (CKSYS_BASE+0x088) //8127
+/* -------macro for spi clock config-------------------------------- */
+#define CLK_CFG_4_CLR                       (CKSYS_BASE+0x088)
 #define CLK_SPI_CK_26M	0xF
-
-//-------macro for spi clock config--------------------------------
-//#define CLK_CFG_8                       (AP_RGU_BASE+0x164) //6585
-//#define CLK_CFG_4                       (TOPRGU_BASE+0x150) //6582
-
 
 #define PMIC_WRAP_MUX_SEL               (PMIC_WRAP_BASE+0x0)
 #define PMIC_WRAP_WRAP_EN               (PMIC_WRAP_BASE+0x4)
@@ -145,7 +137,7 @@ global variable and  sys interface
 #define PMIC_WRAP_WRAP_SEL              (PMIC_WRAP_BASE+0x184)
 
 
-//-----macro for wrapper  regsister--------------------------------------------------------
+/* -----macro for wrapper  regsister-------------------------------------------------------- */
 #define GET_STAUPD_DLE_CNT(x)        ((x>>0)  & 0x00000007)
 #define GET_STAUPD_ALE_CNT(x)        ((x>>3)  & 0x00000007)
 #define GET_STAUPD_FSM(x)            ((x>>6)  & 0x00000007)
@@ -206,20 +198,12 @@ global variable and  sys interface
 #define GET_SYNC_IDLE2(x)            ((x>>20) & 0x00000001)
 #define GET_INIT_DONE2(x)            ((x>>21) & 0x00000001)
 
-//Macros
+/* Macros */
 #define ENABLE	1
 #define DISABLE 0
 #define DISABLE_ALL 0
 
-//#define PWRAP_ENABLE_DCM		WRAP_WR32(PMIC_WRAP_DCM_EN, ENABLE)
-//#define PWRAP_DISABLE_DCM		WRAP_WR32(PMIC_WRAP_DCM_EN, DISABLE)
-//#define PWRAP_DISABLE_DCM_DBC_PRD	WRAP_WR32(PMIC_WRAP_DCM_DBC_PRD, DISABLE)
-//#define PWRAP_SET_DCM_DBC_PRD(x)	WRAP_WR32(PMIC_WRAP_DCM_DBC_PRD, x)
-//
-//#define PWRAP_ENABLE			WRAP_WR32(PMIC_WRAP_WRAP_EN,ENABLE) //enable wrap
-//#define PWRAP_DISABLE			WRAP_WR32(PMIC_WRAP_WRAP_EN,DISABLE) //disable wrap
-
-//HIPRIS_ARB
+/* HIPRIS_ARB */
 #define WACS0		(1 << 0)
 #define WACS1		(1 << 1)
 #define WACS2		(1 << 2)
@@ -227,53 +211,42 @@ global variable and  sys interface
 #define STAUPD		(1 << 4)
 #define GPSINF		(1 << 5)
 
-//#define PWRAP_HIPRIO_ARB_EN(x)	WRAP_WR32(PMIC_WRAP_HIPRIO_ARB_EN,x)//need read back reg
-//#define PWRAP_ENABLE_WACS2		WRAP_WR32(PMIC_WRAP_WACS2_EN,ENABLE)
-
-//MUX SEL
+/* MUX SEL */
 #define	WRAPPER_MODE	0
 #define	MANUAL_MODE		1
 
-//OP TYPE
-#define OP_TYPE_CK	0	//for MT6323
-#define OP_TYPE_CSL	1	//for MT6320
-#define MSB		1	//for MT6323
-#define LSB		0	//for MT6320
+/* OP TYPE */
+#define OP_TYPE_CK	0	/* for MT6323 */
+#define OP_TYPE_CSL	1	/* for MT6320 */
+#define MSB		1	/* for MT6323 */
+#define LSB		0	/* for MT6320 */
 
-//SIG mode
+/* SIG mode */
 #define CHECK_CRC	0
 #define CHECK_SIG	1
 
-
-
-//macro for staupd sta fsm
+/* macro for staupd sta fsm */
 #define STAUPD_FSM_IDLE               (0x00)
 #define STAUPD_FSM_REQ                (0x02)
-#define STAUPD_FSM_WFDLE              (0x04) //wait for dle,wait for read data done,
+#define STAUPD_FSM_WFDLE              (0x04)	/* wait for dle,wait for read data done, */
 
-//macro for WRAP_STA  FSM
-//#define WRAP_STA_FSM_IDLE               (0x00)
-//#define WRAP_STA_IDLE               (0x00)
-
-//macro for MAN_RDATA  FSM
+/* macro for MAN_RDATA  FSM */
 #define MAN_FSM_NO_REQ             (0x00)
 #define MAN_FSM_IDLE               (0x00)
 #define MAN_FSM_REQ                (0x02)
-#define MAN_FSM_WFDLE              (0x04) //wait for dle,wait for read data done,
+#define MAN_FSM_WFDLE              (0x04)	/* wait for dle,wait for read data done, */
 #define MAN_FSM_WFVLDCLR           (0x06)
 
-//macro for WACS_FSM
+/* macro for WACS_FSM */
 #define WACS_FSM_IDLE               (0x00)
 #define WACS_FSM_REQ                (0x02)
-#define WACS_FSM_WFDLE              (0x04) //wait for dle,wait for read data done,
-#define WACS_FSM_WFVLDCLR           (0x06) //finish read data , wait for valid flag clearing
+#define WACS_FSM_WFDLE              (0x04)	/* wait for dle,wait for read data done, */
+#define WACS_FSM_WFVLDCLR           (0x06)	/* finish read data , wait for valid flag clearing */
 #define WACS_INIT_DONE              (0x01)
 #define WACS_SYNC_IDLE              (0x01)
 #define WACS_SYNC_BUSY              (0x00)
 
-
-
-//-----macro for  regsister@PMIC -------------------------------------------------
+/* -----macro for  regsister@PMIC ------------------------------------------------- */
 #define PMIC_REG_BASE             (0x0000)
 #ifdef SLV_6397
 #define DEW_BASE                  (0xBC00)
@@ -331,15 +304,15 @@ global variable and  sys interface
 #endif
 
 #ifdef SLV_6320
-  #define PMIC_TOP_CKCON2           (PMIC_BASE+0x012A)
+#define PMIC_TOP_CKCON2           (PMIC_BASE+0x012A)
 #elif defined SLV_6323
-  #define TOP_CKCON1_CLR     (PMIC_REG_BASE+0x012A)
-  #define TOP_CKCON1         (PMIC_REG_BASE+0x0126)
+#define TOP_CKCON1_CLR     (PMIC_REG_BASE+0x012A)
+#define TOP_CKCON1         (PMIC_REG_BASE+0x0126)
 #elif defined SLV_6397
-  #define PMIC_WRP_CKPDN       (PMIC_REG_BASE+0x011A)
-  #define PMIC_WRP_RST_CON     (PMIC_REG_BASE+0x0120)
-  #define PMIC_TOP_CKCON2      (PMIC_REG_BASE+0x012A)
-  #define PMIC_TOP_CKCON3      (PMIC_REG_BASE+0x01D4)
+#define PMIC_WRP_CKPDN       (PMIC_REG_BASE+0x011A)
+#define PMIC_WRP_RST_CON     (PMIC_REG_BASE+0x0120)
+#define PMIC_TOP_CKCON2      (PMIC_REG_BASE+0x012A)
+#define PMIC_TOP_CKCON3      (PMIC_REG_BASE+0x01D4)
 #endif
 
 #define EFUSE_VAL_0_15     (PMIC_REG_BASE+0x060E)
@@ -348,13 +321,13 @@ global variable and  sys interface
 #define EFUSE_VAL_48_63    (PMIC_REG_BASE+0x0614)
 #define EFUSE_VAL_64_79    (PMIC_REG_BASE+0x0616)
 
-//-----macro for dewrapper defaule value-------------------------------------------------------
+/* -----macro for dewrapper defaule value------------------------------------------------------- */
 #define DEFAULT_VALUE_READ_TEST      0x5aa5
 #define WRITE_TEST_VALUE             0xa55a
 
-//-----macro for manual commnd --------------------------------------------------------
-#define OP_PMIC_SEL                 (0x0)   //SLAVE Select, 0: 6323/6397
-#define OP_PMIC_SEL_NEW             (0x1)   //SLAVE Select, 1: new PMIC
+/* -----macro for manual commnd -------------------------------------------------------- */
+#define OP_PMIC_SEL                 (0x0)	/* SLAVE Select, 0: 6323/6397 */
+#define OP_PMIC_SEL_NEW             (0x1)	/* SLAVE Select, 1: new PMIC */
 
 #define OP_WR    (0x1)
 #define OP_RD    (0x0)
@@ -414,25 +387,26 @@ global variable and  sys interface
 #define E_PWR_WRITE_TEST_FAIL           31
 #define E_PWR_SWITCH_DIO                32
 
-//-----macro for read/write register --------------------------------------------------------
-
-//#define WRAP_RD32(addr)            (*(volatile U32 *)(addr))
-//#define WRAP_WR32(addr,data)       ((*(volatile U32 *)(addr)) = (U32)data)
-
-//#define WRAP_SET_BIT(BS,REG)       ((*(volatile U32*)(REG)) |= (U32)(BS))
-//#define WRAP_CLR_BIT(BS,REG)       ((*(volatile U32*)(REG)) &= ~((U32)(BS)))
-
+/* -----macro for read/write register -------------------------------------------------------- */
 #define WRAP_RD32(addr)            __raw_readl((void *)addr)
-#define WRAP_WR32(addr,val)        mt65xx_reg_sync_writel((val), ((void *)addr))
+#define WRAP_WR32(addr, val)        mt_reg_sync_writel((val), ((void *)addr))
 
-#define WRAP_SET_BIT(BS,REG)       mt65xx_reg_sync_writel((__raw_readl((void *)REG) | (U32)(BS)), ((void *)REG))
-#define WRAP_CLR_BIT(BS,REG)       mt65xx_reg_sync_writel((__raw_readl((void *)REG) & (~(U32)(BS))), ((void *)REG))
+#define WRAP_SET_BIT(BS, REG)       mt_reg_sync_writel((__raw_readl((void *)REG) | (u32)(BS)), ((void *)REG))
+#define WRAP_CLR_BIT(BS, REG)       mt_reg_sync_writel((__raw_readl((void *)REG) & (~(u32)(BS))), ((void *)REG))
 
-//-----------------soft reset --------------------------------------------------------
+/* -----------------soft reset -------------------------------------------------------- */
 #define INFRA_GLOBALCON_RST0               (INFRACFG_AO_BASE+0x030)
+#define INFRA_PDN0				(INFRACFG_AO_BASE+0x040)
+#define INFRA_PDN1				(INFRACFG_AO_BASE+0x044)
 
-#define PWRAP_SOFT_RESET                   WRAP_SET_BIT(1<<7,INFRA_GLOBALCON_RST0)
-#define PWRAP_CLEAR_SOFT_RESET_BIT         WRAP_CLR_BIT(1<<7,INFRA_GLOBALCON_RST0)
+#define PMICSPI_PDN			   WRAP_SET_BIT(1<<22, INFRA_PDN0)
+#define PMICSPI_ON			   WRAP_SET_BIT(1<<22, INFRA_PDN1)
+
+#define PMIC_WRAP_PDN			   WRAP_SET_BIT(1<<23, INFRA_PDN0)
+#define PMIC_WRAP_ON			   WRAP_SET_BIT(1<<23, INFRA_PDN1)
+
+#define PWRAP_SOFT_RESET                   WRAP_SET_BIT(1<<7, INFRA_GLOBALCON_RST0)
+#define PWRAP_CLEAR_SOFT_RESET_BIT         WRAP_CLR_BIT(1<<7, INFRA_GLOBALCON_RST0)
 #define PERI_GLOBALCON_RST1                (PERICFG_BASE+0x004)
 
-#endif // __PMIC_WRAP_REGS_H__
+#endif				/* __PMIC_WRAP_REGS_H__ */

@@ -1,18 +1,12 @@
 #
 # for USB OTG silicon based on Mentor Graphics INVENTRA designs
 #
-ifeq ($(MTK_ALPS_BOX_SUPPORT),yes)
-ccflags-y += -DMTK_ALPS_BOX_SUPPORT
-endif
-
-include $(srctree)/drivers/misc/mediatek/Makefile.custom
-###ccflags-y += -Werror
+#include $(srctree)/drivers/misc/mediatek/Makefile.custom
+ccflags-$(CONFIG_USB_MTK_HDRC) += -I$(srctree)/drivers/misc/mediatek/usb20
 
 obj-$(CONFIG_USB_MTK_HDRC)	:= usb20.o usb20_phy.o
 obj-$(CONFIG_USB_MTK_HDRC)  += usb20_host.o
-ifneq ($(CONFIG_ARCH_MT8127_TANK),y)
 obj-$(CONFIG_USB_MTK_OTG)   += usb20_otg_if.o
-endif
 ifeq ($(CONFIG_MTK_AEE_KDUMP),y)
 obj-$(CONFIG_USB_MTK_HDRC) += usb_dump.o
 endif

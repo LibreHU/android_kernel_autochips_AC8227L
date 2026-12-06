@@ -37,8 +37,7 @@
  *
  *
  *******************************************************************************/
-//#include <mt-plat/aee.h>
-#include <linux/aee.h>
+#include <mt-plat/aee.h>
 
 void SetUnderFlowThreshold(unsigned int Threshold);
 void Auddrv_Aee_Dump(void);

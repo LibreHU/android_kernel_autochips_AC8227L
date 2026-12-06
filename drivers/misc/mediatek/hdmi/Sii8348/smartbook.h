@@ -1,3 +1,16 @@
+/*
+ * Copyright (C) 2015 MediaTek Inc.
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License version 2 as
+ * published by the Free Software Foundation.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ */
+
 #ifndef __SMARTBOOK_H__
 #define __SMARTBOOK_H__
 
@@ -76,7 +89,7 @@ typedef enum{
 #define DEBUG_LOG
 
 #ifdef DEBUG_LOG
-#define smb_print(fmt, args...) printk(KERN_ERR "[SMB] " fmt, ##args)
+#define smb_print(fmt, args...) pr_debug(fmt, ##args)
 #else
 #define smb_print(fmt, args...) 
 #endif

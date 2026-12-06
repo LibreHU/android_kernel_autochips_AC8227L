@@ -1,3 +1,7 @@
-extern void __flush_dcache_page(struct page *page);
 extern void __init bootmem_init(void);
-extern void __init arm64_swiotlb_init(void);
+
+void fixup_init(void);
+
+extern bool memory_ssvp_inited(void);
+extern phys_addr_t memory_ssvp_cma_base(void);
+extern phys_addr_t memory_ssvp_cma_size(void);

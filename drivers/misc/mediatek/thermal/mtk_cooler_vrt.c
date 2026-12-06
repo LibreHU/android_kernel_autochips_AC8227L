@@ -1,3 +1,16 @@
+/*
+ * Copyright (C) 2015 MediaTek Inc.
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License version 2 as
+ * published by the Free Software Foundation.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ */
+
 #ifdef pr_fmt
 #undef pr_fmt
 #endif
@@ -12,13 +25,13 @@
 #include <linux/proc_fs.h>
 #include <linux/seq_file.h>
 #include <asm/uaccess.h>
-#include "mach/mtk_thermal_monitor.h"
+#include "mt-plat/mtk_thermal_monitor.h"
 
 #define MAX_NUM_INSTANCE_MTK_COOLER_VRT  1
 
 #if 1
 #define mtk_cooler_vrt_dprintk(fmt, args...) \
-  do { pr_debug("thermal/cooler/vrt " fmt, ##args); } while (0)
+pr_debug("thermal/cooler/vrt " fmt, ##args)
 #else
 #define mtk_cooler_vrt_dprintk(fmt, args...)
 #endif
@@ -35,12 +48,10 @@ static ssize_t _cl_vrt_write(struct file *filp, const char __user *buf, size_t l
 	int ret = 0;
 	char tmp[MAX_LEN] = { 0 };
 
-	len = min(len,MAX_LEN-1);
-
+	len = (len < (MAX_LEN - 1)) ? len : (MAX_LEN - 1);
 	/* write data to the buffer */
-	if (copy_from_user(tmp, buf, len)) {
+	if (copy_from_user(tmp, buf, len))
 		return -EFAULT;
-	}
 
 	ret = kstrtouint(tmp, 10, &_cl_vrt);
 	if (ret)
@@ -61,11 +72,7 @@ static int _cl_vrt_read(struct seq_file *m, void *v)
 
 static int _cl_vrt_open(struct inode *inode, struct file *file)
 {
-#if LINUX_VERSION_CODE >= KERNEL_VERSION(3, 10, 0)
 	return single_open(file, _cl_vrt_read, PDE_DATA(inode));
-#else
-	return single_open(file, _cl_vrt_read, PDE(inode)->data);
-#endif
 }
 
 static const struct file_operations _cl_vrt_fops = {
@@ -98,11 +105,10 @@ static int mtk_cl_vrt_set_cur_state(struct thermal_cooling_device *cdev, unsigne
 
 	*((unsigned long *)cdev->devdata) = state;
 
-	if (1 == state) {
+	if (1 == state)
 		_cl_vrt = 1;
-	} else {
+	else
 		_cl_vrt = 0;
-	}
 
 	return 0;
 }
@@ -117,10 +123,12 @@ static struct thermal_cooling_device_ops mtk_cl_vrt_ops = {
 static int mtk_cooler_vrt_register_ltf(void)
 {
 	int i;
+
 	mtk_cooler_vrt_dprintk("register ltf\n");
 
 	for (i = MAX_NUM_INSTANCE_MTK_COOLER_VRT; i-- > 0;) {
 		char temp[20] = { 0 };
+
 		sprintf(temp, "mtk-cl-vrt%02d", i);
 		cl_vrt_dev[i] = mtk_thermal_cooling_device_register(temp,
 								    (void *)&cl_vrt_state[i],
@@ -133,6 +141,7 @@ static int mtk_cooler_vrt_register_ltf(void)
 static void mtk_cooler_vrt_unregister_ltf(void)
 {
 	int i;
+
 	mtk_cooler_vrt_dprintk("unregister ltf\n");
 
 	for (i = MAX_NUM_INSTANCE_MTK_COOLER_VRT; i-- > 0;) {
@@ -168,10 +177,8 @@ static int __init mtk_cooler_vrt_init(void)
 		}
 #endif
 		entry = proc_create("driver/cl_vrt", S_IRUGO | S_IWUSR, NULL, &_cl_vrt_fops);
-		if (!entry) {
+		if (!entry)
 			mtk_cooler_vrt_dprintk("%s driver/cl_vrt creation failed\n", __func__);
-		}
-
 	}
 
 	err = mtk_cooler_vrt_register_ltf();

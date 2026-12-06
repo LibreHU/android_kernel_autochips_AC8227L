@@ -1,24 +1,39 @@
+/*
+ * Copyright (C) 2015 MediaTek Inc.
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License version 2 as
+ * published by the Free Software Foundation.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ */
+
 #ifndef __mt8193hdcp_h__
 #define __mt8193hdcp_h__
-#ifdef CONFIG_MTK_MT8193_HDMI_SUPPORT
+#ifdef HDMI_MT8193_SUPPORT
 
 
-typedef enum {
+enum {
 	HDMI_PLUG_OUT = 0,
 	HDMI_PLUG_IN_AND_SINK_POWER_ON,
 	HDMI_PLUG_IN_ONLY,
 	HDMI_PLUG_IN_EDID,
 	HDMI_PLUG_IN_CEC,
 	HDMI_PLUG_IN_POWER_EDID
-} HDMI_NFY_PLUG_STATE_T;
+};
+#define HDMI_NFY_PLUG_STATE_T enum _HDMI_NFY_PLUG_STATE_T
 
-typedef enum {
+enum _HDMI_NFY_EDID_STATE_T {
 	HDMI_EDID_NOT_READY = 0,
 	HDMI_EDID_IS_READY,
 	HDMI_EDID_IS_ERROR
-} HDMI_NFY_EDID_STATE_T;
+};
+#define HDMI_NFY_EDID_STATE_T enum _HDMI_NFY_EDID_STATE_T
 
-typedef enum {
+enum _HDCP_CTRL_STATE_T {
 	HDCP_RECEIVER_NOT_READY = 0x00,
 	HDCP_READ_EDID,
 	HDCP_INIT_AUTHENTICATION,
@@ -37,9 +52,10 @@ typedef enum {
 	HDCP_WAIT_RESET_OK,
 	HDCP_WAIT_RES_CHG_OK,
 	HDCP_WAIT_SINK_UPDATE_RI_DDC_PORT
-} HDCP_CTRL_STATE_T;
+};
+#define HDCP_CTRL_STATE_T enum _HDCP_CTRL_STATE_T
 
-typedef enum {
+enum _HDMI_CTRL_STATE_T {
 	HDMI_STATE_IDLE = 0,
 	HDMI_STATE_HOT_PLUG_OUT,
 	HDMI_STATE_HOT_PLUGIN_AND_POWER_ON,
@@ -47,16 +63,17 @@ typedef enum {
 	HDMI_STATE_READ_EDID,
 	HDMI_STATE_POWER_ON_READ_EDID,
 	HDMI_STATE_POWER_ON_HOT_PLUG_OUT,
+};
+#define HDMI_CTRL_STATE_T enum _HDMI_CTRL_STATE_T
 
-} HDMI_CTRL_STATE_T;
-
-typedef enum {
+enum _HDMI_HDCP_KEY_T {
 	EXTERNAL_KEY = 0,
 	INTERNAL_NOENCRYPT_KEY,
 	INTERNAL_ENCRYPT_KEY
-} HDMI_HDCP_KEY_T;
+};
+#define HDMI_HDCP_KEY_T enum _HDMI_HDCP_KEY_T
 
-typedef enum {
+enum _HDMI_SHARE_INFO_TYPE_T {
 	SI_EDID_VSDB_EXIST = 0,
 	SI_HDMI_RECEIVER_STATUS,
 	SI_HDMI_PORD_OFF_PLUG_ONLY,
@@ -79,7 +96,9 @@ typedef enum {
 	SI_HDMI_AUDIO_CH_NUM,
 	SI_HDMI_DVD_AUDIO_PROHIBIT,
 	SI_DVD_HDCP_REVOCATION_RESULT
-} HDMI_SHARE_INFO_TYPE_T;
+};
+#define HDMI_SHARE_INFO_TYPE_T enum _HDMI_SHARE_INFO_TYPE_T
+
 #define MAX_HDMI_SHAREINFO  64
 
 /* Notice: there are three device ID for SiI9993 (Receiver) */
@@ -158,24 +177,27 @@ typedef enum {
 #define KSV_BUFF_SIZE 192
 #define HDCP_KEY_RESERVE 287
 
+extern unsigned char _bflagvideomute;
+extern unsigned char _bflagaudiomute;
+
 extern void vHDCPReset(void);
 extern void vHDCPInitAuth(void);
-extern void vDisableHDCP(u8 fgDisableHdcp);
+extern void vDisableHDCP(unsigned char fgDisableHdcp);
 extern void HdcpService(HDCP_CTRL_STATE_T e_hdcp_state);
 
-extern u32 i4SharedInfo(u32 u4Index);
-extern void vSetSharedInfo(u32 u4Index, u32 i4Value);
-extern void vSendHdmiCmd(u8 u8cmd);
+extern unsigned int i4SharedInfo(unsigned int u4Index);
+extern void vSetSharedInfo(unsigned int u4Index, unsigned int i4Value);
+extern void vSendHdmiCmd(unsigned char u8cmd);
 extern void vClearHdmiCmd(void);
-extern u8 bCheckHDCPStatus(u8 bMode);
-extern u8 bReadGRLInt(void);
-extern void bClearGRLInt(u8 bInt);
+extern unsigned char bCheckHDCPStatus(unsigned char bMode);
+extern unsigned char bReadGRLInt(void);
+extern void bClearGRLInt(unsigned char bInt);
 extern void vSetHDCPState(HDCP_CTRL_STATE_T e_state);
-extern u8 bReadHdmiIntMask(void);
+extern unsigned char bReadHdmiIntMask(void);
 extern void vMoveHDCPInternalKey(HDMI_HDCP_KEY_T key);
-extern void vInitHdcpKeyGetMethod(u8 bMethod);
-extern void mt8193_hdcpkey(u8 *pbhdcpkey);
+extern void vInitHdcpKeyGetMethod(unsigned char bMethod);
+extern void mt8193_hdcpkey(unsigned char *pbhdcpkey);
 extern void vShowHdcpRawData(void);
-extern void mt8193_mutehdmi(u8 u1flagvideomute, u8 u1flagaudiomute);
+extern void mt8193_mutehdmi(unsigned char u1flagvideomute, unsigned char u1flagaudiomute);
 #endif
 #endif

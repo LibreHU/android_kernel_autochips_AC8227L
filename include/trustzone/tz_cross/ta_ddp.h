@@ -1,8 +1,21 @@
+/*
+ * Copyright (C) 2015 MediaTek Inc.
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License version 2 as
+ * published by the Free Software Foundation.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ */
+
 #ifndef __TRUSTZONE_TA_DDP__
 #define __TRUSTZONE_TA_DDP__
 
 #define TZ_TA_DDPU_NAME "DDPU TA"
-#define TZ_TA_DDPU_UUID "11d28272-5c14-47a9-9f2b-180dc48ec29f" 
+#define TZ_TA_DDPU_UUID "11d28272-5c14-47a9-9f2b-180dc48ec29f"
 
 /* Data Structure for Test TA */
 /* You should define data structure used both in REE/TEE here
@@ -48,4 +61,4 @@
 
 #define TZCMD_DDPU_SET_DAPC_MODE      50
 
-#endif /* __TRUSTZONE_TA_DDP__ */
+#endif				/* __TRUSTZONE_TA_DDP__ */

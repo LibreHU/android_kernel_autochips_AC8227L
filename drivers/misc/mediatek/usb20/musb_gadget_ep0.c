@@ -40,7 +40,7 @@
 #include <linux/device.h>
 #include <linux/interrupt.h>
 
-#include <linux/musb/musb_core.h>
+#include "musb_core.h"
 
 /* ep0 is always musb->endpoints[0].ep_in */
 #define	next_ep0_request(musb)	next_in_request(&(musb)->endpoints[0])
@@ -85,6 +85,11 @@ static int service_tx_status_request(
 
 	switch (recip) {
 	case USB_RECIP_DEVICE:
+#if defined(CONFIG_USBIF_COMPLIANCE)
+		if (ctrlrequest->wIndex == 0xf000) {
+			result[0] = musb->g.host_request;
+		} else {
+#endif
 		result[0] = musb->is_self_powered << USB_DEVICE_SELF_POWERED;
 		result[0] |= musb->may_wakeup << USB_DEVICE_REMOTE_WAKEUP;
 		if (musb->g.is_otg) {
@@ -94,6 +99,9 @@ static int service_tx_status_request(
 				<< USB_DEVICE_A_ALT_HNP_SUPPORT;
 			result[0] |= musb->g.a_hnp_support
 				<< USB_DEVICE_A_HNP_SUPPORT;
+#if defined(CONFIG_USBIF_COMPLIANCE)
+		}
+#endif
 		}
 		break;
 
@@ -209,6 +217,12 @@ static inline void musb_try_b_hnp_enable(struct musb *musb)
 	DBG(2, "HNP: Setting HR\n");
 	devctl = musb_readb(mbase, MUSB_DEVCTL);
 	musb_writeb(mbase, MUSB_DEVCTL, devctl | MUSB_DEVCTL_HR);
+#if defined(CONFIG_USBIF_COMPLIANCE)
+	devctl = musb_readb(mbase, MUSB_DEVCTL);
+	u8 opstate = musb_readb(mbase, MUSB_OPSTATE);
+
+	pr_info("HNP: Setting HR Done - DEVCTL: 0x%x, OPSTATE: 0x%x\n", devctl, opstate);
+#endif
 }
 
 /*
@@ -245,7 +259,7 @@ __acquires(musb->lock)
 		case USB_REQ_CLEAR_FEATURE:
 			switch (recip) {
 			case USB_RECIP_DEVICE:
-				DBG(0, "MUSB_ACTION : USB_REQ_CLEAR_FEATURE - USB_RECIP_DEVICE\n");
+				pr_debug("MUSB_ACTION: USB_REQ_CLEAR_FEATURE - USB_RECIP_DEVICE\n");
 				if (ctrlrequest->wValue
 						!= USB_DEVICE_REMOTE_WAKEUP)
 					break;
@@ -253,7 +267,7 @@ __acquires(musb->lock)
 				handled = 1;
 				break;
 			case USB_RECIP_INTERFACE:
-				DBG(0, "MUSB_ACTION : USB_REQ_CLEAR_FEATURE - USB_RECIP_INTERFACE\n");
+				pr_debug("MUSB_ACTION: USB_REQ_CLEAR_FEATURE - USB_RECIP_INTERFACE\n");
 				break;
 			case USB_RECIP_ENDPOINT:{
 				const u8		epnum =
@@ -311,15 +325,20 @@ __acquires(musb->lock)
 				/* Maybe start the first request in the queue */
 				request = next_request(musb_ep);
 				if (!musb_ep->busy && request) {
-					DBG(0, "restarting the request\n");
+					/* limit debug mechanism to avoid printk too much */
+					static DEFINE_RATELIMIT_STATE(ratelimit, 1 * HZ, 10);
+
+					if ((__ratelimit(&ratelimit)))
+						DBG(0, "restarting the request\n");
 					musb_ep_restart(musb, request);
-				} else if (!is_in) { //Modification for ALPS00451478 
+				} else if (!is_in) { /* Modification for ALPS00451478 */
 					csr  = musb_readw(regs, MUSB_RXCSR);
-					DBG(0, "no more request, clear the RXPKTRDY to avoid error RX FIFO/DMA read!! csr = 0x%x\n", csr);
+					DBG(0, "no more req, clr RXPKTRDY to avoid err RX FIFO/DMA read!! csr:0x%x\n"
+							, csr);
 					csr &= ~(MUSB_RXCSR_RXPKTRDY);
 					musb_writew(regs, MUSB_RXCSR, csr);
 				}
-				//Modification for ALPS00451478
+				/* Modification for ALPS00451478 */
 
 				/* select ep0 again */
 				musb_ep_select(mbase, 0);
@@ -341,7 +360,11 @@ __acquires(musb->lock)
 					break;
 				case USB_DEVICE_TEST_MODE:
 					if (musb->g.speed != USB_SPEED_HIGH)
+#if defined(CONFIG_USBIF_COMPLIANCE)
+						pr_debug("SET_FEATURE - NOT HIGH SPEED - speed: 0x%x\n", musb->g.speed);
+#else
 						goto stall;
+#endif
 					if (ctrlrequest->wIndex & 0xff)
 						goto stall;
 
@@ -395,12 +418,31 @@ __acquires(musb->lock)
 						musb->test_mode_nr =
 							MUSB_TEST_FORCE_HOST;
 						break;
+#if defined(CONFIG_USBIF_COMPLIANCE)
+					case 0x6:
+						musb->g.otg_srp_reqd = 1;
+						pr_debug("SET_FEATURE - TEST_MODE - OTG_SRP_REQD: 0x%x\n",
+								musb->g.otg_srp_reqd);
+						break;
+
+					case 0x7:
+						musb->g.host_request = 1;
+						pr_debug("SET_FEATURE - TEST_MODE - OTG_HNP_REQD: 0x%x\n",
+								musb->g.host_request);
+						break;
+#endif
 					default:
 						goto stall;
 					}
 
 					/* enter test mode after irq */
+#if defined(CONFIG_USBIF_COMPLIANCE)
+					if (handled > 0 &&
+						((ctrlrequest->wIndex >> 8) != 6) &&
+						((ctrlrequest->wIndex >> 8) != 7))
+#else
 					if (handled > 0)
+#endif
 						musb->test_mode = true;
 					break;
 				case USB_DEVICE_B_HNP_ENABLE:
@@ -619,8 +661,9 @@ musb_read_setup(struct musb *musb, struct usb_ctrlrequest *req)
 {
 	struct musb_request	*r;
 	void __iomem		*regs = musb->control_ep->regs;
+	unsigned long		time_count = 3*1000*1000; /* 3 sec */
 
-	musb_read_fifo(&musb->endpoints[0], sizeof *req, (u8 *)req);
+	musb_read_fifo(&musb->endpoints[0], sizeof(*req), (u8 *)req);
 
 	/* NOTE:  earlier 2.6 versions changed setup packets to host
 	 * order, but now USB packets always stay in USB byte order.
@@ -632,8 +675,8 @@ musb_read_setup(struct musb *musb, struct usb_ctrlrequest *req)
 		le16_to_cpu(req->wIndex),
 		le16_to_cpu(req->wLength));
 
-	USB_LOGGER(MUSB_READ_SETUP, MUSB_READ_SETUP, req->bRequestType, \
-		req->bRequest, le16_to_cpu(req->wValue), le16_to_cpu(req->wIndex), \
+	USB_LOGGER(MUSB_READ_SETUP, MUSB_READ_SETUP, req->bRequestType,
+		req->bRequest, le16_to_cpu(req->wValue), le16_to_cpu(req->wIndex),
 		le16_to_cpu(req->wLength));
 
 	/* clean up any leftover transfers */
@@ -658,9 +701,12 @@ musb_read_setup(struct musb *musb, struct usb_ctrlrequest *req)
 	} else if (req->bRequestType & USB_DIR_IN) {
 		musb->ep0_state = MUSB_EP0_STAGE_TX;
 		musb_writew(regs, MUSB_CSR0, MUSB_CSR0_P_SVDRXPKTRDY);
+		/* skip if waiting over 3 sec */
 		while ((musb_readw(regs, MUSB_CSR0)
-				& MUSB_CSR0_RXPKTRDY) != 0)
-			cpu_relax();
+				& MUSB_CSR0_RXPKTRDY) != 0 && time_count--)
+			udelay(1);
+		if (!time_count)
+			ERR("%s, timeout\n", __func__);
 		musb->ackpend = 0;
 	} else
 		musb->ep0_state = MUSB_EP0_STAGE_RX;
@@ -679,18 +725,18 @@ __acquires(musb->lock)
 		return -EOPNOTSUPP;
 	spin_unlock(&musb->lock);
 
-	USB_LOGGER( FORWARD_TO_DRIVER, 	FORWARD_TO_DRIVER, \
+	USB_LOGGER(FORWARD_TO_DRIVER,	FORWARD_TO_DRIVER,
 		musb->gadget_driver->driver.name);
 
 	retval = musb->gadget_driver->setup(&musb->g, ctrlrequest);
 
-    if(ctrlrequest->bRequest == USB_REQ_SET_CONFIGURATION){
-        if (ctrlrequest->wValue & 0xff)
-	        usb_state = USB_CONFIGURED;
-        else
-	        usb_state = USB_UNCONFIGURED;
-	    musb_sync_with_bat(musb,usb_state); // annonce to the battery
-   }
+	if (ctrlrequest->bRequest == USB_REQ_SET_CONFIGURATION) {
+		if (ctrlrequest->wValue & 0xff)
+			usb_state = USB_CONFIGURED;
+		else
+			usb_state = USB_UNCONFIGURED;
+		musb_sync_with_bat(musb, usb_state);
+	}
 
 	spin_lock(&musb->lock);
 	return retval;
@@ -708,6 +754,7 @@ irqreturn_t musb_g_ep0_irq(struct musb *musb)
 	void __iomem	*mbase = musb->mregs;
 	void __iomem	*regs = musb->endpoints[0].regs;
 	irqreturn_t	retval = IRQ_NONE;
+	bool setup_end_err = false;
 
 	musb_ep_select(mbase, 0);	/* select ep0 */
 	csr = musb_readw(regs, MUSB_CSR0);
@@ -716,7 +763,7 @@ irqreturn_t musb_g_ep0_irq(struct musb *musb)
 	DBG(2, "csr %04x, count %d, ep0stage %s\n",
 			csr, len, decode_ep0stage(musb->ep0_state));
 
-	USB_LOGGER( MUSB_G_EP0_IRQ, MUSB_G_EP0_IRQ, csr, len, \
+	USB_LOGGER(MUSB_G_EP0_IRQ, MUSB_G_EP0_IRQ, csr, len,
 		musb_readb(mbase, MUSB_FADDR), decode_ep0stage(musb->ep0_state));
 
 	if (csr & MUSB_CSR0_P_DATAEND) {
@@ -751,10 +798,13 @@ irqreturn_t musb_g_ep0_irq(struct musb *musb)
 		default:
 			ERR("SetupEnd came in a wrong ep0stage %s\n",
 			    decode_ep0stage(musb->ep0_state));
-			ERR("csr = %x\n", csr);
+			ERR("SetupEnd, csr = %x\n", csr);
+			setup_end_err = true;
 		}
 		csr = musb_readw(regs, MUSB_CSR0);
 		/* NOTE:  request may need completion */
+		if (unlikely(setup_end_err))
+			ERR("SetupEnd, csr2 = %x\n", csr);
 	}
 
 	/* docs from Mentor only describe tx, rx, and idle/setup states.
@@ -795,7 +845,7 @@ irqreturn_t musb_g_ep0_irq(struct musb *musb)
 		/* enter test mode if needed (exit by reset) */
 		else if (musb->test_mode) {
 			DBG(0, "entering TESTMODE\n");
-			musb_sync_with_bat(musb,USB_SUSPEND);
+			musb_sync_with_bat(musb, USB_SUSPEND);
 			if (MUSB_TEST_PACKET == musb->test_mode_nr)
 				musb_load_testpacket(musb);
 
@@ -809,9 +859,15 @@ irqreturn_t musb_g_ep0_irq(struct musb *musb)
 		{
 			struct musb_request	*req;
 
+			if (unlikely(setup_end_err))
+				ERR("SetupEnd, ep0 giveback\n");
+
 			req = next_ep0_request(musb);
 			if (req)
 				musb_g_ep0_giveback(musb, &req->request);
+
+			if (unlikely(setup_end_err))
+				ERR("SetupEnd, ep0 giveback done\n");
 		}
 
 		/*
@@ -820,6 +876,9 @@ irqreturn_t musb_g_ep0_irq(struct musb *musb)
 		 */
 		if (csr & MUSB_CSR0_RXPKTRDY)
 			goto setup;
+
+		if (unlikely(setup_end_err))
+				ERR("SetupEnd, ep0 idle\n");
 
 		retval = IRQ_HANDLED;
 		musb->ep0_state = MUSB_EP0_STAGE_IDLE;
@@ -853,8 +912,7 @@ setup:
 			if (unlikely(musb->g.speed == USB_SPEED_UNKNOWN)) {
 				u8	power;
 
-				DBG(0, "%s: peripheral reset "
-						"irq lost!\n",
+				DBG(0, "%s: peripheral reset irq lost!\n",
 						musb_driver_name);
 				power = musb_readb(mbase, MUSB_POWER);
 				musb->g.speed = (power & MUSB_POWER_HSMODE)
@@ -948,6 +1006,9 @@ finish:
 		musb->ep0_state = MUSB_EP0_STAGE_IDLE;
 		break;
 	}
+
+	if (unlikely(setup_end_err))
+		ERR("SetupEnd, retval=%d\n", retval);
 
 	return retval;
 }

@@ -2,6 +2,7 @@
 #include <linux/suspend_ioctls.h>
 #include <linux/utsname.h>
 #include <linux/freezer.h>
+#include <linux/compiler.h>
 
 struct swsusp_info {
 	struct new_utsname	uts;
@@ -11,7 +12,7 @@ struct swsusp_info {
 	unsigned long		image_pages;
 	unsigned long		pages;
 	unsigned long		size;
-} __attribute__((aligned(PAGE_SIZE)));
+} __aligned(PAGE_SIZE);
 
 #ifdef CONFIG_HIBERNATION
 /* kernel/power/snapshot.c */
@@ -35,12 +36,8 @@ static inline char *check_image_kernel(struct swsusp_info *info)
 	return arch_hibernation_header_restore(info) ?
 			"architecture specific data" : NULL;
 }
-#else
-extern char *check_image_kernel(struct swsusp_info *info);
 #endif /* CONFIG_ARCH_HIBERNATION_HEADER */
-extern int init_header(struct swsusp_info *info);
 
-extern char resume_file[256];
 /*
  * Keep some memory free so that I/O operations can succeed without paging
  * [Might this be more than 4 MB?]
@@ -53,13 +50,14 @@ extern char resume_file[256];
  */
 #define SPARE_PAGES	((1024 * 1024) >> PAGE_SHIFT)
 
+asmlinkage int swsusp_save(void);
+
 /* kernel/power/hibernate.c */
 extern bool freezer_test_done;
 
 extern int hibernation_snapshot(int platform_mode);
 extern int hibernation_restore(int platform_mode);
 extern int hibernation_platform_enter(void);
-extern void platform_recover(int platform_mode);
 
 #else /* !CONFIG_HIBERNATION */
 
@@ -78,8 +76,6 @@ static struct kobj_attribute _name##_attr = {	\
 	.show	= _name##_show,			\
 	.store	= _name##_store,		\
 }
-
-extern struct pbe *restore_pblist;
 
 /* Preferred image size in bytes (default 500 MB) */
 extern unsigned long image_size;
@@ -182,13 +178,9 @@ extern void swsusp_show_speed(struct timeval *, struct timeval *,
 				unsigned int, char *);
 
 #ifdef CONFIG_SUSPEND
-struct pm_sleep_state {
-	const char *label;
-	suspend_state_t state;
-};
-
 /* kernel/power/suspend.c */
-extern struct pm_sleep_state pm_states[];
+extern const char *pm_labels[];
+extern const char *pm_states[];
 
 extern int suspend_devices_and_enter(suspend_state_t state);
 #else /* !CONFIG_SUSPEND */
@@ -209,6 +201,8 @@ static inline void suspend_test_finish(const char *label) {}
 
 #ifdef CONFIG_PM_SLEEP
 /* kernel/power/main.c */
+extern int __pm_notifier_call_chain(unsigned long val, int nr_to_call,
+				    int *nr_calls);
 extern int pm_notifier_call_chain(unsigned long val);
 #endif
 
@@ -303,65 +297,6 @@ struct nosave_region {
 	unsigned long end_pfn;
 };
 
-#define BM_END_OF_MAP	(~0UL)
-
-#define BM_BITS_PER_BLOCK	(PAGE_SIZE * BITS_PER_BYTE)
-
-struct bm_block {
-	struct list_head hook;		/* hook into a list of bitmap blocks */
-	unsigned long start_pfn;	/* pfn represented by the first bit */
-	unsigned long end_pfn;	/* pfn represented by the last bit plus 1 */
-	unsigned long *data;	/* bitmap representing pages */
-};
-
-/* struct bm_position is used for browsing memory bitmaps */
-
-struct bm_position {
-	struct bm_block *block;
-	int bit;
-};
-
-struct memory_bitmap {
-	struct list_head blocks;	/* list of bitmap blocks */
-	struct linked_page *p_list;	/* list of pages used to store zone
-					 * bitmap objects and bitmap block
-					 * objects
-					 */
-	struct bm_position *states;	/* most recently used bit position */
-	int num_states;			/* when iterating over a bitmap and
-					 * number of states we support.
-					 */
-};
-
-extern int memory_bm_create(struct memory_bitmap *bm, gfp_t gfp_mask,
-		int safe_needed);
-extern int memory_bm_create_index(struct memory_bitmap *bm, gfp_t gfp_mask,
-		int safe_needed, int index);
-extern void memory_bm_free(struct memory_bitmap *bm, int clear_nosave_free);
-extern void memory_bm_set_bit(struct memory_bitmap *bm, unsigned long pfn);
-extern void memory_bm_clear_bit(struct memory_bitmap *bm, unsigned long pfn);
-extern void memory_bm_clear_bit_index(struct memory_bitmap *bm, unsigned long pfn, int index);
-extern int memory_bm_test_bit(struct memory_bitmap *bm, unsigned long pfn);
-extern int memory_bm_test_bit_index(struct memory_bitmap *bm, unsigned long pfn, int index);
-extern unsigned long memory_bm_next_pfn(struct memory_bitmap *bm);
-extern unsigned long memory_bm_next_pfn_index(struct memory_bitmap *bm,
-		int index);
-extern void memory_bm_position_reset(struct memory_bitmap *bm);
-extern void memory_bm_clear(struct memory_bitmap *bm);
-extern void memory_bm_copy(struct memory_bitmap *source,
-		struct memory_bitmap *dest);
-extern void memory_bm_dup(struct memory_bitmap *source,
-		struct memory_bitmap *dest);
-extern int memory_bm_set_iterators(struct memory_bitmap *bm, int number);
-
-#ifdef CONFIG_TOI
-struct toi_module_ops;
-extern int memory_bm_read(struct memory_bitmap *bm, int (*rw_chunk)
-	(int rw, struct toi_module_ops *owner, char *buffer, int buffer_size));
-extern int memory_bm_write(struct memory_bitmap *bm, int (*rw_chunk)
-	(int rw, struct toi_module_ops *owner, char *buffer, int buffer_size));
-#endif
-
 #ifdef CONFIG_PM_AUTOSLEEP
 
 /* kernel/power/autosleep.c */
@@ -379,15 +314,6 @@ static inline void pm_autosleep_unlock(void) {}
 static inline suspend_state_t pm_autosleep_state(void) { return PM_SUSPEND_ON; }
 
 #endif /* !CONFIG_PM_AUTOSLEEP */
-
-#ifdef CONFIG_EARLYSUSPEND
-/* kernel/power/earlysuspend.c */
-void request_suspend_state(suspend_state_t state);
-suspend_state_t get_suspend_state(void);
-//[MTK]
-extern void suspend_syssync_enqueue(void) ;
-extern void suspend_check_sys_sync_done(void);
-#endif
 
 #ifdef CONFIG_PM_WAKELOCKS
 

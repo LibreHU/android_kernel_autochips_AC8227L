@@ -38,6 +38,11 @@
 #include <linux/writeback.h>
 #include "ubifs.h"
 
+#ifdef CONFIG_UBIFS_SHARE_BUFFER
+void *ubifs_sbuf = NULL;
+DEFINE_MUTEX(ubifs_sbuf_mutex);
+atomic_long_t ubifs_sbuf_lock_count;
+#endif
 /*
  * Maximum amount of memory we may 'kmalloc()' without worrying that we are
  * allocating too much.
@@ -53,7 +58,8 @@ struct kmem_cache *ubifs_inode_slab;
 
 /* UBIFS TNC shrinker description */
 static struct shrinker ubifs_shrinker_info = {
-	.shrink = ubifs_shrinker,
+	.scan_objects = ubifs_shrink_scan,
+	.count_objects = ubifs_shrink_count,
 	.seeks = DEFAULT_SEEKS,
 };
 
@@ -78,7 +84,7 @@ static int validate_inode(struct ubifs_info *c, const struct inode *inode)
 		return 1;
 	}
 
-	if (ui->compr_type < 0 || ui->compr_type >= UBIFS_COMPR_TYPES_CNT) {
+	if (ui->compr_type >= UBIFS_COMPR_TYPES_CNT) {
 		ubifs_err("unknown compression type %d", ui->compr_type);
 		return 2;
 	}
@@ -158,9 +164,6 @@ struct inode *ubifs_iget(struct super_block *sb, unsigned long inum)
 	err = validate_inode(c, inode);
 	if (err)
 		goto out_invalid;
-
-	/* Disable read-ahead */
-	inode->i_mapping->backing_dev_info = &c->bdi;
 
 	switch (inode->i_mode & S_IFMT) {
 	case S_IFREG:
@@ -279,6 +282,7 @@ static void ubifs_i_callback(struct rcu_head *head)
 {
 	struct inode *inode = container_of(head, struct inode, i_rcu);
 	struct ubifs_inode *ui = ubifs_inode(inode);
+
 	kmem_cache_free(ubifs_inode_slab, ui);
 }
 
@@ -303,9 +307,8 @@ static int ubifs_write_inode(struct inode *inode, struct writeback_control *wbc)
 	if (is_bad_inode(inode))
 		return 0;
 
-	if(mutex_trylock(&ui->ui_mutex) == 0) {
+	if (mutex_trylock(&ui->ui_mutex) == 0)
 		return 0;
-	}
 	/*
 	 * Due to races between write-back forced by budgeting
 	 * (see 'sync_some_inodes()') and background write-back, the inode may
@@ -356,7 +359,7 @@ static void ubifs_evict_inode(struct inode *inode)
 	dbg_gen("inode %lu, mode %#x", inode->i_ino, (int)inode->i_mode);
 	ubifs_assert(!atomic_read(&inode->i_count));
 
-	truncate_inode_pages(&inode->i_data, 0);
+	truncate_inode_pages_final(&inode->i_data);
 
 	if (inode->i_nlink)
 		goto done;
@@ -402,17 +405,16 @@ static int ubifs_statfs(struct dentry *dentry, struct kstatfs *buf)
 	struct ubifs_info *c = dentry->d_sb->s_fs_info;
 	unsigned long long free;
 	__le32 *uuid = (__le32 *)c->uuid;
-	unsigned long long free_size_th = UFIFS_FREE_SIZE_SYNC_TH;	
+	unsigned long long free_size_th = UFIFS_FREE_SIZE_SYNC_TH;
 
 	free = ubifs_get_free_space(c);
 	dbg_gen("free space %lld bytes (%lld blocks)",
 		free, free >> UBIFS_BLOCK_SHIFT);
-	if(free <= free_size_th && c->ro_mount == 0){
-		ubifs_sync_fs(dentry->d_sb,1);
+	if (free <= free_size_th && c->ro_mount == 0) {
+		ubifs_sync_fs(dentry->d_sb, 1);
 		free = ubifs_get_free_space(c);
-		//printk("[ubifs_statfs]free space %lld B after sync\n",free);
-	}	
-	
+	}
+
 	buf->f_type = UBIFS_SUPER_MAGIC;
 	buf->f_bsize = UBIFS_BLOCK_SIZE;
 	buf->f_blocks = c->block_cnt;
@@ -437,19 +439,19 @@ static int ubifs_show_options(struct seq_file *s, struct dentry *root)
 	struct ubifs_info *c = root->d_sb->s_fs_info;
 
 	if (c->mount_opts.unmount_mode == 2)
-		seq_printf(s, ",fast_unmount");
+		seq_puts(s, ",fast_unmount");
 	else if (c->mount_opts.unmount_mode == 1)
-		seq_printf(s, ",norm_unmount");
+		seq_puts(s, ",norm_unmount");
 
 	if (c->mount_opts.bulk_read == 2)
-		seq_printf(s, ",bulk_read");
+		seq_puts(s, ",bulk_read");
 	else if (c->mount_opts.bulk_read == 1)
-		seq_printf(s, ",no_bulk_read");
+		seq_puts(s, ",no_bulk_read");
 
 	if (c->mount_opts.chk_data_crc == 2)
-		seq_printf(s, ",chk_data_crc");
+		seq_puts(s, ",chk_data_crc");
 	else if (c->mount_opts.chk_data_crc == 1)
-		seq_printf(s, ",no_chk_data_crc");
+		seq_puts(s, ",no_chk_data_crc");
 
 	if (c->mount_opts.override_compr) {
 		seq_printf(s, ",compr=%s",
@@ -809,8 +811,8 @@ static int alloc_wbufs(struct ubifs_info *c)
 {
 	int i, err;
 
-	c->jheads = kzalloc(c->jhead_cnt * sizeof(struct ubifs_jhead),
-			   GFP_KERNEL);
+	c->jheads = kcalloc(c->jhead_cnt, sizeof(struct ubifs_jhead),
+			    GFP_KERNEL);
 	if (!c->jheads)
 		return -ENOMEM;
 
@@ -875,8 +877,9 @@ static void free_orphans(struct ubifs_info *c)
 		kfree(orph);
 		ubifs_err("orphan list not empty at unmount");
 	}
-
-	kfree(c->orph_buf);
+#ifndef CONFIG_UBIFS_SHARE_BUFFER
+	vfree(c->orph_buf);
+#endif
 	c->orph_buf = NULL;
 }
 
@@ -886,26 +889,10 @@ static void free_orphans(struct ubifs_info *c)
  */
 static void free_buds(struct ubifs_info *c)
 {
-	struct rb_node *this = c->buds.rb_node;
-	struct ubifs_bud *bud;
+	struct ubifs_bud *bud, *n;
 
-	while (this) {
-		if (this->rb_left)
-			this = this->rb_left;
-		else if (this->rb_right)
-			this = this->rb_right;
-		else {
-			bud = rb_entry(this, struct ubifs_bud, rb);
-			this = rb_parent(this);
-			if (this) {
-				if (this->rb_left == &bud->rb)
-					this->rb_left = NULL;
-				else
-					this->rb_right = NULL;
-			}
-			kfree(bud);
-		}
-	}
+	rbtree_postorder_for_each_entry_safe(bud, n, &c->buds, rb)
+		kfree(bud);
 }
 
 /**
@@ -1178,6 +1165,9 @@ static int mount_ubifs(struct ubifs_info *c)
 	size_t sz;
 
 	c->ro_mount = !!(c->vfs_sb->s_flags & MS_RDONLY);
+	/* Suppress error messages while probing if MS_SILENT is set */
+	c->probing = !!(c->vfs_sb->s_flags & MS_SILENT);
+
 	err = init_constants_early(c);
 	if (err)
 		return err;
@@ -1217,12 +1207,24 @@ static int mount_ubifs(struct ubifs_info *c)
 	if (!c->bottom_up_buf)
 		goto out_free;
 
-	c->sbuf = kmalloc(c->leb_size, GFP_KERNEL);
+#ifdef CONFIG_UBIFS_SHARE_BUFFER
+	if (ubifs_sbuf == NULL) {
+		ubifs_sbuf = vmalloc(c->leb_size);
+		mutex_init(&ubifs_sbuf_mutex);
+	}
+	c->sbuf = ubifs_sbuf;
+#else
+	c->sbuf = vmalloc(c->leb_size);
+#endif
 	if (!c->sbuf)
 		goto out_free;
 
 	if (!c->ro_mount) {
-		c->ileb_buf = kmalloc(c->leb_size, GFP_KERNEL);
+#ifdef CONFIG_UBIFS_SHARE_BUFFER
+		c->ileb_buf = c->sbuf;
+#else
+		c->ileb_buf = vmalloc(c->leb_size);
+#endif
 		if (!c->ileb_buf)
 			goto out_free;
 	}
@@ -1242,6 +1244,8 @@ static int mount_ubifs(struct ubifs_info *c)
 	err = ubifs_read_superblock(c);
 	if (err)
 		goto out_free;
+
+	c->probing = 0;
 
 	/*
 	 * Make sure the compressor which is set as default in the superblock
@@ -1296,7 +1300,18 @@ static int mount_ubifs(struct ubifs_info *c)
 	}
 
 	if (c->need_recovery && !c->ro_mount) {
+#ifdef CONFIG_UBIFS_SHARE_BUFFER
+		if (mutex_trylock(&ubifs_sbuf_mutex) == 0) {
+			atomic_long_inc(&ubifs_sbuf_lock_count);
+			ubifs_err("trylock fail count %ld\n", atomic_long_read(&ubifs_sbuf_lock_count));
+			mutex_lock(&ubifs_sbuf_mutex);
+			ubifs_err("locked count %ld\n", atomic_long_read(&ubifs_sbuf_lock_count));
+		}
+#endif
 		err = ubifs_recover_inl_heads(c, c->sbuf);
+#ifdef CONFIG_UBIFS_SHARE_BUFFER
+		mutex_unlock(&ubifs_sbuf_mutex);
+#endif
 		if (err)
 			goto out_master;
 	}
@@ -1311,7 +1326,7 @@ static int mount_ubifs(struct ubifs_info *c)
 			goto out_lpt;
 	}
 
-	if (!c->ro_mount) {
+	if (!c->ro_mount && !c->need_recovery) {
 		/*
 		 * Set the "dirty" flag so that if we reboot uncleanly we
 		 * will notice this immediately on the next mount.
@@ -1512,8 +1527,10 @@ out_cbuf:
 out_free:
 	kfree(c->write_reserve_buf);
 	kfree(c->bu.buf);
-	kfree(c->ileb_buf);
-	kfree(c->sbuf);
+#ifndef CONFIG_UBIFS_SHARE_BUFFER
+	vfree(c->ileb_buf);
+	vfree(c->sbuf);
+#endif
 	kfree(c->bottom_up_buf);
 	ubifs_debugging_exit(c);
 	return err;
@@ -1551,8 +1568,10 @@ static void ubifs_umount(struct ubifs_info *c)
 	kfree(c->mst_node);
 	kfree(c->write_reserve_buf);
 	kfree(c->bu.buf);
-	kfree(c->ileb_buf);
-	kfree(c->sbuf);
+#ifndef CONFIG_UBIFS_SHARE_BUFFER
+	vfree(c->ileb_buf);
+	vfree(c->sbuf);
+#endif
 	kfree(c->bottom_up_buf);
 	ubifs_debugging_exit(c);
 }
@@ -1585,7 +1604,7 @@ static int ubifs_remount_rw(struct ubifs_info *c)
 	if (c->space_fixup) {
 		err = ubifs_fixup_free_space(c);
 		if (err)
-			return err;
+			goto out;
 	}
 
 	err = check_free_space(c);
@@ -1615,10 +1634,32 @@ static int ubifs_remount_rw(struct ubifs_info *c)
 		err = ubifs_recover_size(c);
 		if (err)
 			goto out;
+#ifdef CONFIG_UBIFS_SHARE_BUFFER
+		if (mutex_trylock(&ubifs_sbuf_mutex) == 0) {
+			atomic_long_inc(&ubifs_sbuf_lock_count);
+			ubifs_err("trylock fail count %ld\n", atomic_long_read(&ubifs_sbuf_lock_count));
+			mutex_lock(&ubifs_sbuf_mutex);
+			ubifs_err("locked count %ld\n", atomic_long_read(&ubifs_sbuf_lock_count));
+		}
+#endif
 		err = ubifs_clean_lebs(c, c->sbuf);
+#ifdef CONFIG_UBIFS_SHARE_BUFFER
+		mutex_unlock(&ubifs_sbuf_mutex);
+#endif
 		if (err)
 			goto out;
+#ifdef CONFIG_UBIFS_SHARE_BUFFER
+		if (mutex_trylock(&ubifs_sbuf_mutex) == 0) {
+			atomic_long_inc(&ubifs_sbuf_lock_count);
+			ubifs_err("trylock fail count %ld\n", atomic_long_read(&ubifs_sbuf_lock_count));
+			mutex_lock(&ubifs_sbuf_mutex);
+			ubifs_err("locked count %ld\n", atomic_long_read(&ubifs_sbuf_lock_count));
+		}
+#endif
 		err = ubifs_recover_inl_heads(c, c->sbuf);
+#ifdef CONFIG_UBIFS_SHARE_BUFFER
+		mutex_unlock(&ubifs_sbuf_mutex);
+#endif
 		if (err)
 			goto out;
 	} else {
@@ -1636,19 +1677,21 @@ static int ubifs_remount_rw(struct ubifs_info *c)
 			goto out;
 	}
 
-	if(c->ileb_buf == NULL) {
-		c->ileb_buf = kmalloc(c->leb_size, GFP_KERNEL);
-	}
+#ifdef CONFIG_UBIFS_SHARE_BUFFER
+	c->ileb_buf = c->sbuf;
+#else
+	c->ileb_buf = vmalloc(c->leb_size);
+#endif
 	if (!c->ileb_buf) {
 		err = -ENOMEM;
 		goto out;
 	}
 
-	if(c->write_reserve_buf == NULL) {
-		c->write_reserve_buf = kmalloc(COMPRESSED_DATA_NODE_BUF_SZ, GFP_KERNEL);
-	}
-	if (!c->write_reserve_buf)
+	c->write_reserve_buf = kmalloc(COMPRESSED_DATA_NODE_BUF_SZ, GFP_KERNEL);
+	if (!c->write_reserve_buf) {
+		err = -ENOMEM;
 		goto out;
+	}
 
 	err = ubifs_lpt_init(c, 0, 1);
 	if (err)
@@ -1665,9 +1708,11 @@ static int ubifs_remount_rw(struct ubifs_info *c)
 	}
 	wake_up_process(c->bgt);
 
-	if(c->orph_buf == NULL) {
-		c->orph_buf = kmalloc(c->leb_size, GFP_KERNEL);
-	}
+#ifdef CONFIG_UBIFS_SHARE_BUFFER
+	c->orph_buf = c->sbuf;
+#else
+	c->orph_buf = vmalloc(c->leb_size);
+#endif
 	if (!c->orph_buf) {
 		err = -ENOMEM;
 		goto out;
@@ -1715,7 +1760,9 @@ static int ubifs_remount_rw(struct ubifs_info *c)
 
 out:
 	c->ro_mount = 1;
-	kfree(c->orph_buf);
+#ifndef CONFIG_UBIFS_SHARE_BUFFER
+	vfree(c->orph_buf);
+#endif
 	c->orph_buf = NULL;
 	if (c->bgt) {
 		kthread_stop(c->bgt);
@@ -1724,7 +1771,9 @@ out:
 	free_wbufs(c);
 	kfree(c->write_reserve_buf);
 	c->write_reserve_buf = NULL;
-	kfree(c->ileb_buf);
+#ifndef CONFIG_UBIFS_SHARE_BUFFER
+	vfree(c->ileb_buf);
+#endif
 	c->ileb_buf = NULL;
 	ubifs_lpt_free(c, 1);
 	c->remounting_rw = 0;
@@ -1764,14 +1813,16 @@ static void ubifs_remount_ro(struct ubifs_info *c)
 	if (err)
 		ubifs_ro_mode(c, err);
 
-#if 0
-	kfree(c->orph_buf);
+#ifndef CONFIG_UBIFS_SHARE_BUFFER
+	vfree(c->orph_buf);
+#endif
 	c->orph_buf = NULL;
 	kfree(c->write_reserve_buf);
 	c->write_reserve_buf = NULL;
-	kfree(c->ileb_buf);
-	c->ileb_buf = NULL;
+#ifndef CONFIG_UBIFS_SHARE_BUFFER
+	vfree(c->ileb_buf);
 #endif
+	c->ileb_buf = NULL;
 	ubifs_lpt_free(c, 1);
 	c->ro_mount = 1;
 	err = dbg_check_space_info(c);
@@ -1862,6 +1913,7 @@ static int ubifs_remount_fs(struct super_block *sb, int *flags, char *data)
 	int err;
 	struct ubifs_info *c = sb->s_fs_info;
 
+	sync_filesystem(sb);
 	dbg_gen("old flags %#lx, new flags %#x", sb->s_flags, *flags);
 
 	err = ubifs_parse_options(c, data, 1);
@@ -1888,6 +1940,7 @@ static int ubifs_remount_fs(struct super_block *sb, int *flags, char *data)
 			return -EROFS;
 		}
 		ubifs_remount_ro(c);
+		ubi_flush_all(c->ubi);
 	}
 
 	if (c->bulk_read == 1)
@@ -2046,7 +2099,7 @@ static int ubifs_fill_super(struct super_block *sb, void *data, int silent)
 	 * Read-ahead will be disabled because @c->bdi.ra_pages is 0.
 	 */
 	c->bdi.name = "ubifs",
-	c->bdi.capabilities = BDI_CAP_MAP_COPY;
+	c->bdi.capabilities = 0;
 	err  = bdi_init(&c->bdi);
 	if (err)
 		goto out_close;
@@ -2068,7 +2121,6 @@ static int ubifs_fill_super(struct super_block *sb, void *data, int silent)
 	if (c->max_inode_sz > MAX_LFS_FILESIZE)
 		sb->s_maxbytes = c->max_inode_sz = MAX_LFS_FILESIZE;
 	sb->s_op = &ubifs_super_operations;
-	sb->s_xattr = ubifs_xattr_handlers;
 
 	mutex_lock(&c->umount_mutex);
 	err = mount_ubifs(c);
@@ -2085,8 +2137,10 @@ static int ubifs_fill_super(struct super_block *sb, void *data, int silent)
 	}
 
 	sb->s_root = d_make_root(root);
-	if (!sb->s_root)
+	if (!sb->s_root) {
+		err = -ENOMEM;
 		goto out_umount;
+	}
 
 	mutex_unlock(&c->umount_mutex);
 	return 0;
@@ -2275,7 +2329,9 @@ static int __init ubifs_init(void)
 	if (!ubifs_inode_slab)
 		return -ENOMEM;
 
-	register_shrinker(&ubifs_shrinker_info);
+	err = register_shrinker(&ubifs_shrinker_info);
+	if (err)
+		goto out_slab;
 
 	err = ubifs_compressors_init();
 	if (err)
@@ -2298,6 +2354,7 @@ out_compr:
 	ubifs_compressors_exit();
 out_shrinker:
 	unregister_shrinker(&ubifs_shrinker_info);
+out_slab:
 	kmem_cache_destroy(ubifs_inode_slab);
 	return err;
 }

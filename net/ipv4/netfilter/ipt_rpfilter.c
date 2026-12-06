@@ -90,7 +90,6 @@ static bool rpfilter_mt(const struct sk_buff *skb, struct xt_action_param *par)
 		if (ipv4_is_zeronet(iph->saddr))
 			return ipv4_is_local_multicast(iph->daddr) ^ invert;
 	}
-
 	flow.flowi4_iif = LOOPBACK_IFINDEX;
 	flow.daddr = iph->saddr;
 	flow.saddr = rpfilter_get_saddr(iph->daddr);

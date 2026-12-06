@@ -9,7 +9,6 @@
  * This file is released under the GPLv2.
  *
  */
-
 #include <linux/version.h>
 #include <linux/module.h>
 #include <linux/mm.h>
@@ -27,6 +26,7 @@
 #include <linux/highmem.h>
 #include <linux/list.h>
 #include <linux/slab.h>
+#include <linux/compiler.h>
 
 #include <asm/uaccess.h>
 #include <asm/mmu_context.h>
@@ -35,8 +35,6 @@
 #include <asm/io.h>
 
 #include "power.h"
-#include "tuxonice_builtin.h"
-#include "tuxonice_pagedir.h"
 
 static int swsusp_page_is_free(struct page *);
 static void swsusp_set_page_forbidden(struct page *);
@@ -73,10 +71,6 @@ void __init hibernate_image_size_init(void)
  * directly to their "original" page frames.
  */
 struct pbe *restore_pblist;
-EXPORT_SYMBOL_GPL(restore_pblist);
-
-int resume_attempted;
-EXPORT_SYMBOL_GPL(resume_attempted);
 
 /* Pointer to an auxiliary buffer (1 page) */
 static void *buffer;
@@ -119,9 +113,6 @@ static void *get_image_page(gfp_t gfp_mask, int safe_needed)
 
 unsigned long get_safe_page(gfp_t gfp_mask)
 {
-	if (toi_running)
-		return toi_get_nonconflicting_page();
-
 	return (unsigned long)get_image_page(gfp_mask, PG_SAFE);
 }
 
@@ -164,10 +155,9 @@ static inline void free_image_page(void *addr, int clear_nosave_free)
 struct linked_page {
 	struct linked_page *next;
 	char data[LINKED_PAGE_DATA_SIZE];
-} __attribute__((packed));
+} __packed;
 
-static inline void
-free_list_of_pages(struct linked_page *list, int clear_page_nosave)
+static inline void free_list_of_pages(struct linked_page *list, int clear_page_nosave)
 {
 	while (list) {
 		struct linked_page *lp = list->next;
@@ -199,8 +189,7 @@ struct chain_allocator {
 	int safe_needed;	/* if set, only "safe" pages are allocated */
 };
 
-static void
-chain_init(struct chain_allocator *ca, gfp_t gfp_mask, int safe_needed)
+static void chain_init(struct chain_allocator *ca, gfp_t gfp_mask, int safe_needed)
 {
 	ca->chain = NULL;
 	ca->used_space = LINKED_PAGE_DATA_SIZE;
@@ -256,79 +245,235 @@ static void *chain_alloc(struct chain_allocator *ca, unsigned int size)
  *	information is stored (in the form of a block of bitmap)
  *	It also contains the pfns that correspond to the start and end of
  *	the represented memory area.
+ *
+ *	The memory bitmap is organized as a radix tree to guarantee fast random
+ *	access to the bits. There is one radix tree for each zone (as returned
+ *	from create_mem_extents).
+ *
+ *	One radix tree is represented by one struct mem_zone_bm_rtree. There are
+ *	two linked lists for the nodes of the tree, one for the inner nodes and
+ *	one for the leave nodes. The linked leave nodes are used for fast linear
+ *	access of the memory bitmap.
+ *
+ *	The struct rtree_node represents one node of the radix tree.
  */
 
-static inline unsigned long bm_block_bits(struct bm_block *bb)
-{
-	return bb->end_pfn - bb->start_pfn;
-}
+#define BM_END_OF_MAP	(~0UL)
+
+#define BM_BITS_PER_BLOCK	(PAGE_SIZE * BITS_PER_BYTE)
+#define BM_BLOCK_SHIFT		(PAGE_SHIFT + 3)
+#define BM_BLOCK_MASK		((1UL << BM_BLOCK_SHIFT) - 1)
+
+/*
+ * struct rtree_node is a wrapper struct to link the nodes
+ * of the rtree together for easy linear iteration over
+ * bits and easy freeing
+ */
+struct rtree_node {
+	struct list_head list;
+	unsigned long *data;
+};
+
+/*
+ * struct mem_zone_bm_rtree represents a bitmap used for one
+ * populated memory zone.
+ */
+struct mem_zone_bm_rtree {
+	struct list_head list;		/* Link Zones together         */
+	struct list_head nodes;		/* Radix Tree inner nodes      */
+	struct list_head leaves;	/* Radix Tree leaves           */
+	unsigned long start_pfn;	/* Zone start page frame       */
+	unsigned long end_pfn;		/* Zone end page frame + 1     */
+	struct rtree_node *rtree;	/* Radix Tree Root             */
+	int levels;			/* Number of Radix Tree Levels */
+	unsigned int blocks;		/* Number of Bitmap Blocks     */
+};
+
+/* strcut bm_position is used for browsing memory bitmaps */
+
+struct bm_position {
+	struct mem_zone_bm_rtree *zone;
+	struct rtree_node *node;
+	unsigned long node_pfn;
+	int node_bit;
+};
+
+struct memory_bitmap {
+	struct list_head zones;
+	struct linked_page *p_list;	/* list of pages used to store zone
+					 * bitmap objects and bitmap block
+					 * objects
+					 */
+	struct bm_position cur;	/* most recently used bit position */
+};
 
 /* Functions that operate on memory bitmaps */
 
-void memory_bm_position_reset_index(struct memory_bitmap *bm, int index)
-{
-	bm->states[index].block = list_entry(bm->blocks.next,
-				struct bm_block, hook);
-	bm->states[index].bit = 0;
-}
-EXPORT_SYMBOL_GPL(memory_bm_position_reset_index);
+#define BM_ENTRIES_PER_LEVEL	(PAGE_SIZE / sizeof(unsigned long))
+#if BITS_PER_LONG == 32
+#define BM_RTREE_LEVEL_SHIFT	(PAGE_SHIFT - 2)
+#else
+#define BM_RTREE_LEVEL_SHIFT	(PAGE_SHIFT - 3)
+#endif
+#define BM_RTREE_LEVEL_MASK	((1UL << BM_RTREE_LEVEL_SHIFT) - 1)
 
-void memory_bm_position_reset(struct memory_bitmap *bm)
+/*
+ *	alloc_rtree_node - Allocate a new node and add it to the radix tree.
+ *
+ *	This function is used to allocate inner nodes as well as the
+ *	leave nodes of the radix tree. It also adds the node to the
+ *	corresponding linked list passed in by the *list parameter.
+ */
+static struct rtree_node *alloc_rtree_node(gfp_t gfp_mask, int safe_needed,
+					   struct chain_allocator *ca, struct list_head *list)
 {
+	struct rtree_node *node;
+
+	node = chain_alloc(ca, sizeof(struct rtree_node));
+	if (!node)
+		return NULL;
+
+	node->data = get_image_page(gfp_mask, safe_needed);
+	if (!node->data)
+		return NULL;
+
+	list_add_tail(&node->list, list);
+
+	return node;
+}
+
+/*
+ *	add_rtree_block - Add a new leave node to the radix tree
+ *
+ *	The leave nodes need to be allocated in order to keep the leaves
+ *	linked list in order. This is guaranteed by the zone->blocks
+ *	counter.
+ */
+static int add_rtree_block(struct mem_zone_bm_rtree *zone, gfp_t gfp_mask,
+			   int safe_needed, struct chain_allocator *ca)
+{
+	struct rtree_node *node, *block, **dst;
+	unsigned int levels_needed, block_nr;
 	int i;
 
-	for (i = 0; i < bm->num_states; i++) {
-		bm->states[i].block = list_entry(bm->blocks.next,
-				struct bm_block, hook);
-		bm->states[i].bit = 0;
+	block_nr = zone->blocks;
+	levels_needed = 0;
+
+	/* How many levels do we need for this block nr? */
+	while (block_nr) {
+		levels_needed += 1;
+		block_nr >>= BM_RTREE_LEVEL_SHIFT;
 	}
-}
-EXPORT_SYMBOL_GPL(memory_bm_position_reset);
 
-int memory_bm_set_iterators(struct memory_bitmap *bm, int number)
-{
-	int bytes = number * sizeof(struct bm_position);
-	struct bm_position *new_states;
+	/* Make sure the rtree has enough levels */
+	for (i = zone->levels; i < levels_needed; i++) {
+		node = alloc_rtree_node(gfp_mask, safe_needed, ca, &zone->nodes);
+		if (!node)
+			return -ENOMEM;
 
-	if (number < bm->num_states)
-		return 0;
+		node->data[0] = (unsigned long)zone->rtree;
+		zone->rtree = node;
+		zone->levels += 1;
+	}
 
-	new_states = kmalloc(bytes, GFP_KERNEL);
-	if (!new_states)
+	/* Allocate new block */
+	block = alloc_rtree_node(gfp_mask, safe_needed, ca, &zone->leaves);
+	if (!block)
 		return -ENOMEM;
 
-	if (bm->states)
-		kfree(bm->states);
+	/* Now walk the rtree to insert the block */
+	node = zone->rtree;
+	dst = &zone->rtree;
+	block_nr = zone->blocks;
+	for (i = zone->levels; i > 0; i--) {
+		int index;
 
-	bm->states = new_states;
-	bm->num_states = number;
-	return 0;
-}
-EXPORT_SYMBOL_GPL(memory_bm_set_iterators);
+		if (!node) {
+			node = alloc_rtree_node(gfp_mask, safe_needed, ca, &zone->nodes);
+			if (!node)
+				return -ENOMEM;
+			*dst = node;
+		}
 
-/**
- *	create_bm_block_list - create a list of block bitmap objects
- *	@pages - number of pages to track
- *	@list - list to put the allocated blocks into
- *	@ca - chain allocator to be used for allocating memory
- */
-static int create_bm_block_list(unsigned long pages,
-				struct list_head *list,
-				struct chain_allocator *ca)
-{
-	unsigned int nr_blocks = DIV_ROUND_UP(pages, BM_BITS_PER_BLOCK);
-
-	while (nr_blocks-- > 0) {
-		struct bm_block *bb;
-
-		bb = chain_alloc(ca, sizeof(struct bm_block));
-		if (!bb)
-			return -ENOMEM;
-		list_add(&bb->hook, list);
+		index = block_nr >> ((i - 1) * BM_RTREE_LEVEL_SHIFT);
+		index &= BM_RTREE_LEVEL_MASK;
+		dst = (struct rtree_node **)&((*dst)->data[index]);
+		node = *dst;
 	}
 
+	zone->blocks += 1;
+	*dst = block;
+
 	return 0;
 }
+
+static void free_zone_bm_rtree(struct mem_zone_bm_rtree *zone, int clear_nosave_free);
+
+/*
+ *	create_zone_bm_rtree - create a radix tree for one zone
+ *
+ *	Allocated the mem_zone_bm_rtree structure and initializes it.
+ *	This function also allocated and builds the radix tree for the
+ *	zone.
+ */
+static struct mem_zone_bm_rtree *create_zone_bm_rtree(gfp_t gfp_mask, int safe_needed,
+						      struct chain_allocator *ca,
+						      unsigned long start, unsigned long end)
+{
+	struct mem_zone_bm_rtree *zone;
+	unsigned int i, nr_blocks;
+	unsigned long pages;
+
+	pages = end - start;
+	zone = chain_alloc(ca, sizeof(struct mem_zone_bm_rtree));
+	if (!zone)
+		return NULL;
+
+	INIT_LIST_HEAD(&zone->nodes);
+	INIT_LIST_HEAD(&zone->leaves);
+	zone->start_pfn = start;
+	zone->end_pfn = end;
+	nr_blocks = DIV_ROUND_UP(pages, BM_BITS_PER_BLOCK);
+
+	for (i = 0; i < nr_blocks; i++) {
+		if (add_rtree_block(zone, gfp_mask, safe_needed, ca)) {
+			free_zone_bm_rtree(zone, PG_UNSAFE_CLEAR);
+			return NULL;
+		}
+	}
+
+	return zone;
+}
+
+/*
+ *	free_zone_bm_rtree - Free the memory of the radix tree
+ *
+ *	Free all node pages of the radix tree. The mem_zone_bm_rtree
+ *	structure itself is not freed here nor are the rtree_node
+ *	structs.
+ */
+static void free_zone_bm_rtree(struct mem_zone_bm_rtree *zone, int clear_nosave_free)
+{
+	struct rtree_node *node;
+
+	list_for_each_entry(node, &zone->nodes, list)
+		free_image_page(node->data, clear_nosave_free);
+
+	list_for_each_entry(node, &zone->leaves, list)
+		free_image_page(node->data, clear_nosave_free);
+}
+
+static void memory_bm_position_reset(struct memory_bitmap *bm)
+{
+	bm->cur.zone = list_entry(bm->zones.next, struct mem_zone_bm_rtree,
+				  list);
+	bm->cur.node = list_entry(bm->cur.zone->leaves.next,
+				  struct rtree_node, list);
+	bm->cur.node_pfn = 0;
+	bm->cur.node_bit = 0;
+}
+
+static void memory_bm_free(struct memory_bitmap *bm, int clear_nosave_free);
 
 struct mem_extent {
 	struct list_head hook;
@@ -367,7 +512,7 @@ static int create_mem_extents(struct list_head *list, gfp_t gfp_mask)
 		struct mem_extent *ext, *cur, *aux;
 
 		zone_start = zone->zone_start_pfn;
-		zone_end = zone->zone_start_pfn + zone->spanned_pages;
+		zone_end = zone_end_pfn(zone);
 
 		list_for_each_entry(ext, list, hook)
 			if (zone_start <= ext->end)
@@ -412,8 +557,7 @@ static int create_mem_extents(struct list_head *list, gfp_t gfp_mask)
 /**
   *	memory_bm_create - allocate memory for a memory bitmap
   */
-int memory_bm_create_index(struct memory_bitmap *bm, gfp_t gfp_mask,
-		int safe_needed, int states)
+static int memory_bm_create(struct memory_bitmap *bm, gfp_t gfp_mask, int safe_needed)
 {
 	struct chain_allocator ca;
 	struct list_head mem_extents;
@@ -421,131 +565,122 @@ int memory_bm_create_index(struct memory_bitmap *bm, gfp_t gfp_mask,
 	int error;
 
 	chain_init(&ca, gfp_mask, safe_needed);
-	INIT_LIST_HEAD(&bm->blocks);
+	INIT_LIST_HEAD(&bm->zones);
 
 	error = create_mem_extents(&mem_extents, gfp_mask);
 	if (error)
 		return error;
 
 	list_for_each_entry(ext, &mem_extents, hook) {
-		struct bm_block *bb;
-		unsigned long pfn = ext->start;
-		unsigned long pages = ext->end - ext->start;
+		struct mem_zone_bm_rtree *zone;
 
-		bb = list_entry(bm->blocks.prev, struct bm_block, hook);
-
-		error = create_bm_block_list(pages, bm->blocks.prev, &ca);
-		if (error)
+		zone = create_zone_bm_rtree(gfp_mask, safe_needed, &ca, ext->start, ext->end);
+		if (!zone) {
+			error = -ENOMEM;
 			goto Error;
-
-		list_for_each_entry_continue(bb, &bm->blocks, hook) {
-			bb->data = get_image_page(gfp_mask, safe_needed);
-			if (!bb->data) {
-				error = -ENOMEM;
-				goto Error;
-			}
-
-			bb->start_pfn = pfn;
-			if (pages >= BM_BITS_PER_BLOCK) {
-				pfn += BM_BITS_PER_BLOCK;
-				pages -= BM_BITS_PER_BLOCK;
-			} else {
-				/* This is executed only once in the loop */
-				pfn += pages;
-			}
-			bb->end_pfn = pfn;
 		}
+		list_add_tail(&zone->list, &bm->zones);
 	}
 
-	if (!error)
-		error = memory_bm_set_iterators(bm, states);
-
 	bm->p_list = ca.chain;
+
 	memory_bm_position_reset(bm);
- Exit:
+Exit:
 	free_mem_extents(&mem_extents);
 	return error;
 
- Error:
+Error:
 	bm->p_list = ca.chain;
 	memory_bm_free(bm, PG_UNSAFE_CLEAR);
 	goto Exit;
 }
-EXPORT_SYMBOL_GPL(memory_bm_create_index);
-
-int memory_bm_create(struct memory_bitmap *bm, gfp_t gfp_mask, int safe_needed)
-{
-	return memory_bm_create_index(bm, gfp_mask, safe_needed, 1);
-}
-EXPORT_SYMBOL_GPL(memory_bm_create);
 
 /**
   *	memory_bm_free - free memory occupied by the memory bitmap @bm
   */
-void memory_bm_free(struct memory_bitmap *bm, int clear_nosave_free)
+static void memory_bm_free(struct memory_bitmap *bm, int clear_nosave_free)
 {
-	struct bm_block *bb;
+	struct mem_zone_bm_rtree *zone;
 
-	list_for_each_entry(bb, &bm->blocks, hook)
-		if (bb->data)
-			free_image_page(bb->data, clear_nosave_free);
+	list_for_each_entry(zone, &bm->zones, list)
+		free_zone_bm_rtree(zone, clear_nosave_free);
 
 	free_list_of_pages(bm->p_list, clear_nosave_free);
 
-	INIT_LIST_HEAD(&bm->blocks);
-
-	if (bm->states) {
-		kfree(bm->states);
-		bm->states = NULL;
-		bm->num_states = 0;
-	}
+	INIT_LIST_HEAD(&bm->zones);
 }
-EXPORT_SYMBOL_GPL(memory_bm_free);
 
 /**
- *	memory_bm_find_bit - find the bit in the bitmap @bm that corresponds
- *	to given pfn.  The cur_zone_bm member of @bm and the cur_block member
- *	of @bm->states[i]_zone_bm are updated.
+ *	memory_bm_find_bit - Find the bit for pfn in the memory
+ *			     bitmap
+ *
+ *	Find the bit in the bitmap @bm that corresponds to given pfn.
+ *	The cur.zone, cur.block and cur.node_pfn member of @bm are
+ *	updated.
+ *	It walks the radix tree to find the page which contains the bit for
+ *	pfn and returns the bit position in **addr and *bit_nr.
  */
-static int memory_bm_find_bit_index(struct memory_bitmap *bm, unsigned long pfn,
-				void **addr, unsigned int *bit_nr, int state)
+static int memory_bm_find_bit(struct memory_bitmap *bm, unsigned long pfn,
+			      void **addr, unsigned int *bit_nr)
 {
-	struct bm_block *bb;
+	struct mem_zone_bm_rtree *curr, *zone;
+	struct rtree_node *node;
+	int i, block_nr;
 
-	/*
-	 * Check if the pfn corresponds to the current bitmap block and find
-	 * the block where it fits if this is not the case.
-	 */
-	bb = bm->states[state].block;
-	if (pfn < bb->start_pfn)
-		list_for_each_entry_continue_reverse(bb, &bm->blocks, hook)
-			if (pfn >= bb->start_pfn)
-				break;
+	zone = bm->cur.zone;
 
-	if (pfn >= bb->end_pfn)
-		list_for_each_entry_continue(bb, &bm->blocks, hook)
-			if (pfn >= bb->start_pfn && pfn < bb->end_pfn)
-				break;
+	if (pfn >= zone->start_pfn && pfn < zone->end_pfn)
+		goto zone_found;
 
-	if (&bb->hook == &bm->blocks)
+	zone = NULL;
+
+	/* Find the right zone */
+	list_for_each_entry(curr, &bm->zones, list) {
+		if (pfn >= curr->start_pfn && pfn < curr->end_pfn) {
+			zone = curr;
+			break;
+		}
+	}
+
+	if (!zone)
 		return -EFAULT;
 
-	/* The block has been found */
-	bm->states[state].block = bb;
-	pfn -= bb->start_pfn;
-	bm->states[state].bit = pfn + 1;
-	*bit_nr = pfn;
-	*addr = bb->data;
+zone_found:
+	/*
+	 * We have a zone. Now walk the radix tree to find the leave
+	 * node for our pfn.
+	 */
+
+	node = bm->cur.node;
+	if (((pfn - zone->start_pfn) & ~BM_BLOCK_MASK) == bm->cur.node_pfn)
+		goto node_found;
+
+	node = zone->rtree;
+	block_nr = (pfn - zone->start_pfn) >> BM_BLOCK_SHIFT;
+
+	for (i = zone->levels; i > 0; i--) {
+		int index;
+
+		index = block_nr >> ((i - 1) * BM_RTREE_LEVEL_SHIFT);
+		index &= BM_RTREE_LEVEL_MASK;
+		BUG_ON(node->data[index] == 0);
+		node = (struct rtree_node *)node->data[index];
+	}
+
+node_found:
+	/* Update last position */
+	bm->cur.zone = zone;
+	bm->cur.node = node;
+	bm->cur.node_pfn = (pfn - zone->start_pfn) & ~BM_BLOCK_MASK;
+
+	/* Set return values */
+	*addr = node->data;
+	*bit_nr = (pfn - zone->start_pfn) & BM_BLOCK_MASK;
+
 	return 0;
 }
 
-static int memory_bm_find_bit(struct memory_bitmap *bm, unsigned long pfn,
-				void **addr, unsigned int *bit_nr)
-{
-	return memory_bm_find_bit_index(bm, pfn, addr, bit_nr, 0);
-}
-
-void memory_bm_set_bit(struct memory_bitmap *bm, unsigned long pfn)
+static void memory_bm_set_bit(struct memory_bitmap *bm, unsigned long pfn)
 {
 	void *addr;
 	unsigned int bit;
@@ -555,7 +690,6 @@ void memory_bm_set_bit(struct memory_bitmap *bm, unsigned long pfn)
 	BUG_ON(error);
 	set_bit(bit, addr);
 }
-EXPORT_SYMBOL_GPL(memory_bm_set_bit);
 
 static int mem_bm_set_bit_check(struct memory_bitmap *bm, unsigned long pfn)
 {
@@ -566,46 +700,39 @@ static int mem_bm_set_bit_check(struct memory_bitmap *bm, unsigned long pfn)
 	error = memory_bm_find_bit(bm, pfn, &addr, &bit);
 	if (!error)
 		set_bit(bit, addr);
+
 	return error;
 }
 
-void memory_bm_clear_bit_index(struct memory_bitmap *bm, unsigned long pfn,
-		int index)
+static void memory_bm_clear_bit(struct memory_bitmap *bm, unsigned long pfn)
 {
 	void *addr;
 	unsigned int bit;
 	int error;
 
-	error = memory_bm_find_bit_index(bm, pfn, &addr, &bit, index);
+	error = memory_bm_find_bit(bm, pfn, &addr, &bit);
 	BUG_ON(error);
 	clear_bit(bit, addr);
 }
-EXPORT_SYMBOL_GPL(memory_bm_clear_bit_index);
 
-void memory_bm_clear_bit(struct memory_bitmap *bm, unsigned long pfn)
+static void memory_bm_clear_current(struct memory_bitmap *bm)
 {
-	memory_bm_clear_bit_index(bm, pfn, 0);
-}
-EXPORT_SYMBOL_GPL(memory_bm_clear_bit);
+	int bit;
 
-int memory_bm_test_bit_index(struct memory_bitmap *bm, unsigned long pfn,
-		int index)
+	bit = max(bm->cur.node_bit - 1, 0);
+	clear_bit(bit, bm->cur.node->data);
+}
+
+static int memory_bm_test_bit(struct memory_bitmap *bm, unsigned long pfn)
 {
 	void *addr;
 	unsigned int bit;
 	int error;
 
-	error = memory_bm_find_bit_index(bm, pfn, &addr, &bit, index);
+	error = memory_bm_find_bit(bm, pfn, &addr, &bit);
 	BUG_ON(error);
 	return test_bit(bit, addr);
 }
-EXPORT_SYMBOL_GPL(memory_bm_test_bit_index);
-
-int memory_bm_test_bit(struct memory_bitmap *bm, unsigned long pfn)
-{
-	return memory_bm_test_bit_index(bm, pfn, 0);
-}
-EXPORT_SYMBOL_GPL(memory_bm_test_bit);
 
 static bool memory_bm_pfn_present(struct memory_bitmap *bm, unsigned long pfn)
 {
@@ -615,193 +742,82 @@ static bool memory_bm_pfn_present(struct memory_bitmap *bm, unsigned long pfn)
 	return !memory_bm_find_bit(bm, pfn, &addr, &bit);
 }
 
-/**
- *	memory_bm_next_pfn - find the pfn that corresponds to the next set bit
- *	in the bitmap @bm.  If the pfn cannot be found, BM_END_OF_MAP is
- *	returned.
+/*
+ *	rtree_next_node - Jumps to the next leave node
  *
- *	It is required to run memory_bm_position_reset() before the first call to
- *	this function.
+ *	Sets the position to the beginning of the next node in the
+ *	memory bitmap. This is either the next node in the current
+ *	zone's radix tree or the first node in the radix tree of the
+ *	next zone.
+ *
+ *	Returns true if there is a next node, false otherwise.
  */
-
-unsigned long memory_bm_next_pfn_index(struct memory_bitmap *bm, int index)
+static bool rtree_next_node(struct memory_bitmap *bm)
 {
-	struct bm_block *bb;
+	bm->cur.node = list_entry(bm->cur.node->list.next, struct rtree_node, list);
+	if (&bm->cur.node->list != &bm->cur.zone->leaves) {
+		bm->cur.node_pfn += BM_BITS_PER_BLOCK;
+		bm->cur.node_bit = 0;
+		touch_softlockup_watchdog();
+		return true;
+	}
+
+	/* No more nodes, goto next zone */
+	bm->cur.zone = list_entry(bm->cur.zone->list.next,
+					 struct mem_zone_bm_rtree, list);
+	if (&bm->cur.zone->list != &bm->zones) {
+		bm->cur.node = list_entry(bm->cur.zone->leaves.next,
+						 struct rtree_node, list);
+		bm->cur.node_pfn = 0;
+		bm->cur.node_bit = 0;
+		return true;
+	}
+
+	/* No more zones */
+	return false;
+}
+
+/**
+ *	memory_bm_next_pfn - Find the next set bit in the bitmap @bm
+ *
+ *	Starting from the last returned position this function searches
+ *	for the next set bit in the memory bitmap and returns its
+ *	number. If no more bit is set BM_END_OF_MAP is returned.
+ *
+ *	It is required to run memory_bm_position_reset() before the
+ *	first call to this function.
+ */
+static unsigned long memory_bm_next_pfn(struct memory_bitmap *bm)
+{
+	unsigned long bits, pfn, pages;
 	int bit;
 
-	bb = bm->states[index].block;
 	do {
-		bit = bm->states[index].bit;
-		bit = find_next_bit(bb->data, bm_block_bits(bb), bit);
-		if (bit < bm_block_bits(bb))
-			goto Return_pfn;
+		pages = bm->cur.zone->end_pfn - bm->cur.zone->start_pfn;
+		bits = min(pages - bm->cur.node_pfn, BM_BITS_PER_BLOCK);
+		bit = find_next_bit(bm->cur.node->data, bits, bm->cur.node_bit);
+		if (bit < bits) {
+			pfn = bm->cur.zone->start_pfn + bm->cur.node_pfn + bit;
+			bm->cur.node_bit = bit + 1;
+			return pfn;
+		}
+	} while (rtree_next_node(bm, index));
 
-		bb = list_entry(bb->hook.next, struct bm_block, hook);
-		bm->states[index].block = bb;
-		bm->states[index].bit = 0;
-	} while (&bb->hook != &bm->blocks);
-
-	memory_bm_position_reset_index(bm, index);
 	return BM_END_OF_MAP;
-
- Return_pfn:
-	bm->states[index].bit = bit + 1;
-	return bb->start_pfn + bit;
 }
-EXPORT_SYMBOL_GPL(memory_bm_next_pfn_index);
 
-unsigned long memory_bm_next_pfn(struct memory_bitmap *bm)
-{
-	return memory_bm_next_pfn_index(bm, 0);
-}
-EXPORT_SYMBOL_GPL(memory_bm_next_pfn);
+/**
+ *	This structure represents a range of page frames the contents of which
+ *	should not be saved during the suspend.
+ */
 
-void memory_bm_clear(struct memory_bitmap *bm)
-{
-	unsigned long pfn;
+struct nosave_region {
+	struct list_head list;
+	unsigned long start_pfn;
+	unsigned long end_pfn;
+};
 
-	memory_bm_position_reset(bm);
-	pfn = memory_bm_next_pfn(bm);
-	while (pfn != BM_END_OF_MAP) {
-		memory_bm_clear_bit(bm, pfn);
-		pfn = memory_bm_next_pfn(bm);
-	}
-}
-EXPORT_SYMBOL_GPL(memory_bm_clear);
-
-void memory_bm_copy(struct memory_bitmap *source, struct memory_bitmap *dest)
-{
-	unsigned long pfn;
-
-	memory_bm_position_reset(source);
-	pfn = memory_bm_next_pfn(source);
-	while (pfn != BM_END_OF_MAP) {
-		memory_bm_set_bit(dest, pfn);
-		pfn = memory_bm_next_pfn(source);
-	}
-}
-EXPORT_SYMBOL_GPL(memory_bm_copy);
-
-void memory_bm_dup(struct memory_bitmap *source, struct memory_bitmap *dest)
-{
-	memory_bm_clear(dest);
-	memory_bm_copy(source, dest);
-}
-EXPORT_SYMBOL_GPL(memory_bm_dup);
-
-#ifdef CONFIG_TOI
-#define DEFINE_MEMORY_BITMAP(name) \
-struct memory_bitmap *name; \
-EXPORT_SYMBOL_GPL(name)
-
-DEFINE_MEMORY_BITMAP(pageset1_map);
-DEFINE_MEMORY_BITMAP(pageset1_copy_map);
-DEFINE_MEMORY_BITMAP(pageset2_map);
-DEFINE_MEMORY_BITMAP(page_resave_map);
-DEFINE_MEMORY_BITMAP(io_map);
-DEFINE_MEMORY_BITMAP(nosave_map);
-DEFINE_MEMORY_BITMAP(free_map);
-
-int memory_bm_write(struct memory_bitmap *bm, int (*rw_chunk)
-	(int rw, struct toi_module_ops *owner, char *buffer, int buffer_size))
-{
-	int result = 0;
-	unsigned int nr = 0;
-	struct bm_block *bb;
-
-	if (!bm)
-		return result;
-
-	list_for_each_entry(bb, &bm->blocks, hook)
-		nr++;
-
-	result = (*rw_chunk)(WRITE, NULL, (char *) &nr, sizeof(unsigned int));
-	if (result)
-		return result;
-
-	list_for_each_entry(bb, &bm->blocks, hook) {
-		result = (*rw_chunk)(WRITE, NULL, (char *) &bb->start_pfn,
-				2 * sizeof(unsigned long));
-		if (result)
-			return result;
-
-		result = (*rw_chunk)(WRITE, NULL, (char *) bb->data, PAGE_SIZE);
-		if (result)
-			return result;
-	}
-
-	return 0;
-}
-EXPORT_SYMBOL_GPL(memory_bm_write);
-
-int memory_bm_read(struct memory_bitmap *bm, int (*rw_chunk)
-	(int rw, struct toi_module_ops *owner, char *buffer, int buffer_size))
-{
-	int result = 0;
-	unsigned int nr, i;
-	struct bm_block *bb;
-
-	if (!bm)
-		return result;
-
-	result = memory_bm_create(bm, GFP_KERNEL, 0);
-
-	if (result)
-		return result;
-
-	result = (*rw_chunk)(READ, NULL, (char *) &nr, sizeof(unsigned int));
-	if (result)
-		goto Free;
-
-	for (i = 0; i < nr; i++) {
-		unsigned long pfn;
-
-		result = (*rw_chunk)(READ, NULL, (char *) &pfn,
-				sizeof(unsigned long));
-		if (result)
-			goto Free;
-
-		list_for_each_entry(bb, &bm->blocks, hook)
-			if (bb->start_pfn == pfn)
-				break;
-
-		if (&bb->hook == &bm->blocks) {
-			printk(KERN_ERR
-				"TuxOnIce: Failed to load memory bitmap.\n");
-			result = -EINVAL;
-			goto Free;
-		}
-
-		result = (*rw_chunk)(READ, NULL, (char *) &pfn,
-				sizeof(unsigned long));
-		if (result)
-			goto Free;
-
-		if (pfn != bb->end_pfn) {
-			printk(KERN_ERR
-				"TuxOnIce: Failed to load memory bitmap. "
-				"End PFN doesn't match what was saved.\n");
-			result = -EINVAL;
-			goto Free;
-		}
-
-		result = (*rw_chunk)(READ, NULL, (char *) bb->data, PAGE_SIZE);
-
-		if (result)
-			goto Free;
-	}
-
-	return 0;
-
-Free:
-	memory_bm_free(bm, PG_ANY);
-	return result;
-}
-EXPORT_SYMBOL_GPL(memory_bm_read);
-#endif
-
-LIST_HEAD(nosave_regions);
-EXPORT_SYMBOL_GPL(nosave_regions);
+static LIST_HEAD(nosave_regions);
 
 /**
  *	register_nosave_region - register a range of page frames the contents
@@ -810,8 +826,7 @@ EXPORT_SYMBOL_GPL(nosave_regions);
  */
 
 void __init
-__register_nosave_region(unsigned long start_pfn, unsigned long end_pfn,
-			 int use_kmalloc)
+__register_nosave_region(unsigned long start_pfn, unsigned long end_pfn, int use_kmalloc)
 {
 	struct nosave_region *region;
 
@@ -820,8 +835,7 @@ __register_nosave_region(unsigned long start_pfn, unsigned long end_pfn,
 
 	if (!list_empty(&nosave_regions)) {
 		/* Try to extend the previous region (they should be sorted) */
-		region = list_entry(nosave_regions.prev,
-					struct nosave_region, list);
+		region = list_entry(nosave_regions.prev, struct nosave_region, list);
 		if (region->end_pfn == start_pfn) {
 			region->end_pfn = end_pfn;
 			goto Report;
@@ -833,13 +847,14 @@ __register_nosave_region(unsigned long start_pfn, unsigned long end_pfn,
 		BUG_ON(!region);
 	} else
 		/* This allocation cannot fail */
-		region = alloc_bootmem(sizeof(struct nosave_region));
+		region = memblock_virt_alloc(sizeof(struct nosave_region), 0);
 	region->start_pfn = start_pfn;
 	region->end_pfn = end_pfn;
 	list_add_tail(&region->list, &nosave_regions);
- Report:
-	printk(KERN_INFO "PM: Registered nosave memory: %016lx - %016lx\n",
-		start_pfn << PAGE_SHIFT, end_pfn << PAGE_SHIFT);
+Report:
+	pr_warn("PM: Registered nosave memory: [mem %#010llx-%#010llx]\n",
+	       (unsigned long long)start_pfn << PAGE_SHIFT,
+	       ((unsigned long long)end_pfn << PAGE_SHIFT) - 1);
 }
 
 /*
@@ -864,8 +879,7 @@ void swsusp_set_page_free(struct page *page)
 
 static int swsusp_page_is_free(struct page *page)
 {
-	return free_pages_map ?
-		memory_bm_test_bit(free_pages_map, page_to_pfn(page)) : 0;
+	return free_pages_map ? memory_bm_test_bit(free_pages_map, page_to_pfn(page)) : 0;
 }
 
 void swsusp_unset_page_free(struct page *page)
@@ -883,7 +897,7 @@ static void swsusp_set_page_forbidden(struct page *page)
 int swsusp_page_is_forbidden(struct page *page)
 {
 	return forbidden_pages_map ?
-		memory_bm_test_bit(forbidden_pages_map, page_to_pfn(page)) : 0;
+	    memory_bm_test_bit(forbidden_pages_map, page_to_pfn(page)) : 0;
 }
 
 static void swsusp_unset_page_forbidden(struct page *page)
@@ -908,9 +922,9 @@ static void mark_nosave_pages(struct memory_bitmap *bm)
 		unsigned long pfn;
 
 		pr_debug("PM: Marking nosave pages: [mem %#010llx-%#010llx]\n",
-			 (unsigned long long) region->start_pfn << PAGE_SHIFT,
-			 ((unsigned long long) region->end_pfn << PAGE_SHIFT)
-				- 1);
+			 (unsigned long long)region->start_pfn << PAGE_SHIFT,
+			 ((unsigned long long)region->end_pfn << PAGE_SHIFT)
+			 - 1);
 
 		for (pfn = region->start_pfn; pfn < region->end_pfn; pfn++)
 			if (pfn_valid(pfn)) {
@@ -938,7 +952,10 @@ int create_basic_memory_bitmaps(void)
 	struct memory_bitmap *bm1, *bm2;
 	int error = 0;
 
-	BUG_ON(forbidden_pages_map || free_pages_map);
+	if (forbidden_pages_map && free_pages_map)
+		return 0;
+	else
+		BUG_ON(forbidden_pages_map || free_pages_map);
 
 	bm1 = kzalloc(sizeof(struct memory_bitmap), GFP_KERNEL);
 	if (!bm1)
@@ -964,11 +981,11 @@ int create_basic_memory_bitmaps(void)
 
 	return 0;
 
- Free_second_object:
+Free_second_object:
 	kfree(bm2);
- Free_first_bitmap:
- 	memory_bm_free(bm1, PG_UNSAFE_CLEAR);
- Free_first_object:
+Free_first_bitmap:
+	memory_bm_free(bm1, PG_UNSAFE_CLEAR);
+Free_first_object:
 	kfree(bm1);
 	return -ENOMEM;
 }
@@ -984,7 +1001,8 @@ void free_basic_memory_bitmaps(void)
 {
 	struct memory_bitmap *bm1, *bm2;
 
-	BUG_ON(!(forbidden_pages_map && free_pages_map));
+	if (WARN_ON(!(forbidden_pages_map && free_pages_map)))
+		return;
 
 	bm1 = forbidden_pages_map;
 	bm2 = free_pages_map;
@@ -1006,12 +1024,16 @@ void free_basic_memory_bitmaps(void)
 
 unsigned int snapshot_additional_pages(struct zone *zone)
 {
-	unsigned int res;
+	unsigned int rtree, nodes;
 
-	res = DIV_ROUND_UP(zone->spanned_pages, BM_BITS_PER_BLOCK);
-	res += DIV_ROUND_UP(res * sizeof(struct bm_block),
-			    LINKED_PAGE_DATA_SIZE);
-	return 2 * res;
+	rtree = nodes = DIV_ROUND_UP(zone->spanned_pages, BM_BITS_PER_BLOCK);
+	rtree += DIV_ROUND_UP(rtree * sizeof(struct rtree_node), LINKED_PAGE_DATA_SIZE);
+	while (nodes > 1) {
+		nodes = DIV_ROUND_UP(nodes, BM_ENTRIES_PER_LEVEL);
+		rtree += nodes;
+	}
+
+	return 2 * rtree;
 }
 
 #ifdef CONFIG_HIGHMEM
@@ -1052,8 +1074,7 @@ struct page *saveable_highmem_page(struct zone *zone, unsigned long pfn)
 
 	BUG_ON(!PageHighMem(page));
 
-	if (swsusp_page_is_forbidden(page) ||  swsusp_page_is_free(page) ||
-	    PageReserved(page))
+	if (swsusp_page_is_forbidden(page) || swsusp_page_is_free(page) || PageReserved(page))
 		return NULL;
 
 	if (page_is_guard(page))
@@ -1061,7 +1082,6 @@ struct page *saveable_highmem_page(struct zone *zone, unsigned long pfn)
 
 	return page;
 }
-EXPORT_SYMBOL_GPL(saveable_highmem_page);
 
 /**
  *	count_highmem_pages - compute the total number of saveable highmem
@@ -1080,12 +1100,17 @@ static unsigned int count_highmem_pages(void)
 			continue;
 
 		mark_free_pages(zone);
-		max_zone_pfn = zone->zone_start_pfn + zone->spanned_pages;
+		max_zone_pfn = zone_end_pfn(zone);
 		for (pfn = zone->zone_start_pfn; pfn < max_zone_pfn; pfn++)
 			if (saveable_highmem_page(zone, pfn))
 				n++;
 	}
 	return n;
+}
+#else
+static inline void *saveable_highmem_page(struct zone *z, unsigned long p)
+{
+	return NULL;
 }
 #endif /* CONFIG_HIGHMEM */
 
@@ -1122,7 +1147,6 @@ struct page *saveable_page(struct zone *zone, unsigned long pfn)
 
 	return page;
 }
-EXPORT_SYMBOL_GPL(saveable_page);
 
 /**
  *	count_data_pages - compute the total number of saveable non-highmem
@@ -1140,7 +1164,7 @@ static unsigned int count_data_pages(void)
 			continue;
 
 		mark_free_pages(zone);
-		max_zone_pfn = zone->zone_start_pfn + zone->spanned_pages;
+		max_zone_pfn = zone_end_pfn(zone);
 		for (pfn = zone->zone_start_pfn; pfn < max_zone_pfn; pfn++)
 			if (saveable_page(zone, pfn))
 				n++;
@@ -1179,11 +1203,9 @@ static void safe_copy_page(void *dst, struct page *s_page)
 
 
 #ifdef CONFIG_HIGHMEM
-static inline struct page *
-page_is_saveable(struct zone *zone, unsigned long pfn)
+static inline struct page *page_is_saveable(struct zone *zone, unsigned long pfn)
 {
-	return is_highmem(zone) ?
-		saveable_highmem_page(zone, pfn) : saveable_page(zone, pfn);
+	return is_highmem(zone) ? saveable_highmem_page(zone, pfn) : saveable_page(zone, pfn);
 }
 
 static void copy_data_page(unsigned long dst_pfn, unsigned long src_pfn)
@@ -1218,13 +1240,11 @@ static void copy_data_page(unsigned long dst_pfn, unsigned long src_pfn)
 
 static inline void copy_data_page(unsigned long dst_pfn, unsigned long src_pfn)
 {
-	safe_copy_page(page_address(pfn_to_page(dst_pfn)),
-				pfn_to_page(src_pfn));
+	safe_copy_page(page_address(pfn_to_page(dst_pfn)), pfn_to_page(src_pfn));
 }
-#endif /* CONFIG_HIGHMEM */
+#endif				/* CONFIG_HIGHMEM */
 
-static void
-copy_data_pages(struct memory_bitmap *copy_bm, struct memory_bitmap *orig_bm)
+static void copy_data_pages(struct memory_bitmap *copy_bm, struct memory_bitmap *orig_bm)
 {
 	struct zone *zone;
 	unsigned long pfn;
@@ -1233,14 +1253,14 @@ copy_data_pages(struct memory_bitmap *copy_bm, struct memory_bitmap *orig_bm)
 		unsigned long max_zone_pfn;
 
 		mark_free_pages(zone);
-		max_zone_pfn = zone->zone_start_pfn + zone->spanned_pages;
+		max_zone_pfn = zone_end_pfn(zone);
 		for (pfn = zone->zone_start_pfn; pfn < max_zone_pfn; pfn++)
 			if (page_is_saveable(zone, pfn))
 				memory_bm_set_bit(orig_bm, pfn);
 	}
 	memory_bm_position_reset(orig_bm);
 	memory_bm_position_reset(copy_bm);
-	for(;;) {
+	for (;;) {
 		pfn = memory_bm_next_pfn(orig_bm);
 		if (unlikely(pfn == BM_END_OF_MAP))
 			break;
@@ -1281,23 +1301,39 @@ static struct memory_bitmap copy_bm;
 
 void swsusp_free(void)
 {
-	struct zone *zone;
-	unsigned long pfn, max_zone_pfn;
+	unsigned long fb_pfn, fr_pfn;
 
-	for_each_populated_zone(zone) {
-		max_zone_pfn = zone->zone_start_pfn + zone->spanned_pages;
-		for (pfn = zone->zone_start_pfn; pfn < max_zone_pfn; pfn++)
-			if (pfn_valid(pfn)) {
-				struct page *page = pfn_to_page(pfn);
+	if (!forbidden_pages_map || !free_pages_map)
+		goto out;
 
-				if (swsusp_page_is_forbidden(page) &&
-				    swsusp_page_is_free(page)) {
-					swsusp_unset_page_forbidden(page);
-					swsusp_unset_page_free(page);
-					__free_page(page);
-				}
-			}
+	memory_bm_position_reset(forbidden_pages_map);
+	memory_bm_position_reset(free_pages_map);
+
+loop:
+	fr_pfn = memory_bm_next_pfn(free_pages_map);
+	fb_pfn = memory_bm_next_pfn(forbidden_pages_map);
+
+	/*
+	 * Find the next bit set in both bitmaps. This is guaranteed to
+	 * terminate when fb_pfn == fr_pfn == BM_END_OF_MAP.
+	 */
+	do {
+		if (fb_pfn < fr_pfn)
+			fb_pfn = memory_bm_next_pfn(forbidden_pages_map);
+		if (fr_pfn < fb_pfn)
+			fr_pfn = memory_bm_next_pfn(free_pages_map);
+	} while (fb_pfn != fr_pfn);
+
+	if (fr_pfn != BM_END_OF_MAP && pfn_valid(fr_pfn)) {
+		struct page *page = pfn_to_page(fr_pfn);
+
+		memory_bm_clear_current(forbidden_pages_map);
+		memory_bm_clear_current(free_pages_map);
+		__free_page(page);
+		goto loop;
 	}
+
+out:
 	nr_copy_pages = 0;
 	nr_meta_pages = 0;
 	restore_pblist = NULL;
@@ -1339,8 +1375,7 @@ static unsigned long preallocate_image_pages(unsigned long nr_pages, gfp_t mask)
 	return nr_alloc;
 }
 
-static unsigned long preallocate_image_memory(unsigned long nr_pages,
-					      unsigned long avail_normal)
+static unsigned long preallocate_image_memory(unsigned long nr_pages, unsigned long avail_normal)
 {
 	unsigned long alloc;
 
@@ -1371,26 +1406,24 @@ static unsigned long __fraction(u64 x, u64 multiplier, u64 base)
 }
 
 static unsigned long preallocate_highmem_fraction(unsigned long nr_pages,
-						unsigned long highmem,
-						unsigned long total)
+						  unsigned long highmem, unsigned long total)
 {
 	unsigned long alloc = __fraction(nr_pages, highmem, total);
 
 	return preallocate_image_pages(alloc, GFP_IMAGE | __GFP_HIGHMEM);
 }
-#else /* CONFIG_HIGHMEM */
+#else				/* CONFIG_HIGHMEM */
 static inline unsigned long preallocate_image_highmem(unsigned long nr_pages)
 {
 	return 0;
 }
 
 static inline unsigned long preallocate_highmem_fraction(unsigned long nr_pages,
-						unsigned long highmem,
-						unsigned long total)
+							 unsigned long highmem, unsigned long total)
 {
 	return 0;
 }
-#endif /* CONFIG_HIGHMEM */
+#endif				/* CONFIG_HIGHMEM */
 
 /**
  * free_unnecessary_pages - Release preallocated pages not needed for the image
@@ -1456,7 +1489,7 @@ static void free_unnecessary_pages(void)
  * [number of saveable pages] - [number of pages that can be freed in theory]
  *
  * where the second term is the sum of (1) reclaimable slab pages, (2) active
- * and (3) inactive anonymouns pages, (4) active and (5) inactive file pages,
+ * and (3) inactive anonymous pages, (4) active and (5) inactive file pages,
  * minus mapped file pages.
  */
 static unsigned long minimum_image_size(unsigned long saveable)
@@ -1464,11 +1497,11 @@ static unsigned long minimum_image_size(unsigned long saveable)
 	unsigned long size;
 
 	size = global_page_state(NR_SLAB_RECLAIMABLE)
-		+ global_page_state(NR_ACTIVE_ANON)
-		+ global_page_state(NR_INACTIVE_ANON)
-		+ global_page_state(NR_ACTIVE_FILE)
-		+ global_page_state(NR_INACTIVE_FILE)
-		- global_page_state(NR_FILE_MAPPED);
+	    + global_page_state(NR_ACTIVE_ANON)
+	    + global_page_state(NR_INACTIVE_ANON)
+	    + global_page_state(NR_ACTIVE_FILE)
+	    + global_page_state(NR_INACTIVE_FILE)
+	    - global_page_state(NR_FILE_MAPPED);
 
 	return saveable <= size ? 0 : saveable - size;
 }
@@ -1503,7 +1536,7 @@ int hibernate_preallocate_memory(void)
 	struct timeval start, stop;
 	int error;
 
-	printk(KERN_INFO "PM: Preallocating image memory... ");
+	pr_warn("PM: Preallocating image memory... ");
 	do_gettimeofday(&start);
 
 	error = memory_bm_create(&orig_bm, GFP_IMAGE, PG_ANY);
@@ -1544,8 +1577,7 @@ int hibernate_preallocate_memory(void)
 	size += page_key_additional_pages(saveable);
 
 	/* Compute the maximum number of saveable pages to leave in memory. */
-	max_size = (count - (size + PAGES_FOR_IO)) / 2
-			- 2 * DIV_ROUND_UP(reserved_size, PAGE_SIZE);
+	max_size = (count - (size + PAGES_FOR_IO)) / 2 - 2 * DIV_ROUND_UP(reserved_size, PAGE_SIZE);
 	/* Compute the desired number of image pages specified by image_size. */
 	size = DIV_ROUND_UP(image_size, PAGE_SIZE);
 	if (size > max_size)
@@ -1632,15 +1664,15 @@ int hibernate_preallocate_memory(void)
 	 */
 	free_unnecessary_pages();
 
- out:
+out:
 	do_gettimeofday(&stop);
-	printk(KERN_CONT "done (allocated %lu pages)\n", pages);
+	pr_warn("done (allocated %lu pages)\n", pages);
 	swsusp_show_speed(&start, &stop, pages, "Allocated");
 
 	return 0;
 
- err_out:
-	printk(KERN_CONT "\n");
+err_out:
+	pr_warn("\n");
 	swsusp_free();
 	return -ENOMEM;
 }
@@ -1663,9 +1695,11 @@ static unsigned int count_pages_for_highmem(unsigned int nr_highmem)
 	return nr_highmem;
 }
 #else
-static unsigned int
-count_pages_for_highmem(unsigned int nr_highmem) { return 0; }
-#endif /* CONFIG_HIGHMEM */
+static unsigned int count_pages_for_highmem(unsigned int nr_highmem)
+{
+	return 0;
+}
+#endif				/* CONFIG_HIGHMEM */
 
 /**
  *	enough_free_mem - Make sure we have enough free memory for the
@@ -1683,7 +1717,7 @@ static int enough_free_mem(unsigned int nr_pages, unsigned int nr_highmem)
 
 	nr_pages += count_pages_for_highmem(nr_highmem);
 	pr_debug("PM: Normal pages needed: %u + %u, available pages: %u\n",
-		nr_pages, PAGES_FOR_IO, free);
+		 nr_pages, PAGES_FOR_IO, free);
 
 	return free > nr_pages + PAGES_FOR_IO;
 }
@@ -1706,8 +1740,7 @@ static inline int get_highmem_buffer(int safe_needed)
  *	highmem pages is lesser than that, allocate them all.
  */
 
-static inline unsigned int
-alloc_highmem_pages(struct memory_bitmap *bm, unsigned int nr_highmem)
+static inline unsigned int alloc_highmem_pages(struct memory_bitmap *bm, unsigned int nr_highmem)
 {
 	unsigned int to_alloc = count_free_highmem_pages();
 
@@ -1724,11 +1757,16 @@ alloc_highmem_pages(struct memory_bitmap *bm, unsigned int nr_highmem)
 	return nr_highmem;
 }
 #else
-static inline int get_highmem_buffer(int safe_needed) { return 0; }
+static inline int get_highmem_buffer(int safe_needed)
+{
+	return 0;
+}
 
-static inline unsigned int
-alloc_highmem_pages(struct memory_bitmap *bm, unsigned int n) { return 0; }
-#endif /* CONFIG_HIGHMEM */
+static inline unsigned int alloc_highmem_pages(struct memory_bitmap *bm, unsigned int n)
+{
+	return 0;
+}
+#endif				/* CONFIG_HIGHMEM */
 
 /**
  *	swsusp_alloc - allocate memory for the suspend image
@@ -1744,7 +1782,7 @@ alloc_highmem_pages(struct memory_bitmap *bm, unsigned int n) { return 0; }
 
 static int
 swsusp_alloc(struct memory_bitmap *orig_bm, struct memory_bitmap *copy_bm,
-		unsigned int nr_pages, unsigned int nr_highmem)
+	     unsigned int nr_pages, unsigned int nr_highmem)
 {
 	if (nr_highmem > 0) {
 		if (get_highmem_buffer(PG_ANY))
@@ -1768,32 +1806,29 @@ swsusp_alloc(struct memory_bitmap *orig_bm, struct memory_bitmap *copy_bm,
 
 	return 0;
 
- err_out:
+err_out:
 	swsusp_free();
 	return -ENOMEM;
 }
 
-asmlinkage int swsusp_save(void)
+asmlinkage __visible int swsusp_save(void)
 {
 	unsigned int nr_pages, nr_highmem;
 
-	if (toi_running)
-		return toi_post_context_save();
-
-	printk(KERN_INFO "PM: Creating hibernation image:\n");
+	pr_warn("PM: Creating hibernation image:\n");
 
 	drain_local_pages(NULL);
 	nr_pages = count_data_pages();
 	nr_highmem = count_highmem_pages();
-	printk(KERN_INFO "PM: Need to copy %u pages\n", nr_pages + nr_highmem);
+	pr_warn("PM: Need to copy %u pages\n", nr_pages + nr_highmem);
 
 	if (!enough_free_mem(nr_pages, nr_highmem)) {
-		printk(KERN_ERR "PM: Not enough free memory\n");
+		pr_err("PM: Not enough free memory\n");
 		return -ENOMEM;
 	}
 
 	if (swsusp_alloc(&orig_bm, &copy_bm, nr_pages, nr_highmem)) {
-		printk(KERN_ERR "PM: Memory allocation failed\n");
+		pr_err("PM: Memory allocation failed\n");
 		return -ENOMEM;
 	}
 
@@ -1813,61 +1848,57 @@ asmlinkage int swsusp_save(void)
 	nr_copy_pages = nr_pages;
 	nr_meta_pages = DIV_ROUND_UP(nr_pages * sizeof(long), PAGE_SIZE);
 
-	printk(KERN_INFO "PM: Hibernation image created (%d pages copied)\n",
-		nr_pages);
+	pr_warn("PM: Hibernation image created (%d pages copied)\n", nr_pages);
 
 	return 0;
 }
 
 #ifndef CONFIG_ARCH_HIBERNATION_HEADER
-int init_header_complete(struct swsusp_info *info)
+static int init_header_complete(struct swsusp_info *info)
 {
 	memcpy(&info->uts, init_utsname(), sizeof(struct new_utsname));
 	info->version_code = LINUX_VERSION_CODE;
 	return 0;
 }
 
-char *check_image_kernel(struct swsusp_info *info)
+static char *check_image_kernel(struct swsusp_info *info)
 {
 	if (info->version_code != LINUX_VERSION_CODE)
 		return "kernel version";
-	if (strcmp(info->uts.sysname,init_utsname()->sysname))
+	if (strcmp(info->uts.sysname, init_utsname()->sysname))
 		return "system type";
-	if (strcmp(info->uts.release,init_utsname()->release))
+	if (strcmp(info->uts.release, init_utsname()->release))
 		return "kernel release";
-	if (strcmp(info->uts.version,init_utsname()->version))
+	if (strcmp(info->uts.version, init_utsname()->version))
 		return "version";
-	if (strcmp(info->uts.machine,init_utsname()->machine))
+	if (strcmp(info->uts.machine, init_utsname()->machine))
 		return "machine";
 	return NULL;
 }
-EXPORT_SYMBOL_GPL(check_image_kernel);
-#endif /* CONFIG_ARCH_HIBERNATION_HEADER */
+#endif				/* CONFIG_ARCH_HIBERNATION_HEADER */
 
 unsigned long snapshot_get_image_size(void)
 {
 	return nr_copy_pages + nr_meta_pages + 1;
 }
 
-int init_header(struct swsusp_info *info)
+static int init_header(struct swsusp_info *info)
 {
 	memset(info, 0, sizeof(struct swsusp_info));
-	info->num_physpages = num_physpages;
+	info->num_physpages = get_num_physpages();
 	info->image_pages = nr_copy_pages;
 	info->pages = snapshot_get_image_size();
 	info->size = info->pages;
 	info->size <<= PAGE_SHIFT;
 	return init_header_complete(info);
 }
-EXPORT_SYMBOL_GPL(init_header);
 
 /**
  *	pack_pfns - pfns corresponding to the set bits found in the bitmap @bm
  *	are stored in the array @buf[] (1 page at a time)
  */
 
-static inline void
-pack_pfns(unsigned long *buf, struct memory_bitmap *bm)
+static inline void pack_pfns(unsigned long *buf, struct memory_bitmap *bm)
 {
 	int j;
 
@@ -1956,7 +1987,7 @@ static int mark_unsafe_pages(struct memory_bitmap *bm)
 
 	/* Clear page flags */
 	for_each_populated_zone(zone) {
-		max_zone_pfn = zone->zone_start_pfn + zone->spanned_pages;
+		max_zone_pfn = zone_end_pfn(zone);
 		for (pfn = zone->zone_start_pfn; pfn < max_zone_pfn; pfn++)
 			if (pfn_valid(pfn))
 				swsusp_unset_page_free(pfn_to_page(pfn));
@@ -1979,8 +2010,7 @@ static int mark_unsafe_pages(struct memory_bitmap *bm)
 	return 0;
 }
 
-static void
-duplicate_memory_bitmap(struct memory_bitmap *dst, struct memory_bitmap *src)
+static void duplicate_memory_bitmap(struct memory_bitmap *dst, struct memory_bitmap *src)
 {
 	unsigned long pfn;
 
@@ -1997,10 +2027,10 @@ static int check_header(struct swsusp_info *info)
 	char *reason;
 
 	reason = check_image_kernel(info);
-	if (!reason && info->num_physpages != num_physpages)
+	if (!reason && info->num_physpages != get_num_physpages())
 		reason = "memory size";
 	if (reason) {
-		printk(KERN_ERR "PM: Image mismatch: %s\n", reason);
+		pr_err("PM: Image mismatch: %s\n", reason);
 		return -EPERM;
 	}
 	return 0;
@@ -2010,8 +2040,7 @@ static int check_header(struct swsusp_info *info)
  *	load header - check the image header and copy data from it
  */
 
-static int
-load_header(struct swsusp_info *info)
+static int load_header(struct swsusp_info *info)
 {
 	int error;
 
@@ -2109,8 +2138,7 @@ static unsigned int safe_highmem_pages;
 
 static struct memory_bitmap *safe_highmem_bm;
 
-static int
-prepare_highmem_image(struct memory_bitmap *bm, unsigned int *nr_highmem_p)
+static int prepare_highmem_image(struct memory_bitmap *bm, unsigned int *nr_highmem_p)
 {
 	unsigned int to_alloc;
 
@@ -2164,8 +2192,7 @@ prepare_highmem_image(struct memory_bitmap *bm, unsigned int *nr_highmem_p)
 
 static struct page *last_highmem_page;
 
-static void *
-get_highmem_page_buffer(struct page *page, struct chain_allocator *ca)
+static void *get_highmem_page_buffer(struct page *page, struct chain_allocator *ca)
 {
 	struct highmem_pbe *pbe;
 	void *kaddr;
@@ -2238,27 +2265,39 @@ static inline void free_highmem_data(void)
 		free_image_page(buffer, PG_UNSAFE_CLEAR);
 }
 #else
-static inline int get_safe_write_buffer(void) { return 0; }
-
-static unsigned int
-count_highmem_image_pages(struct memory_bitmap *bm) { return 0; }
-
-static inline int
-prepare_highmem_image(struct memory_bitmap *bm, unsigned int *nr_highmem_p)
+static inline int get_safe_write_buffer(void)
 {
 	return 0;
 }
 
-static inline void *
-get_highmem_page_buffer(struct page *page, struct chain_allocator *ca)
+static unsigned int count_highmem_image_pages(struct memory_bitmap *bm)
+{
+	return 0;
+}
+
+static inline int prepare_highmem_image(struct memory_bitmap *bm, unsigned int *nr_highmem_p)
+{
+	return 0;
+}
+
+static inline void *get_highmem_page_buffer(struct page *page, struct chain_allocator *ca)
 {
 	return ERR_PTR(-EINVAL);
 }
 
-static inline void copy_last_highmem_page(void) {}
-static inline int last_highmem_page_copied(void) { return 1; }
-static inline void free_highmem_data(void) {}
-#endif /* CONFIG_HIGHMEM */
+static inline void copy_last_highmem_page(void)
+{
+}
+
+static inline int last_highmem_page_copied(void)
+{
+	return 1;
+}
+
+static inline void free_highmem_data(void)
+{
+}
+#endif				/* CONFIG_HIGHMEM */
 
 /**
  *	prepare_image - use the memory bitmap @bm to mark the pages that will
@@ -2276,8 +2315,7 @@ static inline void free_highmem_data(void) {}
 
 #define PBES_PER_LINKED_PAGE	(LINKED_PAGE_DATA_SIZE / sizeof(struct pbe))
 
-static int
-prepare_image(struct memory_bitmap *new_bm, struct memory_bitmap *bm)
+static int prepare_image(struct memory_bitmap *new_bm, struct memory_bitmap *bm)
 {
 	unsigned int nr_pages, nr_highmem;
 	struct linked_page *sp_list, *lp;
@@ -2350,7 +2388,7 @@ prepare_image(struct memory_bitmap *new_bm, struct memory_bitmap *bm)
 	}
 	return 0;
 
- Free:
+Free:
 	swsusp_free();
 	return error;
 }
@@ -2502,13 +2540,12 @@ void snapshot_write_finalize(struct snapshot_handle *handle)
 int snapshot_image_loaded(struct snapshot_handle *handle)
 {
 	return !(!nr_copy_pages || !last_highmem_page_copied() ||
-			handle->cur <= nr_meta_pages + nr_copy_pages);
+		 handle->cur <= nr_meta_pages + nr_copy_pages);
 }
 
 #ifdef CONFIG_HIGHMEM
 /* Assumes that @buf is ready and points to a "safe" page */
-static inline void
-swap_two_pages_data(struct page *p1, struct page *p2, void *buf)
+static inline void swap_two_pages_data(struct page *p1, struct page *p2, void *buf)
 {
 	void *kaddr1, *kaddr2;
 
@@ -2550,4 +2587,4 @@ int restore_highmem(void)
 	free_image_page(buf, PG_UNSAFE_CLEAR);
 	return 0;
 }
-#endif /* CONFIG_HIGHMEM */
+#endif				/* CONFIG_HIGHMEM */

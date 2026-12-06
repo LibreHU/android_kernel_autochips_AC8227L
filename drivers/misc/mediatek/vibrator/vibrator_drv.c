@@ -1,12 +1,15 @@
-/******************************************************************************
- * mt6575_vibrator.c - MT6575 Android Linux Vibrator Device Driver
+/*
+ * Copyright (C) 2015 MediaTek Inc.
  *
- * Copyright 2009-2010 MediaTek Co.,Ltd.
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License version 2 as
+ * published by the Free Software Foundation.
  *
- * DESCRIPTION:
- *     This file provid the other drivers vibrator relative functions
- *
- ******************************************************************************/
+ * This program is distributed in the hope that it will be useful,
+i * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ */
 
 #include <linux/init.h>
 #include <linux/module.h>
@@ -24,17 +27,31 @@
 
 #include <linux/jiffies.h>
 #include <linux/timer.h>
+#include <linux/debugfs.h>
 
-#include <mach/mt_typedefs.h>
 /* #include <mach/mt6577_pm_ldo.h> */
 
-#include <cust_vibrator.h>
+#include <vibrator.h>
 #include <vibrator_hal.h>
-
 
 #define VERSION					        "v 0.1"
 #define VIB_DEVICE				"mtk_vibrator"
 
+static struct dentry *vibr_droot;
+static struct dentry *vibr_dklog;
+int vibr_klog_en;
+
+/* #define pr_fmt(fmt) "[vibrator]"fmt */
+#define VIB_DEBUG(format, args...) do { \
+	if (vibr_klog_en) {\
+		pr_debug(format, ##args);\
+	} \
+} while (0)
+#define VIB_INFO(format, args...) do { \
+	if (vibr_klog_en) {\
+		pr_info(format, ##args);\
+	} \
+} while (0)
 
 /******************************************************************************
 Error Code No.
@@ -58,7 +75,7 @@ Debug Message Settings
 #define MSG(evt, fmt, args...) \
 do {	\
 	if ((DBG_EVT_##evt) & DBG_EVT_MASK) { \
-		printk(fmt, ##args); \
+		VIB_DEBUG(fmt, ##args); \
 	} \
 } while (0)
 
@@ -67,7 +84,6 @@ do {	\
 #define MSG(evt, fmt, args...) do {} while (0)
 #define MSG_FUNC_ENTRY(f)	   do {} while (0)
 #endif
-
 
 /******************************************************************************
 Global Definations
@@ -79,7 +95,6 @@ static spinlock_t vibe_lock;
 static int vibe_state;
 static int ldo_state;
 static int shutdown_flag;
-
 
 static int vibr_Enable(void)
 {
@@ -99,7 +114,6 @@ static int vibr_Disable(void)
 	return 0;
 }
 
-
 static void update_vibrator(struct work_struct *work)
 {
 	if (!vibe_state)
@@ -112,6 +126,7 @@ static int vibrator_get_time(struct timed_output_dev *dev)
 {
 	if (hrtimer_active(&vibe_timer)) {
 		ktime_t r = hrtimer_get_remaining(&vibe_timer);
+
 		return ktime_to_ms(r);
 	} else
 		return 0;
@@ -121,25 +136,25 @@ static void vibrator_enable(struct timed_output_dev *dev, int value)
 {
 	unsigned long flags;
 
-
 #if 1
-	/* struct vibrator_hw* hw = get_cust_vibrator_hw(); */
 	struct vibrator_hw *hw = mt_get_cust_vibrator_hw();
-
 #endif
-	printk("[vibrator]vibrator_enable: vibrator first in value = %d\n", value);
+
+	/* VIB_DEBUG("vibrator_enable: vibrator first in value = %d\n", value); */
 
 	spin_lock_irqsave(&vibe_lock, flags);
-	while (hrtimer_cancel(&vibe_timer)) {
-		printk("[vibrator]vibrator_enable: try to cancel hrtimer\n");
-	}
+	while (hrtimer_cancel(&vibe_timer))
+		VIB_DEBUG("vibrator_enable: try to cancel hrtimer[cust timer: %d(ms)], value: %d\n",
+			hw->vib_timer, value);
 
 	if (value == 0 || shutdown_flag == 1) {
-		printk("[vibrator]vibrator_enable: shutdown_flag = %d\n", shutdown_flag);
+		/* VIB_DEBUG("vibrator_enable: shutdown_flag = %d, cust_timer:%d\n",
+			  shutdown_flag, hw->vib_timer); */
 		vibe_state = 0;
 	} else {
 #if 1
-		printk("[vibrator]vibrator_enable: vibrator cust timer: %d\n", hw->vib_timer);
+		/* VIB_DEBUG("vibrator_enable: vibrator cust timer: %d\n",
+			  hw->vib_timer); */
 #ifdef CUST_VIBR_LIMIT
 		if (value > hw->vib_limit && value < hw->vib_timer)
 #else
@@ -151,17 +166,18 @@ static void vibrator_enable(struct timed_output_dev *dev, int value)
 		value = (value > 15000 ? 15000 : value);
 		vibe_state = 1;
 		hrtimer_start(&vibe_timer,
-			      ktime_set(value / 1000, (value % 1000) * 1000000), HRTIMER_MODE_REL);
+			      ktime_set(value / 1000, (value % 1000) * 1000000),
+			      HRTIMER_MODE_REL);
 	}
 	spin_unlock_irqrestore(&vibe_lock, flags);
-	printk("[vibrator]vibrator_enable: vibrator start: %d\n", value);
+	/* VIB_DEBUG("vibrator_enable: vibrator start: %d\n", value); */
 	queue_work(vibrator_queue, &vibrator_work);
 }
 
 static enum hrtimer_restart vibrator_timer_func(struct hrtimer *timer)
 {
 	vibe_state = 0;
-	printk(KERN_DEBUG "[vibrator]vibrator_timer_func: vibrator will disable\n");
+	VIB_DEBUG("vibrator_timer_func: vibrator will disable\n");
 	queue_work(vibrator_queue, &vibrator_work);
 	return HRTIMER_NORESTART;
 }
@@ -185,15 +201,18 @@ static int vib_remove(struct platform_device *pdev)
 static void vib_shutdown(struct platform_device *pdev)
 {
 	unsigned long flags;
-	printk("[vibrator]vib_shutdown: enter!\n");
+
+	VIB_DEBUG("vib_shutdown: enter!\n");
 	spin_lock_irqsave(&vibe_lock, flags);
 	shutdown_flag = 1;
 	if (vibe_state) {
-		printk("[vibrator]vib_shutdown: vibrator will disable\n");
+		VIB_DEBUG("vib_shutdown: vibrator will disable\n");
 		vibe_state = 0;
+		spin_unlock_irqrestore(&vibe_lock, flags);
 		vibr_Disable();
+	} else {
+		spin_unlock_irqrestore(&vibe_lock, flags);
 	}
-	spin_unlock_irqrestore(&vibe_lock, flags);
 }
 
 /******************************************************************************
@@ -214,16 +233,15 @@ static struct platform_device vibrator_device = {
 	.id = -1,
 };
 
-static ssize_t store_vibr_on(struct device *dev, struct device_attribute *attr, const char *buf,
-			     size_t size)
+static ssize_t store_vibr_on(struct device *dev, struct device_attribute *attr,
+			     const char *buf, size_t size)
 {
 	if (buf != NULL && size != 0) {
-		//printk("[vibrator]buf is %s and size is %d\n", buf, size);
-		if (buf[0] == '0') {
+		VIB_DEBUG("buf is %s and size is %zu\n", buf, size);
+		if (buf[0] == '0')
 			vibr_Disable();
-		} else {
+		else
 			vibr_Enable();
-		}
 	}
 	return size;
 }
@@ -250,18 +268,27 @@ static DEVICE_ATTR(vibr_on, 0220, NULL, store_vibr_on);
 static int vib_mod_init(void)
 {
 	s32 ret;
+	struct vibrator_hw *hw;
 
-	printk("MediaTek MTK vibrator driver register, version %s\n", VERSION);
-	vibr_power_set();	/* set vibr voltage if needs.  Before MT6320 vibr default voltage=2.8v but in MT6323 vibr default voltage=1.2v */
+	VIB_DEBUG("MediaTek MTK vibrator driver register, version %s\n",
+		  VERSION);
+	hw = mt_get_cust_vibrator_hw();
+	if (hw == NULL) {
+		VIB_INFO("%s: get dts fail.\n", __func__);
+		return -1;
+	}
+	/* set vibr voltage if needs.  Before MT6320 vibr default voltage=2.8v,
+	   but in MT6323 vibr default voltage=1.2v */
+	vibr_power_set();
 	ret = platform_device_register(&vibrator_device);
 	if (ret != 0) {
-		printk("[vibrator]Unable to register vibrator device (%d)\n", ret);
+		VIB_DEBUG("Unable to register vibrator device (%d)\n", ret);
 		return ret;
 	}
 
 	vibrator_queue = create_singlethread_workqueue(VIB_DEVICE);
 	if (!vibrator_queue) {
-		printk("[vibrator]Unable to create workqueue\n");
+		VIB_DEBUG("Unable to create workqueue\n");
 		return -ENODATA;
 	}
 	INIT_WORK(&vibrator_work, update_vibrator);
@@ -272,21 +299,32 @@ static int vib_mod_init(void)
 	hrtimer_init(&vibe_timer, CLOCK_MONOTONIC, HRTIMER_MODE_REL);
 	vibe_timer.function = vibrator_timer_func;
 
-	timed_output_dev_register(&mtk_vibrator);
+	timed_output_dev_register(&mtk_vibrator);/* timed_output driver model */
 
 	ret = platform_driver_register(&vibrator_driver);
 
 	if (ret) {
-		printk("[vibrator]Unable to register vibrator driver (%d)\n", ret);
+		VIB_DEBUG("Unable to register vibrator driver (%d)\n", ret);
 		return ret;
 	}
 
 	ret = device_create_file(mtk_vibrator.dev, &dev_attr_vibr_on);
-	if (ret) {
-		printk("[vibrator]device_create_file vibr_on fail!\n");
-	}
+	if (ret)
+		VIB_DEBUG("device_create_file vibr_on fail!\n");
 
-	printk("[vibrator]vib_mod_init Done\n");
+	/* Add vibrator debug node */
+#ifdef CONFIG_MTK_ENG_BUILD
+		vibr_klog_en = 1;
+#else
+		vibr_klog_en = 0;
+#endif
+		vibr_droot = debugfs_create_dir("vibrator", NULL);
+		if (IS_ERR_OR_NULL(vibr_droot))
+			return 0;
+		vibr_dklog = debugfs_create_u32("debug", 0600, vibr_droot, &vibr_klog_en);
+
+
+	VIB_DEBUG("vib_mod_init Done\n");
 
 	return RSUCCESS;
 }
@@ -310,12 +348,13 @@ static int vib_mod_init(void)
 
 static void vib_mod_exit(void)
 {
-	printk("MediaTek MTK vibrator driver unregister, version %s\n", VERSION);
-	if (vibrator_queue) {
+	VIB_DEBUG("MediaTek MTK vibrator driver unregister, version %s\n",
+		  VERSION);
+	if (vibrator_queue)
 		destroy_workqueue(vibrator_queue);
-	}
-	printk("[vibrator]vib_mod_exit Done\n");
+	VIB_DEBUG("vib_mod_exit Done\n");
 }
+
 module_init(vib_mod_init);
 module_exit(vib_mod_exit);
 MODULE_AUTHOR("MediaTek Inc.");

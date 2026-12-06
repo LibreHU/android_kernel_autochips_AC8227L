@@ -61,14 +61,13 @@
 #include "ubifs.h"
 
 #if defined(FEATURE_UBIFS_PERF_INDEX)
-#include <linux/xlog.h>
 #include <asm/div64.h>
 
 #define PRT_TIME_PERIOD 500000000
 #define PRT_TIME_EXPIRE 5000000000
 #define ID_CNT 20
 
-static int ubifs_perf_init = 0;
+static int ubifs_perf_init;
 struct ubifs_perf {
 	pid_t pid[ID_CNT];
 	unsigned long long tag_t1[ID_CNT];
@@ -81,14 +80,15 @@ static struct ubifs_perf org_write, comp_write, low_write, low_read;
 static void g_var_clear(struct ubifs_perf *perf, unsigned int idx)
 {
 	perf->usage[idx] = 0;
-	perf->count[idx]= 0;
+	perf->count[idx] = 0;
 	perf->size[idx] = 0;
 }
 
 static void g_var_init(void)
 {
 	int i;
-	for(i=0;i<ID_CNT;i++) {
+
+	for (i = 0 ; i < ID_CNT ; i++) {
 		org_write.pid[i] = 0;
 		org_write.tag_t1[i] = 0;
 		g_var_clear(&org_write, i);
@@ -107,140 +107,132 @@ static void g_var_init(void)
 static void ubifs_pref_output(struct ubifs_perf *perf, int idx)
 {
 	do_div(perf->usage[idx], 1000000);
-	if(perf->usage[idx]) {
-		unsigned int perf_meter = (perf->size[idx])/((unsigned int)perf->usage[idx]); //kb/s
-		if(perf == &org_write) {
-			unsigned int comp_perf_meter = (comp_write.size[idx])/((unsigned int)perf->usage[idx]); //kb/s
-			xlog_printk(ANDROID_LOG_DEBUG, "UBIFS_TAG", "[%d] pid:%4d WP:[%5d/%4d]kB/s, size:[%d/%d]bytes, time:%lld ms\n",
-			   	    idx, perf->pid[idx], perf_meter, comp_perf_meter, perf->size[idx], comp_write.size[idx], perf->usage[idx]);
-		} else if(perf == &low_write) {
-			xlog_printk(ANDROID_LOG_DEBUG, "UBIFS_TAG", "[%d] pid:%4d LWP=%5d kB/s, size: %d bytes, time:%lld ms\n",
-				    idx, perf->pid[idx], perf_meter, perf->size[idx], perf->usage[idx]);
+	if (perf->usage[idx]) {
+		unsigned int perf_meter = 0;
 
-		} else if(perf == &low_read) {
-			xlog_printk(ANDROID_LOG_DEBUG, "UBIFS_TAG", "[%d] pid:%4d LRP=%5d kB/s, size: %d bytes, time:%lld ms\n",
-				    idx, perf->pid[idx], perf_meter, perf->size[idx], perf->usage[idx]);
+		perf_meter = (perf->size[idx])/((unsigned int)perf->usage[idx]); /*kb/s*/
+		if (perf == &org_write) {
+			unsigned int comp_perf_meter = 0;
+
+			comp_perf_meter = (comp_write.size[idx])/((unsigned int)perf->usage[idx]); /*kb/s*/
+		} else if (perf == &low_write) {
+			dbg_jnl("[%d] pid:%4d LWP=%5d kB/s, size: %d bytes, time:%lld ms\n",
+					idx, perf->pid[idx], perf_meter, perf->size[idx], perf->usage[idx]);
+
+		} else if (perf == &low_read) {
+			dbg_jnl("[%d] pid:%4d LRP=%5d kB/s, size: %d bytes, time:%lld ms\n",
+					idx, perf->pid[idx], perf_meter, perf->size[idx], perf->usage[idx]);
 		}
 	}
 }
 static unsigned int find_ubifs_index(struct ubifs_perf *perf)
 {
-	pid_t pid=0;
+	pid_t pid = 0;
 #if 0
-        unsigned int idx=0;
-        unsigned char i=0;
-	unsigned long long t_period=0;
+	unsigned int idx = 0;
+	unsigned char i = 0;
+	unsigned long long t_period = 0;
 	unsigned long long time1;
 #endif
 
-        pid = task_pid_nr(current);
+	pid = task_pid_nr(current);
 #if 1
 	perf->pid[0] = pid;
 	return 0;
 #else
 
-        if(ubifs_pid[0] == 0)
-	{
-                ubifs_pid[0] = pid;
+	if (ubifs_pid[0] == 0) {
+		ubifs_pid[0] = pid;
 		return 0;
 	}
 
-        for(i=0;i<ID_CNT;i++)
-        {
-                if(pid == ubifs_pid[i])
-                {
-                        idx=i;
-                        break;
-                }
-		if (ubifs_pid[i] == 0)
-                {
-                        ubifs_pid[i]=pid;
-                        idx=i;
-                        break;
-                }
+	for (i = 0 ; i < ID_CNT ; i++) {
+		if (pid == ubifs_pid[i]) {
+			idx = i;
+			break;
+		}
+		if (ubifs_pid[i] == 0) {
+			ubifs_pid[i] = pid;
+			idx = i;
+			break;
+		}
 
 	}
-	if(i==ID_CNT) {
-		for(i=0;i<ID_CNT;i++)
-		{
+	if (i == ID_CNT) {
+		for (i = 0 ; i < ID_CNT ; i++) {
 			t_period = time1 - ubifs_tag_t1[i];
-			if(t_period >= (unsigned long long )PRT_TIME_EXPIRE)
-			{
+			if (t_period >= (unsigned long long)PRT_TIME_EXPIRE) {
 				ubifs_pref_output(i);
-				ubifs_pid[i]=0;
+				ubifs_pid[i] = 0;
 				ubifs_tag_t1[i] = 0;
 				g_var_clear(i);
 			}
 		}
 	}
-	for(i=0;i<ID_CNT;i++)
-        {
-                if(pid == ubifs_pid[i])
-                {
-                        idx=i;
-                        break;
-                }
-		if (ubifs_pid[i] == 0)
-                {
-                        ubifs_pid[i]=pid;
-                        idx=i;
-                        break;
-                }
+	for (i = 0 ; i < ID_CNT ; i++) {
+		if (pid == ubifs_pid[i]) {
+			idx = i;
+			break;
+		}
+		if (ubifs_pid[i] == 0) {
+			ubifs_pid[i] = pid;
+			idx = i;
+			break;
+		}
 
 	}
-	if(i==ID_CNT) {
+	if (i == ID_CNT) {
 		ubifs_pid[i-1] = pid;
 		ubifs_tag_t1[i-1] = 0;
 		g_var_clear(i-1);
 	}
-        return idx;
+	return idx;
 #endif
 }
 
 
 void ubifs_perf_show(struct ubifs_perf *perf)
-{	
-	unsigned long long t_period=0;
-	int idx=find_ubifs_index(perf);
+{
+	unsigned long long t_period = 0;
+	int idx = find_ubifs_index(perf);
 	unsigned long long time1 = sched_clock();
 
-	if(perf->tag_t1[idx]==0)
+	if (perf->tag_t1[idx] == 0)
 		perf->tag_t1[idx] = time1;
 	t_period = time1 - perf->tag_t1[idx];
-	if(t_period >= (unsigned long long )PRT_TIME_PERIOD)
-	{
+	if (t_period >= (unsigned long long)PRT_TIME_PERIOD) {
 		ubifs_pref_output(perf, idx);
-		perf->tag_t1[idx]=time1;
+		perf->tag_t1[idx] = time1;
 		g_var_clear(perf, idx);
-		if(perf == &org_write) {
+		if (perf == &org_write)
 			g_var_clear(&comp_write, idx);
-		}
 	}
 }
 int ubifs_perf_count(struct ubifs_perf *perf, unsigned long long usage, unsigned int len, int group_idx)
-{ 
+{
 	int idx;
-	if(ubifs_perf_init == 0) {
+
+	if (ubifs_perf_init == 0) {
 		g_var_init();
 		ubifs_perf_init = 1;
 	}
-	if(group_idx == -1) {
-		idx=find_ubifs_index(perf);
-	}else {
+	if (group_idx == -1)
+		idx = find_ubifs_index(perf);
+	else
 		idx = group_idx;
-	}
 	perf->usage[idx] += usage;
-	perf->count[idx] ++;
+	perf->count[idx]++;
 	perf->size[idx] += len;
 	return idx;
 }
 void ubifs_perf_wcount(unsigned long long usage, unsigned int len, unsigned int comp_len)
 {
 	int idx;
+
 	idx = ubifs_perf_count(&org_write, usage, len, -1);
 	ubifs_perf_count(&comp_write, usage, comp_len, idx);
 	ubifs_perf_show(&org_write);
-	
+
 }
 void ubifs_perf_lwcount(unsigned long long usage, unsigned int len)
 {
@@ -741,7 +733,7 @@ int ubifs_jnl_update(struct ubifs_info *c, const struct inode *dir,
 	int aligned_dlen, aligned_ilen, sync = IS_DIRSYNC(dir);
 	int last_reference = !!(deletion && inode->i_nlink == 0);
 	struct ubifs_inode *ui = ubifs_inode(inode);
-	struct ubifs_inode *dir_ui = ubifs_inode(dir);
+	struct ubifs_inode *host_ui = ubifs_inode(dir);
 	struct ubifs_dent_node *dent;
 	struct ubifs_ino_node *ino;
 	union ubifs_key dent_key, ino_key;
@@ -749,8 +741,8 @@ int ubifs_jnl_update(struct ubifs_info *c, const struct inode *dir,
 	dbg_jnl("ino %lu, dent '%.*s', data len %d in dir ino %lu",
 		inode->i_ino, nm->len, nm->name, ui->data_len, dir->i_ino);
 	if (!xent)
-		ubifs_assert(dir_ui->data_len == 0);
-	ubifs_assert(mutex_is_locked(&dir_ui->ui_mutex));
+		ubifs_assert(host_ui->data_len == 0);
+	ubifs_assert(mutex_is_locked(&host_ui->ui_mutex));
 
 	dlen = UBIFS_DENT_NODE_SZ + nm->len + 1;
 	ilen = UBIFS_INO_NODE_SZ;
@@ -772,7 +764,7 @@ int ubifs_jnl_update(struct ubifs_info *c, const struct inode *dir,
 	 * in case there is extended attribute.
 	 */
 	len = aligned_dlen + aligned_ilen +
-	      UBIFS_INO_NODE_SZ + dir_ui->data_len;
+	      UBIFS_INO_NODE_SZ + host_ui->data_len;
 	dent = kmalloc(len, GFP_NOFS);
 	if (!dent)
 		return -ENOMEM;
@@ -850,7 +842,7 @@ int ubifs_jnl_update(struct ubifs_info *c, const struct inode *dir,
 	ino_key_init(c, &ino_key, dir->i_ino);
 	ino_offs += aligned_ilen;
 	err = ubifs_tnc_add(c, &ino_key, lnum, ino_offs,
-			    UBIFS_INO_NODE_SZ + dir_ui->data_len);
+			    UBIFS_INO_NODE_SZ + host_ui->data_len);
 	if (err)
 		goto out_ro;
 
@@ -859,7 +851,7 @@ int ubifs_jnl_update(struct ubifs_info *c, const struct inode *dir,
 	ui->synced_i_size = ui->ui_size;
 	spin_unlock(&ui->ui_lock);
 	mark_inode_clean(c, ui);
-	mark_inode_clean(c, dir_ui);
+	mark_inode_clean(c, host_ui);
 	return 0;
 
 out_finish:
@@ -905,8 +897,11 @@ int ubifs_jnl_write_data(struct ubifs_info *c, const struct inode *inode,
 		(unsigned long)key_inum(c, key), key_block(c, key), len);
 	ubifs_assert(len <= UBIFS_BLOCK_SIZE);
 
-	//data = kmalloc(dlen, GFP_NOFS | __GFP_NOWARN);
+#if 0
+	data = kmalloc(dlen, GFP_NOFS | __GFP_NOWARN);
+#else
 	data = NULL;
+#endif
 	if (!data) {
 		/*
 		 * Fall-back to the write reserve buffer. Note, we might be
@@ -1142,10 +1137,8 @@ int ubifs_jnl_rename(struct ubifs_info *c, const struct inode *old_dir,
 	int move = (old_dir != new_dir);
 	struct ubifs_inode *uninitialized_var(new_ui);
 
-	dbg_jnl("dent '%.*s' in dir ino %lu to dent '%.*s' in dir ino %lu",
-		old_dentry->d_name.len, old_dentry->d_name.name,
-		old_dir->i_ino, new_dentry->d_name.len,
-		new_dentry->d_name.name, new_dir->i_ino);
+	dbg_jnl("dent '%pd' in dir ino %lu to dent '%pd' in dir ino %lu",
+		old_dentry, old_dir->i_ino, new_dentry, new_dir->i_ino);
 	ubifs_assert(ubifs_inode(old_dir)->data_len == 0);
 	ubifs_assert(ubifs_inode(new_dir)->data_len == 0);
 	ubifs_assert(mutex_is_locked(&ubifs_inode(old_dir)->ui_mutex));

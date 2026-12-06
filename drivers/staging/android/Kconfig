@@ -2,7 +2,6 @@ menu "Android"
 
 config ANDROID
 	bool "Android Drivers"
-	default N
 	---help---
 	  Enable support for various drivers needed on the Android platform
 
@@ -10,6 +9,7 @@ if ANDROID
 
 config ANDROID_BINDER_IPC
 	bool "Android Binder IPC Driver"
+	depends on MMU
 	default n
 	---help---
 	  Binder is used in Android for both communication between processes,
@@ -20,12 +20,39 @@ config ANDROID_BINDER_IPC
 	  between said processes.
 
 config ANDROID_BINDER_IPC_32BIT
-	bool "Use old 32-bit binder api"
-        default y
-	depends on !64BIT
+	bool
+	depends on !64BIT && ANDROID_BINDER_IPC
+	default y
 	---help---
-	  Enable to support an old 32-bit Android user-space. Breaks the new
-	  Android user-space.
+	  The Binder API has been changed to support both 32 and 64bit
+	  applications in a mixed environment.
+
+	  Enable this to support an old 32-bit Android user-space (v4.4 and
+	  earlier).
+
+	  Note that enabling this will break newer Android user-space.
+
+config ANDROID_BINDER_DEVICES
+	string "Android Binder devices"
+	depends on ANDROID_BINDER_IPC
+	default "binder,hwbinder,vndbinder"
+	---help---
+	  Default value for the binder.devices parameter.
+
+	  The binder.devices parameter is a comma-separated list of strings
+	  that specifies the names of the binder device nodes that will be
+	  created. Each binder device has its own context manager, and is
+	  therefore logically separated from the other devices.
+
+config ANDROID_BINDER_IPC_SELFTEST
+        bool "Android Binder IPC Driver Selftest"
+        depends on ANDROID_BINDER_IPC
+        ---help---
+          This feature allows binder selftest to run.
+
+          Binder selftest checks the allocation and free of binder buffers
+          exhaustively with combinations of various buffer sizes and
+          alignments.
 
 config ASHMEM
 	bool "Enable the Anonymous Shared Memory Subsystem"
@@ -39,23 +66,6 @@ config ASHMEM
 	  It is, in theory, a good memory allocator for low-memory devices,
 	  because it can discard shared memory units when under memory pressure.
 
-config ANDROID_LOGGER
-	tristate "Android log driver"
-	default n
-	---help---
-	  This adds support for system-wide logging using four log buffers.
-
-	  These are:
-
-	      1: main
-	      2: events
-	      3: radio
-	      4: system
-
-	  Log reading and writing is performed via normal Linux reads and
-	  optimized writes. This optimization avoids logging having too
-	  much overhead in the system.
-
 config ANDROID_TIMED_OUTPUT
 	bool "Timed output class driver"
 	default y
@@ -67,7 +77,6 @@ config ANDROID_TIMED_GPIO
 
 config ANDROID_LOW_MEMORY_KILLER
 	bool "Android Low Memory Killer"
-	default N
 	---help---
 	  Registers processes to be killed when memory is low
 
@@ -83,35 +92,19 @@ config ANDROID_LOW_MEMORY_KILLER_AUTODETECT_OOM_ADJ_VALUES
 config ANDROID_INTF_ALARM_DEV
 	bool "Android alarm driver"
 	depends on RTC_CLASS
-	default n
+	default y
 	---help---
 	  Provides non-wakeup and rtc backed wakeup alarms based on rtc or
 	  elapsed realtime, and a non-wakeup alarm on the monotonic clock.
+	  Espically for wake up alarm ioctl.
 	  Also exports the alarm interface to user-space.
-
-config AMAZON_METRICS_LOG
-	bool "Amazon metrics logging support"
-	depends on ANDROID_LOGGER
-	default y
-	help
-	  Enables a new metrics log for collecting
-	  metrics information.
-
-	  These logs will be present at
-	  /dev/log/metrics.
-
-config AMAZON_MINERVA_METRICS_LOG
-        bool "Amazon Minerva Metrics logger "
-        select ANDROID_LOGGER
-        default n
-        help
-          Enable Amazon Minerva logger
 
 config SYNC
 	bool "Synchronization framework"
 	default n
 	select ANON_INODES
-	help
+	select DMA_SHARED_BUFFER
+	---help---
 	  This option enables the framework for synchronization between multiple
 	  drivers.  Sync implementations can take advantage of hardware
 	  synchronization built into devices like GPUs.
@@ -120,7 +113,7 @@ config SW_SYNC
 	bool "Software synchronization objects"
 	default n
 	depends on SYNC
-	help
+	---help---
 	  A sync object driver that uses a 32bit counter to coordinate
 	  syncrhronization.  Useful when there is no hardware primitive backing
 	  the synchronization.
@@ -129,23 +122,47 @@ config SW_SYNC_USER
 	bool "Userspace API for SW_SYNC"
 	default n
 	depends on SW_SYNC
-	help
+	---help---
 	  Provides a user space API to the sw sync object.
 	  *WARNING* improper use of this can result in deadlocking kernel
 	  drivers from userspace.
 
-config AMAZON_LOG
-	bool "Amazon Log"
-	---help---
-	  Create a special Amazon Log area for all Amazon applications
-	default y
-
-config MTK_LCA_RAM_OPTIMIZE
-	bool "MTK LCA ram optimize"
+config MTK_GMO_RAM_OPTIMIZE
+	bool "MTK ram optimize"
 	default n
+	select MTK_ENABLE_GMO
+	select MTK_ENABLE_AGO
 	help
-	  Provide for low cost phone to use memory efficiently.
+	  Provide for phone to use memory efficiently.
 
+config MTK_ENABLE_GMO
+	bool "Enable/Disable GMO related feautre"
+	default n
+	select CC_OPTIMIZE_FOR_SIZE
+	select ZRAM_LZ4K_COMPRESS
+	---help---
+	Enable/Disable GMO related feautre
+	Do not use this options in Kernel directly
+	this is a group kernel setting of GMO
+	must set CONFIG_LOG_BUF_SHIFT=17 manually
+
+config MTK_ENABLE_AGO
+	bool "Enable/Disable A-Go related feautre"
+	default n
+	select SWAP
+	select ZRAM
+	select ZRAM_LZ4_COMPRESS
+	select MEMCG
+	select MEMCG_SWAP
+	select HZ_300
+	select UID_CPUTIME
+	select SDCARD_FS
+	select MTK_DM_VERITY_OFF
+	select MTK_ADVERTISE_CE_SUPPORT
+	---help---
+	Enable/Disable GMO related feautre
+	Do not use this options in Kernel directly
+	this is a group kernel setting of AGO
 
 source "drivers/staging/android/ion/Kconfig"
 

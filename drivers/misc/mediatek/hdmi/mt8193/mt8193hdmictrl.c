@@ -1,29 +1,36 @@
-#ifdef CONFIG_MTK_MT8193_HDMI_SUPPORT
-#include <mach/devs.h>
-#include <mach/mt_typedefs.h>
-#include <mach/mt_gpio.h>
-#include <mach/mt_pm_ldo.h>
-#include "mach/mt_boot.h"
+/*
+ * Copyright (C) 2015 MediaTek Inc.
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License version 2 as
+ * published by the Free Software Foundation.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ */
 
+#ifdef HDMI_MT8193_SUPPORT
+#include "mt8193_ctrl.h"
 #include "mt8193hdmictrl.h"
 #include "mt8193_iic.h"
-#include "mt8193_ctrl.h"
 #include "mt8193hdcp.h"
 #include "mt8193edid.h"
 #include "mt8193cec.h"
 HDMI_AV_INFO_T _stAvdAVInfo = { 0 };
 
-static u8 _bAudInfoFm[5];
-static u8 _bAviInfoFm[5];
-static u8 _bSpdInf[25] = { 0 };
+static unsigned char _bAudInfoFm[5];
+static unsigned char _bAviInfoFm[5];
+static unsigned char _bSpdInf[25] = { 0 };
 
-static u8 _bAcpType;
-static u8 _bAcpData[16] = { 0 };
-static u8 _bIsrc1Data[16] = { 0 };
+static unsigned char _bAcpType;
+static unsigned char _bAcpData[16] = { 0 };
+static unsigned char _bIsrc1Data[16] = { 0 };
 
-static u32 _u4NValue;
-extern u8 _bflagvideomute;
-extern u8 _bflagaudiomute;
+static unsigned int _u4NValue;
+
+unsigned char is_user_mute_hdmi_audio = 0;
 
 static const char *szHdmiResStr[HDMI_VIDEO_RESOLUTION_NUM] = {
 	"RES_480P",
@@ -221,7 +228,7 @@ static const char *cAviRGBRangeStr[4] = {
 };
 
 static const char *cAviScaleStr[4] = {
-	"Unkown non-uniform scaling",
+	"Unknown non-uniform scaling",
 	"Picture has been scaled horizontally",
 	"Picture has been scaled vertically",
 	"Picture has been scaled horizontally and vertically",
@@ -249,59 +256,63 @@ static const char *cSPDDeviceStr[16] = {
 };
 
 /* //////////////////////////////////////////// */
-u32 mt8193_hdmidrv_read(u16 u2Reg)
+unsigned int mt8193_hdmidrv_read(unsigned short u2Reg)
 {
-	u32 u4Data;
+	unsigned int u4Data;
+
 	mt8193_i2c_read(HDMIDRV_BASE + u2Reg, &u4Data);
-	MT8193_DRV_LOG("[R]addr = 0x%04x, data = 0x%08x\n", u2Reg, u4Data);
+	/* MT8193_DRV_LOG("[R]addr = 0x%04x, data = 0x%08x\n", u2Reg, u4Data); */
 	return u4Data;
 }
 
-void mt8193_hdmidrv_write(u16 u2Reg, u32 u4Data)
+void mt8193_hdmidrv_write(unsigned short u2Reg, unsigned int u4Data)
 {
-	MT8193_DRV_LOG("[W]addr = 0x%04x, data = 0x%08x\n", u2Reg, u4Data);
+	/* MT8193_DRV_LOG("[W]addr = 0x%04x, data = 0x%08x\n", u2Reg, u4Data); */
 	mt8193_i2c_write(HDMIDRV_BASE + u2Reg, u4Data);
 }
 
 /* /////////////////////////////////////////////// */
-u32 mt8193_hdmisys_read(u16 u2Reg)
+unsigned int mt8193_hdmisys_read(unsigned short u2Reg)
 {
-	u32 u4Data;
+	unsigned int u4Data;
+
 	mt8193_i2c_read(HDMISYS_BASE + u2Reg, &u4Data);
-	MT8193_PLL_LOG("[R]addr = 0x%04x, data = 0x%08x\n", u2Reg, u4Data);
+	/* MT8193_PLL_LOG("[R]addr = 0x%04x, data = 0x%08x\n", u2Reg, u4Data); */
 	return u4Data;
 }
 
-void mt8193_hdmisys_write(u16 u2Reg, u32 u4Data)
+void mt8193_hdmisys_write(unsigned short u2Reg, unsigned int u4Data)
 {
-	MT8193_PLL_LOG("[W]addr= 0x%04x, data = 0x%08x\n", u2Reg, u4Data);
+	/* MT8193_PLL_LOG("[W]addr= 0x%04x, data = 0x%08x\n", u2Reg, u4Data); */
 	mt8193_i2c_write(HDMISYS_BASE + u2Reg, u4Data);
 }
 
 /* /////////////////////////////////////////////////// */
-u32 mt8193_hdmidgi_read(u16 u2Reg)
+unsigned int mt8193_hdmidgi_read(unsigned short u2Reg)
 {
-	u32 u4Data;
+	unsigned int u4Data;
+
 	mt8193_i2c_read(HDMIDGI_BASE + u2Reg, &u4Data);
-	MT8193_DGI_LOG("[R]addr= 0x%04x, data = 0x%08x\n", u2Reg, u4Data);
+	/* MT8193_DGI_LOG("[R]addr= 0x%04x, data = 0x%08x\n", u2Reg, u4Data); */
 	return u4Data;
 }
 
-void mt8193_hdmidgi_write(u16 u2Reg, u32 u4Data)
+void mt8193_hdmidgi_write(unsigned short u2Reg, unsigned int u4Data)
 {
-	MT8193_DGI_LOG("[W]addr= 0x%04x, data = 0x%08x\n", u2Reg, u4Data);
+	/* MT8193_DGI_LOG("[W]addr= 0x%04x, data = 0x%08x\n", u2Reg, u4Data); */
 	mt8193_i2c_write(HDMIDGI_BASE + u2Reg, u4Data);
 }
 
 /* ///////////////////////////////////////////////////// */
-u32 mt8193_pad_read(u16 u2Reg)
+unsigned int mt8193_pad_read(unsigned short u2Reg)
 {
-	u32 u4Data;
+	unsigned int u4Data;
+
 	mt8193_i2c_read(HDMIPAD_BASE + u2Reg, &u4Data);
 	return u4Data;
 }
 
-void mt8193_pad_write(u16 u2Reg, u32 u4Data)
+void mt8193_pad_write(unsigned short u2Reg, unsigned int u4Data)
 {
 	mt8193_i2c_write(HDMIPAD_BASE + u2Reg, u4Data);
 }
@@ -313,7 +324,7 @@ void vHotPlugPinInit(void)
 	vWriteIoPadMsk(IO_PAD_PD, IO_PAD_HOT_PLUG_PD, IO_PAD_HOT_PLUG_PD);
 }
 
-u8 fgIsAcpEnable(void)
+unsigned char fgIsAcpEnable(void)
 {
 	if (bReadByteHdmiGRL(GRL_ACP_ISRC_CTRL) & ACP_EN)
 		return TRUE;
@@ -321,7 +332,7 @@ u8 fgIsAcpEnable(void)
 		return FALSE;
 }
 
-u8 fgIsVSEnable(void)
+unsigned char fgIsVSEnable(void)
 {
 	if (bReadByteHdmiGRL(GRL_ACP_ISRC_CTRL) & VS_EN)
 		return TRUE;
@@ -329,7 +340,7 @@ u8 fgIsVSEnable(void)
 		return FALSE;
 }
 
-u8 fgIsISRC1Enable(void)
+unsigned char fgIsISRC1Enable(void)
 {
 	if (bReadByteHdmiGRL(GRL_ACP_ISRC_CTRL) & ISRC1_EN)
 		return TRUE;
@@ -338,7 +349,7 @@ u8 fgIsISRC1Enable(void)
 }
 
 
-u8 fgIsISRC2Enable(void)
+unsigned char fgIsISRC2Enable(void)
 {
 	if (bReadByteHdmiGRL(GRL_ACP_ISRC_CTRL) & ISRC2_EN)
 		return TRUE;
@@ -346,9 +357,9 @@ u8 fgIsISRC2Enable(void)
 		return FALSE;
 }
 
-u8 vIsDviMode(void)
+unsigned char vIsDviMode(void)
 {
-	u8 bData;
+	unsigned char bData;
 
 	bData = bReadByteHdmiGRL(GRL_CFG1);
 	if (bData & CFG1_DVI)
@@ -357,38 +368,44 @@ u8 vIsDviMode(void)
 		return FALSE;
 }
 
-u8 bCheckStatus(u8 bMode)
+unsigned char bCheckStatus(unsigned char bMode)
 {
-	u8 bStatus = 0;
-	MT8193_PLUG_FUNC();
+	unsigned char bStatus = 0;
+
 	bStatus = bReadByteHdmiGRL(GRL_STATUS);
 
-	if ((bStatus & bMode) == bMode) {
+	if ((bStatus & bMode) == bMode)
 		return TRUE;
-	} else {
+	else
 		return FALSE;
-	}
+
 }
 
-u8 bCheckPordHotPlug(u8 bMode)
+unsigned char bCheckPordHotPlug(unsigned char bMode)
 {
-	u8 bStatus = FALSE;
-	MT8193_PLUG_FUNC();
-	if (bMode == (PORD_MODE | HOTPLUG_MODE)) {
+	unsigned char bStatus = FALSE;
+
+	if (bMode == (PORD_MODE | HOTPLUG_MODE))
 		bStatus = bCheckStatus(STATUS_PORD | STATUS_HTPLG);
-	} else if (bMode == HOTPLUG_MODE) {
+	else if (bMode == HOTPLUG_MODE)
 		bStatus = bCheckStatus(STATUS_HTPLG);
-	} else if (bMode == PORD_MODE) {
+	else if (bMode == PORD_MODE)
 		bStatus = bCheckStatus(STATUS_PORD);
-	}
+
 
 	return bStatus;
 
 }
 
+unsigned char hdmi_port_status(void)
+{
+	return bReadByteHdmiGRL(GRL_STATUS) & (PORD_MODE | HOTPLUG_MODE);
+}
+
 void MuteHDMIAudio(void)
 {
-	u8 bData;
+	unsigned char bData;
+
 	MT8193_AUDIO_FUNC();
 	bData = bReadByteHdmiGRL(GRL_AUDIO_CFG);
 	bData |= AUDIO_ZERO;
@@ -398,8 +415,6 @@ void MuteHDMIAudio(void)
 void vBlackHDMIOnly(void)
 {
 	MT8193_DRV_FUNC();
-	if (get_boot_mode() != FACTORY_BOOT)
-		*(unsigned int *)(0xf400f0b4) = 0x51;
 }
 
 void vHDMIAVMute(void)
@@ -410,15 +425,16 @@ void vHDMIAVMute(void)
 	MuteHDMIAudio();
 }
 
-void vTxSignalOnOff(u8 bOn)
+void vTxSignalOnOff(unsigned char bOn)
 {
-	u8 bData1;
+	unsigned char bData1;
 
 	MT8193_PLL_FUNC();
 
 	bData1 = bReadByteHdmiGRL(GRL_INT) & INT_MDI;
 
 	if (bOn) {
+		HDMI_DEF_LOG("[hdmi]tmds on\n");
 		vWriteHdmiSYSMsk(HDMI_SYS_AMPCTRL, 0, RG_SET_DTXST);
 		/* the 5ms delay time after pll setting , resolve CTS 7-6 can't find trigger and result fail */
 		mdelay(5);
@@ -433,6 +449,7 @@ void vTxSignalOnOff(u8 bOn)
 		udelay(20);
 		vWriteHdmiSYSMsk(HDMI_SYS_PLLCTRL2, POW_HDMITX | POW_PLL_L, POW_HDMITX | POW_PLL_L);
 	} else {
+		HDMI_DEF_LOG("[hdmi]tmds off\n");
 		vWriteHdmiSYSMsk(HDMI_SYS_AMPCTRL, 0, RG_SET_DTXST);
 		vWriteHdmiSYSMsk(HDMI_SYS_PLLCTRL1, 0, RG_ENCKST);
 		vWriteHdmiSYSMsk(HDMI_SYS_PLLCTRL6, ABIST_MODE_SET, ABIST_MODE_SET_MSK);
@@ -440,13 +457,14 @@ void vTxSignalOnOff(u8 bOn)
 				 ABIST_MODE_EN | ABIST_LV_EN);
 		vWriteHdmiSYSMsk(HDMI_SYS_PLLCTRL7, 0, TX_DRV_ENABLE_MSK);
 	}
-	if ((bData1 != INT_MDI))
+
+	if (bData1 != INT_MDI)
 		bClearGRLInt(INT_MDI);
 }
 
-void vSetCTL0BeZero(u8 fgBeZero)
+void vSetCTL0BeZero(unsigned char fgBeZero)
 {
-	u8 bTemp;
+	unsigned char bTemp;
 
 	MT8193_VIDEO_FUNC();
 
@@ -462,7 +480,7 @@ void vSetCTL0BeZero(u8 fgBeZero)
 
 }
 
-void vWriteHdmiIntMask(u8 bMask)
+void vWriteHdmiIntMask(unsigned char bMask)
 {
 	MT8193_DRV_FUNC();
 
@@ -472,22 +490,20 @@ void vWriteHdmiIntMask(u8 bMask)
 
 void vUnBlackHDMIOnly(void)
 {
-	MT8193_DRV_FUNC();
-	if (get_boot_mode() != FACTORY_BOOT)
-		*(unsigned int *)(0xf400f0b4) = 0x0;
+	HDMI_DEF_LOG("[hdmi]vid unmute\n");
 }
 
 void UnMuteHDMIAudio(void)
 {
-	BYTE bData;
-	MT8193_AUDIO_FUNC();
+	unsigned char bData;
 
+	HDMI_DEF_LOG("[hdmi]aud unmute\n");
 	bData = bReadByteHdmiGRL(GRL_AUDIO_CFG);
 	bData &= ~AUDIO_ZERO;
 	vWriteByteHdmiGRL(GRL_AUDIO_CFG, bData);
 }
 
-void vTmdsOnOffAndResetHdcp(u8 fgHdmiTmdsEnable)
+void vTmdsOnOffAndResetHdcp(unsigned char fgHdmiTmdsEnable)
 {
 	MT8193_DRV_FUNC();
 
@@ -532,9 +548,10 @@ void vVideoPLLInit_1080P_36BIT(void)
 	vWriteHdmiSYS(HDMI_SYS_PLLCTRL5, HDMI_ANL_INIT_1080P_36BIT[7]);
 }
 
-void vSetHDMITxPLL(u8 bResIndex, u8 bdeepmode)
+void vSetHDMITxPLL(unsigned char bResIndex, unsigned char bdeepmode)
 {
-	u8 u4Feq = 0;
+	unsigned char u4Feq = 0;
+
 	MT8193_PLL_FUNC();
 
 	vWriteHdmiDGIMsk(dgi0_anaif_ctrl1, dgi1_pad_clk_en,
@@ -582,19 +599,20 @@ void vSetHDMITxPLL(u8 bResIndex, u8 bdeepmode)
 
 }
 
-void vEnableDeepColor(u8 ui1Mode)
+void vEnableDeepColor(unsigned char ui1Mode)
 {
-	u32 u4Data;
+	unsigned int u4Data;
+
 	MT8193_DRV_FUNC();
-	if (ui1Mode == HDMI_DEEP_COLOR_10_BIT) {
+	if (ui1Mode == HDMI_DEEP_COLOR_10_BIT)
 		u4Data = COLOR_10BIT_MODE;
-	} else if (ui1Mode == HDMI_DEEP_COLOR_12_BIT) {
+	else if (ui1Mode == HDMI_DEEP_COLOR_12_BIT)
 		u4Data = COLOR_12BIT_MODE;
-	} else if (ui1Mode == HDMI_DEEP_COLOR_16_BIT) {
+	else if (ui1Mode == HDMI_DEEP_COLOR_16_BIT)
 		u4Data = COLOR_16BIT_MODE;
-	} else {
+	else
 		u4Data = COLOR_8BIT_MODE;
-	}
+
 
 	if (u4Data == COLOR_8BIT_MODE) {
 		vWriteHdmiSYSMsk(HDMI_SYS_CFG20, u4Data, DEEP_COLOR_MODE_MASK | DEEP_COLOR_EN);
@@ -641,21 +659,22 @@ void vSetHDMITxPLLTrigger(void)
 	vWriteHdmiSYS(HDMI_SYS_PLLCTRL7, 0x31ff0000);
 }
 
-void vChangeVpll(u8 bRes, u8 bdeepmode)
+void vChangeVpll(unsigned char bRes, unsigned char bdeepmode)
 {
 	MT8193_PLL_FUNC();
 	vSetHDMITxPLL(bRes, bdeepmode);	/* set PLL */
 	vEnableDeepColor(bdeepmode);
 }
 
-void vResetHDMI(BYTE bRst)
+void vResetHDMI(unsigned char bRst)
 {
 	MT8193_DRV_FUNC();
 	if (bRst) {
 		vWriteHdmiSYSMsk(HDMI_SYS_CFG1C, HDMI_RST, HDMI_RST);
 	} else {
 		vWriteHdmiSYSMsk(HDMI_SYS_CFG1C, 0, HDMI_RST);
-		vWriteHdmiGRLMsk(GRL_CFG3, 0, CFG3_CONTROL_PACKET_DELAY);	/* Designer suggest adjust Control packet deliver time */
+		vWriteHdmiGRLMsk(GRL_CFG3, 0, CFG3_CONTROL_PACKET_DELAY);
+		/* Designer suggest adjust Control packet deliver time */
 		vWriteHdmiSYSMsk(HDMI_SYS_CFG1C, ANLG_ON, ANLG_ON);
 	}
 }
@@ -665,11 +684,23 @@ void vHDMIAVUnMute(void)
 	MT8193_AUDIO_FUNC();
 	if (_bflagvideomute == FALSE)
 		vUnBlackHDMIOnly();
-	if (_bflagaudiomute == FALSE)
+	if ((_bflagaudiomute == FALSE) && (is_user_mute_hdmi_audio == 0))
 		UnMuteHDMIAudio();
 }
 
-void vHDMIVideoOutput(u8 ui1Res, u8 ui1ColorSpace)
+void hdmi_user_mute_audio(unsigned char mute)
+{
+	HDMI_DEF_LOG("is_user_mute_hdmi_audio=%d\n", is_user_mute_hdmi_audio);
+	if (mute == 0) {
+		is_user_mute_hdmi_audio = 0;
+		UnMuteHDMIAudio();
+	} else {
+		is_user_mute_hdmi_audio = 1;
+		MuteHDMIAudio();
+	}
+}
+
+void vHDMIVideoOutput(unsigned char ui1Res, unsigned char ui1ColorSpace)
 {
 	MT8193_VIDEO_FUNC();
 
@@ -700,11 +731,11 @@ void vHDMIVideoOutput(u8 ui1Res, u8 ui1ColorSpace)
 		vWriteHdmiDGIMsk(dgi1_yuv2rgb_ctr, rg_yuv709_rgb | rg_yuv2rgb_en,
 				 rg_yuv709_rgb | rg_yuv2rgb_en);
 	} else {
-		pr_debug("color space type error\n");
+		hdmi_print("color space type error\n");
 	}
 }
 
-void vSetHDMIDataEnable(u8 bResIndex)
+void vSetHDMIDataEnable(unsigned char bResIndex)
 {
 	MT8193_VIDEO_FUNC();
 	if (bResIndex < HDMI_VIDEO_RESOLUTION_NUM) {
@@ -719,7 +750,7 @@ void vSetHDMIDataEnable(u8 bResIndex)
 
 }
 
-void vSetHDMISyncDelay(u8 bResIndex)
+void vSetHDMISyncDelay(unsigned char bResIndex)
 {
 	MT8193_VIDEO_FUNC();
 	vWriteHdmiDGIMsk(tg_ctrl00, prgs_out, syn_del | prgs_out);
@@ -727,9 +758,10 @@ void vSetHDMISyncDelay(u8 bResIndex)
 			 rg_vsync_delay | rg_hsync_delay | rg_vsync_forward);
 }
 
-void vEnableNotice(u8 bOn)
+void vEnableNotice(unsigned char bOn)
 {
-	u8 bData;
+	unsigned char bData;
+
 	MT8193_VIDEO_FUNC();
 	if (bOn == TRUE) {
 		bData = bReadByteHdmiGRL(GRL_CFG2);
@@ -742,25 +774,29 @@ void vEnableNotice(u8 bOn)
 	}
 }
 
-void vEnableHdmiMode(u8 bOn)
+void vEnableHdmiMode(unsigned char bOn)
 {
-	u8 bData;
+	unsigned char bData;
+
 	MT8193_DRV_FUNC();
 	if (bOn == TRUE) {
 		bData = bReadByteHdmiGRL(GRL_CFG1);
 		bData &= ~CFG1_DVI;	/* enable HDMI mode */
 		vWriteByteHdmiGRL(GRL_CFG1, bData);
+		HDMI_DEF_LOG("[hdmi]to hdmi mode\n");
 	} else {
 		bData = bReadByteHdmiGRL(GRL_CFG1);
 		bData |= CFG1_DVI;	/* disable HDMI mode */
 		vWriteByteHdmiGRL(GRL_CFG1, bData);
+		HDMI_DEF_LOG("[hdmi]to dvi mode\n");
 	}
 
 }
 
 void vEnableNCTSAutoWrite(void)
 {
-	u8 bData;
+	unsigned char bData;
+
 	MT8193_AUDIO_FUNC();
 	bData = bReadByteHdmiGRL(GRL_DIVN);
 	bData |= NCTS_WRI_ANYTIME;	/* enabel N-CTS can be written in any time */
@@ -768,18 +804,18 @@ void vEnableNCTSAutoWrite(void)
 
 }
 
-void vHDMISettingColorSpace(u8 ui1colorspace)
+void vHDMISettingColorSpace(unsigned char ui1colorspace)
 {
-	if (ui1colorspace == HDMI_YCBCR_444) {
+	if (ui1colorspace == HDMI_YCBCR_444)
 		vWriteByteHdmiGRL(GRL_DIV_RESET, UNSWAP_YC);
-	} else if (ui1colorspace == HDMI_YCBCR_422) {
+	else if (ui1colorspace == HDMI_YCBCR_422)
 		vWriteByteHdmiGRL(GRL_DIV_RESET, SWAP_YC);
-	} else {
+	else
 		vWriteByteHdmiGRL(GRL_DIV_RESET, UNSWAP_YC);
-	}
+
 }
 
-void vHDMIResetGenReg(u8 ui1resindex, u8 ui1colorspace)
+void vHDMIResetGenReg(unsigned char ui1resindex, unsigned char ui1colorspace)
 {
 	MT8193_DRV_FUNC();
 	vResetHDMI(1);
@@ -799,9 +835,10 @@ void vHDMIResetGenReg(u8 ui1resindex, u8 ui1colorspace)
 	vHDMISettingColorSpace(ui1colorspace);
 }
 
-void vAudioPacketOff(u8 bOn)
+void vAudioPacketOff(unsigned char bOn)
 {
-	u8 bData;
+	unsigned char bData;
+
 	MT8193_AUDIO_FUNC();
 	bData = bReadByteHdmiGRL(GRL_SHIFT_R2);
 	if (bOn)
@@ -812,7 +849,7 @@ void vAudioPacketOff(u8 bOn)
 	vWriteByteHdmiGRL(GRL_SHIFT_R2, bData);
 }
 
-void vSetChannelSwap(u8 u1SwapBit)
+void vSetChannelSwap(unsigned char u1SwapBit)
 {
 	MT8193_AUDIO_FUNC();
 	vWriteHdmiGRLMsk(GRL_CH_SWAP, u1SwapBit, 0xff);
@@ -820,16 +857,18 @@ void vSetChannelSwap(u8 u1SwapBit)
 
 void vEnableIecTxRaw(void)
 {
-	u8 bData;
+	unsigned char bData;
+
 	MT8193_AUDIO_FUNC();
 	bData = bReadByteHdmiGRL(GRL_MIX_CTRL);
 	bData |= MIX_CTRL_FLAT;
 	vWriteByteHdmiGRL(GRL_MIX_CTRL, bData);
 }
 
-void vSetHdmiI2SDataFmt(u8 bFmt)
+void vSetHdmiI2SDataFmt(unsigned char bFmt)
 {
-	u8 bData;
+	unsigned char bData;
+
 	MT8193_AUDIO_FUNC();
 	bData = bReadByteHdmiGRL(GRL_CFG0);
 	bData &= ~0x33;
@@ -864,16 +903,17 @@ void vSetHdmiI2SDataFmt(u8 bFmt)
 	vWriteByteHdmiGRL(GRL_CFG0, bData);
 }
 
-void vAOUT_BNUM_SEL(BYTE bBitNum)
+void vAOUT_BNUM_SEL(unsigned char bBitNum)
 {
 	MT8193_AUDIO_FUNC();
 	vWriteByteHdmiGRL(GRL_AOUT_BNUM_SEL, bBitNum);
 
 }
 
-void vSetHdmiHighBitrate(u8 fgHighBitRate)
+void vSetHdmiHighBitrate(unsigned char fgHighBitRate)
 {
-	u8 bData;
+	unsigned char bData;
+
 	MT8193_AUDIO_FUNC();
 	if (fgHighBitRate == TRUE) {
 		bData = bReadByteHdmiGRL(GRL_AOUT_BNUM_SEL);
@@ -896,9 +936,10 @@ void vSetHdmiHighBitrate(u8 fgHighBitRate)
 
 }
 
-void vDSTNormalDouble(u8 fgEnable)
+void vDSTNormalDouble(unsigned char fgEnable)
 {
-	u8 bData;
+	unsigned char bData;
+
 	MT8193_AUDIO_FUNC();
 	if (fgEnable) {
 		bData = bReadByteHdmiGRL(GRL_AUDIO_CFG);
@@ -912,9 +953,10 @@ void vDSTNormalDouble(u8 fgEnable)
 
 }
 
-void vEnableDSTConfig(u8 fgEnable)
+void vEnableDSTConfig(unsigned char fgEnable)
 {
-	u8 bData;
+	unsigned char bData;
+
 	MT8193_AUDIO_FUNC();
 	if (fgEnable) {
 		bData = bReadByteHdmiGRL(GRL_AUDIO_CFG);
@@ -930,7 +972,8 @@ void vEnableDSTConfig(u8 fgEnable)
 
 void vDisableDsdConfig(void)
 {
-	u8 bData;
+	unsigned char bData;
+
 	MT8193_AUDIO_FUNC();
 	bData = bReadByteHdmiGRL(GRL_AUDIO_CFG);
 	bData &= ~SACD_SEL;
@@ -938,29 +981,26 @@ void vDisableDsdConfig(void)
 
 }
 
-void vSetHdmiI2SChNum(u8 bChNum, u8 bChMapping)
+void vSetHdmiI2SChNum(unsigned char bChNum, unsigned char bChMapping)
 {
-	u8 bData, bData1, bData2, bData3;
+	unsigned char bData, bData1, bData2, bData3;
+
 	MT8193_AUDIO_FUNC();
-	if (bChNum == 2)	/* I2S 2ch */
-	{
+	if (bChNum == 2) {	/* I2S 2ch */
 		bData = 0x04;	/* 2ch data */
 		bData1 = 0x50;	/* data0 */
 
 
-	} else if ((bChNum == 3) || (bChNum == 4))	/* I2S 2ch */
-	{
-		if ((bChNum == 4) && (bChMapping == 0x08)) {
+	} else if ((bChNum == 3) || (bChNum == 4)) {	/* I2S 2ch */
+		if ((bChNum == 4) && (bChMapping == 0x08))
 			bData = 0x14;	/* 4ch data */
-
-		} else {
+		else
 			bData = 0x0c;	/* 4ch data */
-		}
+
 		bData1 = 0x50;	/* data0 */
 
 
-	} else if ((bChNum == 6) || (bChNum == 5))	/* I2S 5.1ch */
-	{
+	} else if ((bChNum == 6) || (bChNum == 5)) {	/* I2S 5.1ch */
 		if ((bChNum == 6) && (bChMapping == 0x0E)) {
 			bData = 0x3C;	/* 6.0 ch data */
 			bData1 = 0x50;	/* data0 */
@@ -970,12 +1010,10 @@ void vSetHdmiI2SChNum(u8 bChNum, u8 bChMapping)
 		}
 
 
-	} else if (bChNum == 8)	/* I2S 5.1ch */
-	{
+	} else if (bChNum == 8) {	/* I2S 5.1ch */
 		bData = 0x3C;	/* 7.1ch data */
 		bData1 = 0x50;	/* data0 */
-	} else if (bChNum == 7)	/* I2S 6.1ch */
-	{
+	} else if (bChNum == 7) {	/* I2S 6.1ch */
 		bData = 0x3C;	/* 6.1ch data */
 		bData1 = 0x50;	/* data0 */
 	} else {
@@ -995,9 +1033,10 @@ void vSetHdmiI2SChNum(u8 bChNum, u8 bChMapping)
 
 }
 
-void vSetHdmiIecI2s(u8 bIn)
+void vSetHdmiIecI2s(unsigned char bIn)
 {
-	u8 bData;
+	unsigned char bData;
+
 	MT8193_AUDIO_FUNC();
 	if (bIn == SV_SPDIF) {
 
@@ -1019,7 +1058,7 @@ void vSetHdmiIecI2s(u8 bIn)
 
 void vSetHDMIAudioIn(void)
 {
-	u8 bData2;
+	unsigned char bData2;
 
 	MT8193_AUDIO_FUNC();
 
@@ -1045,9 +1084,10 @@ void vSetHDMIAudioIn(void)
 
 }
 
-void vHwNCTSOnOff(u8 bHwNctsOn)
+void vHwNCTSOnOff(unsigned char bHwNctsOn)
 {
-	u8 bData;
+	unsigned char bData;
+
 	MT8193_AUDIO_FUNC();
 	if (i4SharedInfo(SI_EDID_VSDB_EXIST) == FALSE)
 		return;
@@ -1062,10 +1102,10 @@ void vHwNCTSOnOff(u8 bHwNctsOn)
 
 }
 
-void vHalHDMI_NCTS(u8 bAudioFreq, u8 bPix, u8 bDeepMode)
+void vHalHDMI_NCTS(unsigned char bAudioFreq, unsigned char bPix, unsigned char bDeepMode)
 {
-	u8 bTemp, bData, bData1[NCTS_BYTES];
-	u32 u4Temp, u4NTemp = 0;
+	unsigned char bTemp, bData, bData1[NCTS_BYTES];
+	unsigned int u4Temp, u4NTemp = 0;
 
 	MT8193_AUDIO_FUNC();
 	MT8193_AUDIO_LOG("bAudioFreq=%d,  bPix=%d, bDeepMode=%d\n", bAudioFreq, bPix, bDeepMode);
@@ -1075,9 +1115,9 @@ void vHalHDMI_NCTS(u8 bAudioFreq, u8 bPix, u8 bDeepMode)
 	vWriteByteHdmiGRL(GRL_NCTS, bData);
 	vWriteByteHdmiGRL(GRL_NCTS, bData);
 
-	for (bTemp = 0; bTemp < NCTS_BYTES; bTemp++) {
+	for (bTemp = 0; bTemp < NCTS_BYTES; bTemp++)
 		bData1[bTemp] = 0;
-	}
+
 
 	if (bDeepMode == HDMI_NO_DEEP_COLOR) {
 		for (bTemp = 0; bTemp < NCTS_BYTES; bTemp++) {
@@ -1100,13 +1140,13 @@ void vHalHDMI_NCTS(u8 bAudioFreq, u8 bPix, u8 bDeepMode)
 		u4NTemp = (bData1[4] << 16) | (bData1[5] << 8) | (bData1[6]);	/* N */
 		u4Temp = (bData1[0] << 24) | (bData1[1] << 16) | (bData1[2] << 8) | (bData1[3]);
 
-		if (bDeepMode == HDMI_DEEP_COLOR_10_BIT) {
+		if (bDeepMode == HDMI_DEEP_COLOR_10_BIT)
 			u4Temp = (u4Temp >> 2) * 5;	/* (*5/4) */
-		} else if (bDeepMode == HDMI_DEEP_COLOR_12_BIT) {
+		else if (bDeepMode == HDMI_DEEP_COLOR_12_BIT)
 			u4Temp = (u4Temp >> 1) * 3;	/* (*3/2) */
-		} else if (bDeepMode == HDMI_DEEP_COLOR_16_BIT) {
+		else if (bDeepMode == HDMI_DEEP_COLOR_16_BIT)
 			u4Temp = (u4Temp << 1);	/* (*2) */
-		}
+
 
 		bData1[0] = (u4Temp >> 24) & 0xff;
 		bData1[1] = (u4Temp >> 16) & 0xff;
@@ -1122,9 +1162,9 @@ void vHalHDMI_NCTS(u8 bAudioFreq, u8 bPix, u8 bDeepMode)
 	_u4NValue = u4NTemp;
 }
 
-void vHDMI_NCTS(u8 bHDMIFsFreq, u8 bResolution, u8 bdeepmode)
+void vHDMI_NCTS(unsigned char bHDMIFsFreq, unsigned char bResolution, unsigned char bdeepmode)
 {
-	u8 bPix;
+	unsigned char bPix;
 
 	MT8193_AUDIO_FUNC();
 
@@ -1154,14 +1194,15 @@ void vHDMI_NCTS(u8 bHDMIFsFreq, u8 bResolution, u8 bdeepmode)
 
 }
 
-void vSetHdmiClkRefIec2(u8 fgSyncIec2Clock)
+void vSetHdmiClkRefIec2(unsigned char fgSyncIec2Clock)
 {
 	MT8193_AUDIO_FUNC();
 }
 
 void vSetHDMISRCOff(void)
 {
-	u8 bData;
+	unsigned char bData;
+
 	MT8193_AUDIO_FUNC();
 	bData = bReadByteHdmiGRL(GRL_MIX_CTRL);
 	bData &= ~MIX_CTRL_SRC_EN;
@@ -1170,9 +1211,10 @@ void vSetHDMISRCOff(void)
 	vWriteByteHdmiGRL(GRL_SHIFT_L1, bData);
 }
 
-void vHalSetHDMIFS(u8 bFs)
+void vHalSetHDMIFS(unsigned char bFs)
 {
-	u8 bData;
+	unsigned char bData;
+
 	MT8193_AUDIO_FUNC();
 	bData = bReadByteHdmiGRL(GRL_CFG5);
 	bData &= CFG5_CD_RATIO_MASK;
@@ -1181,9 +1223,10 @@ void vHalSetHDMIFS(u8 bFs)
 
 }
 
-void vHdmiAclkInv(u8 bInv)
+void vHdmiAclkInv(unsigned char bInv)
 {
-	u8 bData;
+	unsigned char bData;
+
 	MT8193_AUDIO_FUNC();
 	if (bInv == TRUE) {
 		bData = bReadByteHdmiGRL(GRL_CFG2);
@@ -1196,23 +1239,24 @@ void vHdmiAclkInv(u8 bInv)
 	}
 }
 
-void vSetHDMIFS(u8 bFs, u8 fgAclInv)
+void vSetHDMIFS(unsigned char bFs, unsigned char fgAclInv)
 {
 	MT8193_AUDIO_FUNC();
 	vHalSetHDMIFS(bFs);
 
-	if (fgAclInv) {
+	if (fgAclInv)
 		vHdmiAclkInv(TRUE);	/* //fix 192kHz, SPDIF downsample noise issue, ACL iNV */
-	} else {
+	else
 		vHdmiAclkInv(FALSE);	/* fix 192kHz, SPDIF downsample noise issue */
-	}
+
 
 	_stAvdAVInfo.u1HdmiI2sMclk = bFs;
 }
 
 void vReEnableSRC(void)
 {
-	u8 bData;
+	unsigned char bData;
+
 	MT8193_AUDIO_FUNC();
 	bData = bReadByteHdmiGRL(GRL_MIX_CTRL);
 	if (bData & MIX_CTRL_SRC_EN) {
@@ -1225,7 +1269,7 @@ void vReEnableSRC(void)
 
 }
 
-void vHDMIAudioSRC(u8 ui1hdmifs, u8 ui1resindex, u8 bdeepmode)
+void vHDMIAudioSRC(unsigned char ui1hdmifs, unsigned char ui1resindex, unsigned char bdeepmode)
 {
 
 	MT8193_AUDIO_FUNC();
@@ -1254,9 +1298,10 @@ void vHDMIAudioSRC(u8 ui1hdmifs, u8 ui1resindex, u8 bdeepmode)
 
 }
 
-void vHwSet_Hdmi_I2S_C_Status(u8 *prLChData, u8 *prRChData)
+void vHwSet_Hdmi_I2S_C_Status(unsigned char *prLChData, unsigned char *prRChData)
 {
-	u8 bData;
+	unsigned char bData;
+
 	MT8193_AUDIO_FUNC();
 	if (i4SharedInfo(SI_EDID_VSDB_EXIST) == FALSE)
 		return;
@@ -1302,9 +1347,9 @@ void vHwSet_Hdmi_I2S_C_Status(u8 *prLChData, u8 *prRChData)
 
 void vHDMI_I2S_C_Status(void)
 {
-	u8 bData = 0;
-	u8 bhdmi_RCh_status[5];
-	u8 bhdmi_LCh_status[5];
+	unsigned char bData = 0;
+	unsigned char bhdmi_RCh_status[5];
+	unsigned char bhdmi_LCh_status[5];
 
 	MT8193_AUDIO_FUNC();
 
@@ -1349,10 +1394,11 @@ void vHDMI_I2S_C_Status(void)
 
 }
 
-void vHalSendAudioInfoFrame(u8 bData1, u8 bData2, u8 bData4, u8 bData5)
+void vHalSendAudioInfoFrame(unsigned char bData1, unsigned char bData2, unsigned char bData4, unsigned char bData5)
 {
-	u8 bAUDIO_CHSUM;
-	u8 bData = 0;
+	unsigned char bAUDIO_CHSUM;
+	unsigned char bData = 0;
+
 	MT8193_AUDIO_FUNC();
 	if (i4SharedInfo(SI_EDID_VSDB_EXIST) == FALSE)
 		return;
@@ -1376,9 +1422,9 @@ void vHalSendAudioInfoFrame(u8 bData1, u8 bData2, u8 bData4, u8 bData5)
 	vWriteByteHdmiGRL(GRL_IFM_PORT, bData4);
 	vWriteByteHdmiGRL(GRL_IFM_PORT, bData5);
 
-	for (bData = 0; bData < 5; bData++) {
+	for (bData = 0; bData < 5; bData++)
 		vWriteByteHdmiGRL(GRL_IFM_PORT, 0);
-	}
+
 	bData = bReadByteHdmiGRL(GRL_CTRL);
 	bData |= CTRL_AUDIO_EN;
 	vWriteByteHdmiGRL(GRL_CTRL, bData);
@@ -1398,9 +1444,9 @@ void vSendAudioInfoFrame(void)
 	vHalSendAudioInfoFrame(_bAudInfoFm[0], _bAudInfoFm[1], _bAudInfoFm[2], _bAudInfoFm[3]);
 }
 
-void vChgHDMIAudioOutput(u8 ui1hdmifs, u8 ui1resindex, u8 bdeepmode)
+void vChgHDMIAudioOutput(unsigned char ui1hdmifs, unsigned char ui1resindex, unsigned char bdeepmode)
 {
-	u32 ui4Index;
+	unsigned int ui4Index;
 
 	MT8193_AUDIO_FUNC();
 	if (i4SharedInfo(SI_EDID_VSDB_EXIST) == FALSE)
@@ -1413,12 +1459,19 @@ void vChgHDMIAudioOutput(u8 ui1hdmifs, u8 ui1resindex, u8 bdeepmode)
 	vHDMI_I2S_C_Status();
 	vSendAudioInfoFrame();
 
-	for (ui4Index = 0; ui4Index < 5; ui4Index++) {
+	for (ui4Index = 0; ui4Index < 5; ui4Index++)
 		udelay(5);
-	}
+
 	vHwNCTSOnOff(TRUE);
 
 	vAudioPacketOff(FALSE);
+
+	if (is_user_mute_hdmi_audio == 0)
+		UnMuteHDMIAudio();
+
+	HDMI_DEF_LOG("[hdmi]set aud,e_hdmi_fs:%d,u1HdmiI2sMclk:%d,ui1_aud_out_ch_number=%d\n",
+		     _stAvdAVInfo.e_hdmi_fs, _stAvdAVInfo.u1HdmiI2sMclk,
+		     _stAvdAVInfo.ui1_aud_out_ch_number);
 }
 
 void vDisableGamut(void)
@@ -1429,11 +1482,12 @@ void vDisableGamut(void)
 	vWriteHdmiGRLMsk(GRL_ACP_ISRC_CTRL, 0, GAMUT_EN);
 }
 
-void vHalSendAVIInfoFrame(u8 *pr_bData)
+void vHalSendAVIInfoFrame(unsigned char *pr_bData)
 {
-	u8 bAVI_CHSUM;
-	u8 bData1 = 0, bData2 = 0, bData3 = 0, bData4 = 0, bData5 = 0;
-	u8 bData;
+	unsigned char bAVI_CHSUM;
+	unsigned char bData1 = 0, bData2 = 0, bData3 = 0, bData4 = 0, bData5 = 0;
+	unsigned char bData;
+
 	MT8193_VIDEO_FUNC();
 	if (i4SharedInfo(SI_EDID_VSDB_EXIST) == FALSE)
 		return;
@@ -1463,37 +1517,37 @@ void vHalSendAVIInfoFrame(u8 *pr_bData)
 	vWriteByteHdmiGRL(GRL_IFM_PORT, bData4);
 	vWriteByteHdmiGRL(GRL_IFM_PORT, bData5);
 
-	for (bData2 = 0; bData2 < 8; bData2++) {
+	for (bData2 = 0; bData2 < 8; bData2++)
 		vWriteByteHdmiGRL(GRL_IFM_PORT, 0);
-	}
+
 	bData = bReadByteHdmiGRL(GRL_CTRL);
 	bData |= CTRL_AVI_EN;
 	vWriteByteHdmiGRL(GRL_CTRL, bData);
 }
 
-void vSendAVIInfoFrame(u8 ui1resindex, u8 ui1colorspace)
+void vSendAVIInfoFrame(unsigned char ui1resindex, unsigned char ui1colorspace)
 {
 	MT8193_VIDEO_FUNC();
 	if (i4SharedInfo(SI_EDID_VSDB_EXIST) == FALSE)
 		return;
-	if (ui1colorspace == HDMI_YCBCR_444) {
+	if (ui1colorspace == HDMI_YCBCR_444)
 		_bAviInfoFm[0] = 0x40;
-	} else if (ui1colorspace == HDMI_YCBCR_422) {
+	else if (ui1colorspace == HDMI_YCBCR_422)
 		_bAviInfoFm[0] = 0x20;
-	} else {
+	else
 		_bAviInfoFm[0] = 0x00;
-	}
+
 
 	_bAviInfoFm[0] |= 0x10;	/* A0=1, Active format (R0~R3) inf valid */
 
 	_bAviInfoFm[1] = 0x0;	/* bData2 */
 
 
-	if ((ui1resindex == HDMI_VIDEO_720x480p_60Hz) || (ui1resindex == HDMI_VIDEO_720x576p_50Hz)) {
+	if ((ui1resindex == HDMI_VIDEO_720x480p_60Hz) || (ui1resindex == HDMI_VIDEO_720x576p_50Hz))
 		_bAviInfoFm[1] |= AV_INFO_SD_ITU601;
-	} else {
+	else
 		_bAviInfoFm[1] |= AV_INFO_HD_ITU709;
-	}
+
 
 	_bAviInfoFm[1] |= 0x20;
 	_bAviInfoFm[1] |= 0x08;
@@ -1513,10 +1567,10 @@ void vSendAVIInfoFrame(u8 ui1resindex, u8 ui1colorspace)
 
 }
 
-void vHalSendSPDInfoFrame(u8 *pr_bData)
+void vHalSendSPDInfoFrame(unsigned char *pr_bData)
 {
-	u8 bSPD_CHSUM, bData;
-	u8 i = 0;
+	unsigned char bSPD_CHSUM, bData;
+	unsigned char i = 0;
 
 	MT8193_VIDEO_FUNC();
 
@@ -1529,9 +1583,9 @@ void vHalSendSPDInfoFrame(u8 *pr_bData)
 	vWriteByteHdmiGRL(GRL_INFOFRM_LNG, SPD_LEN);
 	bSPD_CHSUM = SPD_TYPE + SPD_VERS + SPD_LEN;
 
-	for (i = 0; i < SPD_LEN; i++) {
+	for (i = 0; i < SPD_LEN; i++)
 		bSPD_CHSUM += (*(pr_bData + i));
-	}
+
 
 	bSPD_CHSUM = 0x100 - bSPD_CHSUM;
 	vWriteByteHdmiGRL(GRL_IFM_PORT, bSPD_CHSUM);
@@ -1546,7 +1600,8 @@ void vHalSendSPDInfoFrame(u8 *pr_bData)
 
 void vSend_AVUNMUTE(void)
 {
-	u8 bData;
+	unsigned char bData;
+
 	MT8193_VIDEO_FUNC();
 	if (i4SharedInfo(SI_EDID_VSDB_EXIST) == FALSE)
 		return;
@@ -1565,9 +1620,11 @@ void vSend_AVUNMUTE(void)
 
 }
 
-void vChgHDMIVideoResolution(u8 ui1resindex, u8 ui1colorspace, u8 ui1hdmifs, u8 bdeepmode)
+void vChgHDMIVideoResolution(unsigned char ui1resindex,
+	unsigned char ui1colorspace, unsigned char ui1hdmifs, unsigned char bdeepmode)
 {
-	u32 u4Index;
+	unsigned int u4Index;
+
 	MT8193_VIDEO_FUNC();
 
 	vHDMIAVMute();
@@ -1578,14 +1635,16 @@ void vChgHDMIVideoResolution(u8 ui1resindex, u8 ui1colorspace, u8 ui1hdmifs, u8 
 	mdelay(20);
 
 	vChgHDMIAudioOutput(ui1hdmifs, ui1resindex, bdeepmode);
-	for (u4Index = 0; u4Index < 5; u4Index++) {
+	for (u4Index = 0; u4Index < 5; u4Index++)
 		udelay(10);
-	}
+
 
 	vDisableGamut();
 	vSendAVIInfoFrame(ui1resindex, ui1colorspace);
 	vHalSendSPDInfoFrame(&_bSpdInf[0]);
 	vSend_AVUNMUTE();
+	HDMI_DEF_LOG("[hdmi]vid:%x,cs:%x,fs:%x,dp:%x\n", ui1resindex, ui1colorspace, ui1hdmifs,
+		     bdeepmode);
 
 	vWriteHdmiDGIMsk(fifo_ctrl, 0, fifo_reset_sel | fifo_reset_on | sw_rst);
 	vWriteHdmiDGIMsk(dgi1_yuv2rgb_ctr, fifo_write_en, fifo_write_en);
@@ -1593,7 +1652,8 @@ void vChgHDMIVideoResolution(u8 ui1resindex, u8 ui1colorspace, u8 ui1hdmifs, u8 
 	vWriteHdmiSYSMsk(HDMI_SYS_PLLCTRL7, TX_DRV_ENABLE, TX_DRV_ENABLE_MSK);
 }
 
-void vChgtoSoftNCTS(u8 ui1resindex, u8 ui1audiosoft, u8 ui1hdmifs, u8 bdeepmode)
+void vChgtoSoftNCTS(unsigned char ui1resindex, unsigned char ui1audiosoft,
+	unsigned char ui1hdmifs, unsigned char bdeepmode)
 {
 	MT8193_AUDIO_FUNC();
 
@@ -1606,23 +1666,23 @@ void vShowHpdRsenStatus(void)
 {
 
 	if (bCheckPordHotPlug(HOTPLUG_MODE) == TRUE)
-		pr_debug("[HDMI]HPD ON\n");
+		hdmi_print("[HDMI]HPD ON\n");
 	else
-		pr_debug("[HDMI]HPD OFF\n");
+		hdmi_print("[HDMI]HPD OFF\n");
 
 	if (bCheckPordHotPlug(PORD_MODE) == TRUE)
-		pr_debug("[HDMI]RSEN ON\n");
+		hdmi_print("[HDMI]RSEN ON\n");
 	else
-		pr_debug("[HDMI]RSEN OFF\n");
+		hdmi_print("[HDMI]RSEN OFF\n");
 
 	if (i4SharedInfo(SI_HDMI_RECEIVER_STATUS) == HDMI_PLUG_IN_ONLY)
-		pr_debug("[HDMI]SI_HDMI_RECEIVER_STATUS = HDMI_PLUG_IN_ONLY\n");
+		hdmi_print("[HDMI]SI_HDMI_RECEIVER_STATUS = HDMI_PLUG_IN_ONLY\n");
 	else if (i4SharedInfo(SI_HDMI_RECEIVER_STATUS) == HDMI_PLUG_IN_AND_SINK_POWER_ON)
-		pr_debug("[HDMI]SI_HDMI_RECEIVER_STATUS = HDMI_PLUG_IN_AND_SINK_POWER_ON\n");
+		hdmi_print("[HDMI]SI_HDMI_RECEIVER_STATUS = HDMI_PLUG_IN_AND_SINK_POWER_ON\n");
 	else if (i4SharedInfo(SI_HDMI_RECEIVER_STATUS) == HDMI_PLUG_OUT)
-		pr_debug("[HDMI]SI_HDMI_RECEIVER_STATUS = HDMI_PLUG_OUT\n");
+		hdmi_print("[HDMI]SI_HDMI_RECEIVER_STATUS = HDMI_PLUG_OUT\n");
 	else
-		pr_debug("[HDMI]SI_HDMI_RECEIVER_STATUS error\n");
+		hdmi_print("[HDMI]SI_HDMI_RECEIVER_STATUS error\n");
 
 
 
@@ -1630,16 +1690,16 @@ void vShowHpdRsenStatus(void)
 
 void vShowOutputVideoResolution(void)
 {
-	pr_debug("[HDMI]HDMI output resolution = %s\n", szHdmiResStr[_stAvdAVInfo.e_resolution]);	/*  */
+	hdmi_print("[HDMI]HDMI output resolution = %s\n", szHdmiResStr[_stAvdAVInfo.e_resolution]);	/*  */
 
 }
 
 void vShowDviOrHdmiMode(void)
 {
 	if (vIsDviMode())
-		pr_debug("[HDMI]DVI Mode\n");
+		hdmi_print("[HDMI]DVI Mode\n");
 	else
-		pr_debug("[HDMI]HDMI Mode\n");
+		hdmi_print("[HDMI]HDMI Mode\n");
 
 }
 
@@ -1647,178 +1707,182 @@ void vShowDeepColor(void)
 {
 
 	if (_stAvdAVInfo.e_deep_color_bit == HDMI_NO_DEEP_COLOR)
-		pr_debug("[HDMI]HDMI output deepcolor = HDMI_NO_DEEP_COLOR\n");
+		hdmi_print("[HDMI]HDMI output deepcolor = HDMI_NO_DEEP_COLOR\n");
 	else if (_stAvdAVInfo.e_deep_color_bit == HDMI_DEEP_COLOR_10_BIT)
-		pr_debug("[HDMI]HDMI output deepcolor = HDMI_DEEP_COLOR_10_BIT\n");
+		hdmi_print("[HDMI]HDMI output deepcolor = HDMI_DEEP_COLOR_10_BIT\n");
 	else if (_stAvdAVInfo.e_deep_color_bit == HDMI_DEEP_COLOR_12_BIT)
-		pr_debug("[HDMI]HDMI output deepcolor = HDMI_DEEP_COLOR_12_BIT\n");
+		hdmi_print("[HDMI]HDMI output deepcolor = HDMI_DEEP_COLOR_12_BIT\n");
 	else if (_stAvdAVInfo.e_deep_color_bit == HDMI_DEEP_COLOR_16_BIT)
-		pr_debug("[HDMI]HDMI output deepcolor = HDMI_DEEP_COLOR_16_BIT\n");
+		hdmi_print("[HDMI]HDMI output deepcolor = HDMI_DEEP_COLOR_16_BIT\n");
 	else
-		pr_debug("[HDMI]HDMI output deepcolor error\n");
+		hdmi_print("[HDMI]HDMI output deepcolor error\n");
 
 }
 
 void vShowColorSpace(void)
 {
 	if (_stAvdAVInfo.e_video_color_space == HDMI_RGB)
-		pr_debug("[HDMI]HDMI output colorspace = HDMI_RGB\n");
+		hdmi_print("[HDMI]HDMI output colorspace = HDMI_RGB\n");
 	else if (_stAvdAVInfo.e_video_color_space == HDMI_RGB_FULL)
-		pr_debug("[HDMI]HDMI output colorspace = HDMI_RGB_FULL\n");
+		hdmi_print("[HDMI]HDMI output colorspace = HDMI_RGB_FULL\n");
 	else if (_stAvdAVInfo.e_video_color_space == HDMI_YCBCR_444)
-		pr_debug("[HDMI]HDMI output colorspace = HDMI_YCBCR_444\n");
+		hdmi_print("[HDMI]HDMI output colorspace = HDMI_YCBCR_444\n");
 	else if (_stAvdAVInfo.e_video_color_space == HDMI_YCBCR_422)
-		pr_debug("[HDMI]HDMI output colorspace = HDMI_YCBCR_422\n");
+		hdmi_print("[HDMI]HDMI output colorspace = HDMI_YCBCR_422\n");
 	else if (_stAvdAVInfo.e_video_color_space == HDMI_XV_YCC)
-		pr_debug("[HDMI]HDMI output colorspace = HDMI_XV_YCC\n");
+		hdmi_print("[HDMI]HDMI output colorspace = HDMI_XV_YCC\n");
 	else
-		pr_debug("[HDMI]HDMI output colorspace error\n");
+		hdmi_print("[HDMI]HDMI output colorspace error\n");
 
 }
 
 void vShowInforFrame(void)
 {
-	pr_debug
+	hdmi_print
 	    ("====================Audio inforFrame Start ====================================\n");
-	pr_debug("Data Byte (1~5) = 0x%x  0x%x  0x%x  0x%x  0x%x\n", _bAudInfoFm[0], _bAudInfoFm[1],
-		 _bAudInfoFm[2], _bAudInfoFm[3], _bAudInfoFm[4]);
-	pr_debug("CC2~ CC0: 0x%x, %s\n", _bAudInfoFm[0] & 0x07,
-		 cAudChCountStr[_bAudInfoFm[0] & 0x07]);
-	pr_debug("CT3~ CT0: 0x%x, %s\n", (_bAudInfoFm[0] >> 4) & 0x0f,
-		 cAudCodingTypeStr[(_bAudInfoFm[0] >> 4) & 0x0f]);
-	pr_debug("SS1, SS0: 0x%x, %s\n", _bAudInfoFm[1] & 0x03,
-		 cAudSampleSizeStr[_bAudInfoFm[1] & 0x03]);
-	pr_debug("SF2~ SF0: 0x%x, %s\n", (_bAudInfoFm[1] >> 2) & 0x07,
-		 cAudFsStr[(_bAudInfoFm[1] >> 2) & 0x07]);
-	pr_debug("CA7~ CA0: 0x%x, %s\n", _bAudInfoFm[3] & 0xff,
-		 cAudChMapStr[_bAudInfoFm[3] & 0xff]);
-	pr_debug("LSV3~LSV0: %d db\n", (_bAudInfoFm[4] >> 3) & 0x0f);
-	pr_debug("DM_INH: 0x%x ,%s\n", (_bAudInfoFm[4] >> 7) & 0x01,
-		 cAudDMINHStr[(_bAudInfoFm[4] >> 7) & 0x01]);
-	pr_debug
+	hdmi_print("Data Byte (1~5) = 0x%x  0x%x  0x%x  0x%x  0x%x\n", _bAudInfoFm[0],
+		   _bAudInfoFm[1], _bAudInfoFm[2], _bAudInfoFm[3], _bAudInfoFm[4]);
+	hdmi_print("CC2~ CC0: 0x%x, %s\n", _bAudInfoFm[0] & 0x07,
+		   cAudChCountStr[_bAudInfoFm[0] & 0x07]);
+	hdmi_print("CT3~ CT0: 0x%x, %s\n", (_bAudInfoFm[0] >> 4) & 0x0f,
+		   cAudCodingTypeStr[(_bAudInfoFm[0] >> 4) & 0x0f]);
+	hdmi_print("SS1, SS0: 0x%x, %s\n", _bAudInfoFm[1] & 0x03,
+		   cAudSampleSizeStr[_bAudInfoFm[1] & 0x03]);
+	hdmi_print("SF2~ SF0: 0x%x, %s\n", (_bAudInfoFm[1] >> 2) & 0x07,
+		   cAudFsStr[(_bAudInfoFm[1] >> 2) & 0x07]);
+	hdmi_print("CA7~ CA0: 0x%x, %s\n", _bAudInfoFm[3] & 0xff,
+		   cAudChMapStr[_bAudInfoFm[3] & 0xff]);
+	hdmi_print("LSV3~LSV0: %d db\n", (_bAudInfoFm[4] >> 3) & 0x0f);
+	hdmi_print("DM_INH: 0x%x ,%s\n", (_bAudInfoFm[4] >> 7) & 0x01,
+		   cAudDMINHStr[(_bAudInfoFm[4] >> 7) & 0x01]);
+	hdmi_print
 	    ("====================Audio inforFrame End ======================================\n");
 
-	pr_debug("====================AVI inforFrame Start ====================================\n");
-	pr_debug("Data Byte (1~5) = 0x%x  0x%x  0x%x  0x%x  0x%x\n", _bAviInfoFm[0], _bAviInfoFm[1],
-		 _bAviInfoFm[2], _bAviInfoFm[3], _bAviInfoFm[4]);
-	pr_debug("S1,S0: 0x%x, %s\n", _bAviInfoFm[0] & 0x03, cAviScanStr[_bAviInfoFm[0] & 0x03]);
-	pr_debug("B1,S0: 0x%x, %s\n", (_bAviInfoFm[0] >> 2) & 0x03,
-		 cAviBarStr[(_bAviInfoFm[0] >> 2) & 0x03]);
-	pr_debug("A0: 0x%x, %s\n", (_bAviInfoFm[0] >> 4) & 0x01,
-		 cAviActivePresentStr[(_bAviInfoFm[0] >> 4) & 0x01]);
-	pr_debug("Y1,Y0: 0x%x, %s\n", (_bAviInfoFm[0] >> 5) & 0x03,
-		 cAviRgbYcbcrStr[(_bAviInfoFm[0] >> 5) & 0x03]);
-	pr_debug("R3~R0: 0x%x, %s\n", (_bAviInfoFm[1]) & 0x0f,
-		 cAviActiveStr[(_bAviInfoFm[1]) & 0x0f]);
-	pr_debug("M1,M0: 0x%x, %s\n", (_bAviInfoFm[1] >> 4) & 0x03,
-		 cAviAspectStr[(_bAviInfoFm[1] >> 4) & 0x03]);
-	pr_debug("C1,C0: 0x%x, %s\n", (_bAviInfoFm[1] >> 6) & 0x03,
-		 cAviColorimetryStr[(_bAviInfoFm[1] >> 6) & 0x03]);
-	pr_debug("SC1,SC0: 0x%x, %s\n", (_bAviInfoFm[2]) & 0x03,
-		 cAviScaleStr[(_bAviInfoFm[2]) & 0x03]);
-	pr_debug("Q1,Q0: 0x%x, %s\n", (_bAviInfoFm[2] >> 2) & 0x03,
-		 cAviRGBRangeStr[(_bAviInfoFm[2] >> 2) & 0x03]);
+	hdmi_print
+	    ("====================AVI inforFrame Start ====================================\n");
+	hdmi_print("Data Byte (1~5) = 0x%x  0x%x  0x%x  0x%x  0x%x\n", _bAviInfoFm[0],
+		   _bAviInfoFm[1], _bAviInfoFm[2], _bAviInfoFm[3], _bAviInfoFm[4]);
+	hdmi_print("S1,S0: 0x%x, %s\n", _bAviInfoFm[0] & 0x03, cAviScanStr[_bAviInfoFm[0] & 0x03]);
+	hdmi_print("B1,S0: 0x%x, %s\n", (_bAviInfoFm[0] >> 2) & 0x03,
+		   cAviBarStr[(_bAviInfoFm[0] >> 2) & 0x03]);
+	hdmi_print("A0: 0x%x, %s\n", (_bAviInfoFm[0] >> 4) & 0x01,
+		   cAviActivePresentStr[(_bAviInfoFm[0] >> 4) & 0x01]);
+	hdmi_print("Y1,Y0: 0x%x, %s\n", (_bAviInfoFm[0] >> 5) & 0x03,
+		   cAviRgbYcbcrStr[(_bAviInfoFm[0] >> 5) & 0x03]);
+	hdmi_print("R3~R0: 0x%x, %s\n", (_bAviInfoFm[1]) & 0x0f,
+		   cAviActiveStr[(_bAviInfoFm[1]) & 0x0f]);
+	hdmi_print("M1,M0: 0x%x, %s\n", (_bAviInfoFm[1] >> 4) & 0x03,
+		   cAviAspectStr[(_bAviInfoFm[1] >> 4) & 0x03]);
+	hdmi_print("C1,C0: 0x%x, %s\n", (_bAviInfoFm[1] >> 6) & 0x03,
+		   cAviColorimetryStr[(_bAviInfoFm[1] >> 6) & 0x03]);
+	hdmi_print("SC1,SC0: 0x%x, %s\n", (_bAviInfoFm[2]) & 0x03,
+		   cAviScaleStr[(_bAviInfoFm[2]) & 0x03]);
+	hdmi_print("Q1,Q0: 0x%x, %s\n", (_bAviInfoFm[2] >> 2) & 0x03,
+		   cAviRGBRangeStr[(_bAviInfoFm[2] >> 2) & 0x03]);
 	if (((_bAviInfoFm[2] >> 4) & 0x07) <= 1)
-		pr_debug("EC2~EC0: 0x%x, %s\n", (_bAviInfoFm[2] >> 4) & 0x07,
-			 cAviExtColorimetryStr[(_bAviInfoFm[2] >> 4) & 0x07]);
+		hdmi_print("EC2~EC0: 0x%x, %s\n", (_bAviInfoFm[2] >> 4) & 0x07,
+			   cAviExtColorimetryStr[(_bAviInfoFm[2] >> 4) & 0x07]);
 	else
-		pr_debug("EC2~EC0: resevered\n");
-	pr_debug("ITC: 0x%x, %s\n", (_bAviInfoFm[2] >> 7) & 0x01,
-		 cAviItContentStr[(_bAviInfoFm[2] >> 7) & 0x01]);
-	pr_debug("====================AVI inforFrame End ======================================\n");
+		hdmi_print("EC2~EC0: resevered\n");
+	hdmi_print("ITC: 0x%x, %s\n", (_bAviInfoFm[2] >> 7) & 0x01,
+		   cAviItContentStr[(_bAviInfoFm[2] >> 7) & 0x01]);
+	hdmi_print
+	    ("====================AVI inforFrame End ======================================\n");
 
-	pr_debug("====================SPD inforFrame Start ====================================\n");
-	pr_debug("Data Byte (1~8)  = 0x%x  0x%x  0x%x  0x%x  0x%x  0x%x  0x%x  0x%x\n", _bSpdInf[0],
-		 _bSpdInf[1], _bSpdInf[2], _bSpdInf[3], _bSpdInf[4], _bSpdInf[5], _bSpdInf[6],
-		 _bSpdInf[7]);
-	pr_debug("Data Byte (9~16) = 0x%x  0x%x  0x%x  0x%x  0x%x  0x%x  0x%x  0x%x\n", _bSpdInf[8],
-		 _bSpdInf[9], _bSpdInf[10], _bSpdInf[11], _bSpdInf[12], _bSpdInf[13], _bSpdInf[14],
-		 _bSpdInf[15]);
-	pr_debug("Data Byte (17~24)= 0x%x  0x%x  0x%x  0x%x  0x%x  0x%x  0x%x  0x%x\n",
-		 _bSpdInf[16], _bSpdInf[17], _bSpdInf[18], _bSpdInf[19], _bSpdInf[20], _bSpdInf[21],
-		 _bSpdInf[22], _bSpdInf[23]);
-	pr_debug("Data Byte  25    = 0x%x\n", _bSpdInf[24]);
-	pr_debug("Source Device information is %s\n", cSPDDeviceStr[_bSpdInf[24]]);
-	pr_debug("====================SPD inforFrame End ======================================\n");
+	hdmi_print
+	    ("====================SPD inforFrame Start ====================================\n");
+	hdmi_print("Data Byte (1~8)  = 0x%x  0x%x  0x%x  0x%x  0x%x  0x%x  0x%x  0x%x\n",
+		   _bSpdInf[0], _bSpdInf[1], _bSpdInf[2], _bSpdInf[3], _bSpdInf[4], _bSpdInf[5],
+		   _bSpdInf[6], _bSpdInf[7]);
+	hdmi_print("Data Byte (9~16) = 0x%x  0x%x  0x%x  0x%x  0x%x  0x%x  0x%x  0x%x\n",
+		   _bSpdInf[8], _bSpdInf[9], _bSpdInf[10], _bSpdInf[11], _bSpdInf[12], _bSpdInf[13],
+		   _bSpdInf[14], _bSpdInf[15]);
+	hdmi_print("Data Byte (17~24)= 0x%x  0x%x  0x%x  0x%x  0x%x  0x%x  0x%x  0x%x\n",
+		   _bSpdInf[16], _bSpdInf[17], _bSpdInf[18], _bSpdInf[19], _bSpdInf[20],
+		   _bSpdInf[21], _bSpdInf[22], _bSpdInf[23]);
+	hdmi_print("Data Byte  25    = 0x%x\n", _bSpdInf[24]);
+	hdmi_print("Source Device information is %s\n", cSPDDeviceStr[_bSpdInf[24]]);
+	hdmi_print
+	    ("====================SPD inforFrame End ======================================\n");
 
 	if (fgIsAcpEnable()) {
-		pr_debug
+		hdmi_print
 		    ("====================ACP inforFrame Start ====================================\n");
-		pr_debug("Acp type =0x%x\n", _bAcpType);
+		hdmi_print("Acp type =0x%x\n", _bAcpType);
 
 		if (_bAcpType == 0) {
-			pr_debug("Generic Audio\n");
-			pr_debug
+			hdmi_print("Generic Audio\n");
+			hdmi_print
 			    ("Data Byte (1~8)= 0x%x  0x%x  0x%x  0x%x  0x%x  0x%x  0x%x  0x%x\n",
 			     _bAcpData[0], _bAcpData[1], _bAcpData[2], _bAcpData[3], _bAcpData[4],
 			     _bAcpData[5], _bAcpData[6], _bAcpData[7]);
-			pr_debug
+			hdmi_print
 			    ("Data Byte (9~16)= 0x%x  0x%x  0x%x  0x%x  0x%x  0x%x  0x%x  0x%x\n",
 			     _bAcpData[8], _bAcpData[9], _bAcpData[10], _bAcpData[11],
 			     _bAcpData[12], _bAcpData[13], _bAcpData[14], _bAcpData[15]);
 		} else if (_bAcpType == 1) {
-			pr_debug("IEC 60958-Identified Audio\n");
-			pr_debug
+			hdmi_print("IEC 60958-Identified Audio\n");
+			hdmi_print
 			    ("Data Byte (1~8)= 0x%x  0x%x  0x%x  0x%x  0x%x  0x%x  0x%x  0x%x\n",
 			     _bAcpData[0], _bAcpData[1], _bAcpData[2], _bAcpData[3], _bAcpData[4],
 			     _bAcpData[5], _bAcpData[6], _bAcpData[7]);
-			pr_debug
+			hdmi_print
 			    ("Data Byte (9~16)= 0x%x  0x%x  0x%x  0x%x  0x%x  0x%x  0x%x  0x%x\n",
 			     _bAcpData[8], _bAcpData[9], _bAcpData[10], _bAcpData[11],
 			     _bAcpData[12], _bAcpData[13], _bAcpData[14], _bAcpData[15]);
 		} else if (_bAcpType == 2) {
-			pr_debug("DVD Audio\n");
-			pr_debug("DVD-AUdio_TYPE_Dependent Generation = 0x%x\n", _bAcpData[0]);
-			pr_debug("Copy Permission = 0x%x\n", (_bAcpData[1] >> 6) & 0x03);
-			pr_debug("Copy Number = 0x%x\n", (_bAcpData[1] >> 3) & 0x07);
-			pr_debug("Quality = 0x%x\n", (_bAcpData[1] >> 1) & 0x03);
-			pr_debug("Transaction = 0x%x\n", _bAcpData[1] & 0x01);
+			hdmi_print("DVD Audio\n");
+			hdmi_print("DVD-AUdio_TYPE_Dependent Generation = 0x%x\n", _bAcpData[0]);
+			hdmi_print("Copy Permission = 0x%x\n", (_bAcpData[1] >> 6) & 0x03);
+			hdmi_print("Copy Number = 0x%x\n", (_bAcpData[1] >> 3) & 0x07);
+			hdmi_print("Quality = 0x%x\n", (_bAcpData[1] >> 1) & 0x03);
+			hdmi_print("Transaction = 0x%x\n", _bAcpData[1] & 0x01);
 
 		} else if (_bAcpType == 3) {
-			pr_debug("SuperAudio CD\n");
-			pr_debug
+			hdmi_print("SuperAudio CD\n");
+			hdmi_print
 			    ("CCI_1 Byte (1~8)= 0x%x  0x%x  0x%x  0x%x  0x%x  0x%x  0x%x  0x%x\n",
 			     _bAcpData[0], _bAcpData[1], _bAcpData[2], _bAcpData[3], _bAcpData[4],
 			     _bAcpData[5], _bAcpData[6], _bAcpData[7]);
-			pr_debug
+			hdmi_print
 			    ("CCI_1 Byte (9~16)= 0x%x  0x%x  0x%x  0x%x  0x%x  0x%x  0x%x  0x%x\n",
 			     _bAcpData[8], _bAcpData[9], _bAcpData[10], _bAcpData[11],
 			     _bAcpData[12], _bAcpData[13], _bAcpData[14], _bAcpData[15]);
 
 		}
-		pr_debug
+		hdmi_print
 		    ("====================ACP inforFrame End ======================================\n");
 	}
 
 	if (fgIsISRC1Enable()) {
-		pr_debug
+		hdmi_print
 		    ("====================ISRC1 inforFrame Start ====================================\n");
-		pr_debug("Data Byte (1~8)= 0x%x  0x%x  0x%x  0x%x  0x%x  0x%x  0x%x  0x%x\n",
-			 _bIsrc1Data[0], _bIsrc1Data[1], _bIsrc1Data[2], _bIsrc1Data[3],
-			 _bIsrc1Data[4], _bIsrc1Data[5], _bIsrc1Data[6], _bIsrc1Data[7]);
-		pr_debug
+		hdmi_print("Data Byte (1~8)= 0x%x  0x%x  0x%x  0x%x  0x%x  0x%x  0x%x  0x%x\n",
+			   _bIsrc1Data[0], _bIsrc1Data[1], _bIsrc1Data[2], _bIsrc1Data[3],
+			   _bIsrc1Data[4], _bIsrc1Data[5], _bIsrc1Data[6], _bIsrc1Data[7]);
+		hdmi_print
 		    ("====================ISRC1 inforFrame End ======================================\n");
 	}
 
 	if (fgIsISRC2Enable()) {
-		pr_debug
+		hdmi_print
 		    ("====================ISRC2 inforFrame Start ====================================\n");
-		pr_debug("Data Byte (1~8)= 0x%x  0x%x  0x%x  0x%x  0x%x  0x%x  0x%x  0x%x\n",
-			 _bIsrc1Data[8], _bIsrc1Data[9], _bIsrc1Data[10], _bIsrc1Data[11],
-			 _bIsrc1Data[12], _bIsrc1Data[13], _bIsrc1Data[14], _bIsrc1Data[15]);
-		pr_debug
+		hdmi_print("Data Byte (1~8)= 0x%x  0x%x  0x%x  0x%x  0x%x  0x%x  0x%x  0x%x\n",
+			   _bIsrc1Data[8], _bIsrc1Data[9], _bIsrc1Data[10], _bIsrc1Data[11],
+			   _bIsrc1Data[12], _bIsrc1Data[13], _bIsrc1Data[14], _bIsrc1Data[15]);
+		hdmi_print
 		    ("====================ISRC2 inforFrame End ======================================\n");
 	}
 }
 
-u32 u4ReadNValue(void)
+unsigned int u4ReadNValue(void)
 {
 	return _u4NValue;
 }
 
-u32 u4ReadCtsValue(void)
+unsigned int u4ReadCtsValue(void)
 {
-	u32 u4Data;
+	unsigned int u4Data;
 
 	u4Data = bReadByteHdmiGRL(GRL_CTS0) & 0xff;
 	u4Data |= ((bReadByteHdmiGRL(GRL_CTS1) & 0xff) << 8);
@@ -1829,16 +1893,16 @@ u32 u4ReadCtsValue(void)
 
 void vShowHdmiAudioStatus(void)
 {
-	pr_debug("[HDMI]HDMI output audio Channel Number =%d\n",
-		 _stAvdAVInfo.ui1_aud_out_ch_number);
-	pr_debug("[HDMI]HDMI output Audio Fs = %s\n", cHdmiAudFsStr[_stAvdAVInfo.e_hdmi_fs]);
-	pr_debug("[HDMI]HDMI MCLK =%d\n", _stAvdAVInfo.u1HdmiI2sMclk);
-	pr_debug("[HDMI]HDMI output ACR N= %d, CTS = %d\n", u4ReadNValue(), u4ReadCtsValue());
+	hdmi_print("[HDMI]HDMI output audio Channel Number =%d\n",
+		   _stAvdAVInfo.ui1_aud_out_ch_number);
+	hdmi_print("[HDMI]HDMI output Audio Fs = %s\n", cHdmiAudFsStr[_stAvdAVInfo.e_hdmi_fs]);
+	hdmi_print("[HDMI]HDMI MCLK =%d\n", _stAvdAVInfo.u1HdmiI2sMclk);
+	hdmi_print("[HDMI]HDMI output ACR N= %d, CTS = %d\n", u4ReadNValue(), u4ReadCtsValue());
 }
 
 void vCheckDGI1CRC(void)
 {
-	u16 u4Data = 0xffff, i;
+	unsigned short u4Data = 0xffff, i;
 
 	for (i = 0; i < 10; i++) {
 		vWriteHdmiDGIMsk(dgi1_crc_mon_ctrl, c_crc_clr, c_crc_clr);
@@ -1850,18 +1914,18 @@ void vCheckDGI1CRC(void)
 			u4Data = dReadHdmiDGI(dgi1_crc_out) & 0xffff;
 		else {
 			if ((u4Data != (dReadHdmiDGI(dgi1_crc_out) & 0xffff)) || (u4Data == 0)) {
-				pr_debug("[HDMI]number = %d, u4Data = 0x%x\n", i, u4Data);
-				pr_debug("[HDMI]dgi crc error\n");
+				hdmi_print("[HDMI]number = %d, u4Data = 0x%x\n", i, u4Data);
+				hdmi_print("[HDMI]dgi crc error\n");
 				return;
 			}
 		}
 	}
-	pr_debug("[HDMI]dgi crc pass\n");
+	hdmi_print("[HDMI]dgi crc pass\n");
 }
 
 void vCheckHDMICRC(void)
 {
-	u16 u4Data = 0xffff, i;
+	unsigned short u4Data = 0xffff, i;
 
 	for (i = 0; i < 10; i++) {
 		vWriteHdmiGRLMsk(CRC_CTRL, clr_crc_result, clr_crc_result | init_crc);
@@ -1877,29 +1941,30 @@ void vCheckHDMICRC(void)
 			if ((u4Data !=
 			     ((bReadByteHdmiGRL(CRC_RESULT_L) & 0xff) +
 			      ((bReadByteHdmiGRL(CRC_RESULT_H) & 0xff) << 8))) || (u4Data == 0)) {
-				pr_debug("[HDMI]number = %d, u4Data = 0x%x\n", i, u4Data);
-				pr_debug("[HDMI]hdmi crc error\n");
+				hdmi_print("[HDMI]number = %d, u4Data = 0x%x\n", i, u4Data);
+				hdmi_print("[HDMI]hdmi crc error\n");
 				return;
 			}
 		}
 	}
-	pr_debug("[HDMI]hdmi crc pass\n");
+	hdmi_print("[HDMI]hdmi crc pass\n");
 }
 
 void vCheckHDMICLKPIN(void)
 {
-	u32 u4Data, i;
+	unsigned int u4Data, i;
 
 	for (i = 0; i < 5; i++) {
 		vWriteHdmiSYSMsk(HDMI_SYS_FMETER, TRI_CAL | CALSEL, TRI_CAL | CALSEL);
 		vWriteHdmiSYSMsk(HDMI_SYS_FMETER, CLK_EXC, CLK_EXC);
 
-		while (!(dReadHdmiSYS(HDMI_SYS_FMETER) && CAL_OK));
+		while (!(dReadHdmiSYS(HDMI_SYS_FMETER) && CAL_OK))
+			;
 
 		u4Data = ((dReadHdmiSYS(HDMI_SYS_FMETER) & (0xffff0000)) >> 16) * 26000 / 1024;
 
-		pr_debug("[HDMI]hdmi pin clk = %d.%dM\n", (u4Data / 1000),
-			 (u4Data - ((u4Data / 1000) * 1000)));
+		hdmi_print("[HDMI]hdmi pin clk = %d.%dM\n", (u4Data / 1000),
+			   (u4Data - ((u4Data / 1000) * 1000)));
 	}
 }
 

@@ -80,6 +80,8 @@
  *		  with BSD names.
  */
 
+#define pr_fmt(fmt) KBUILD_MODNAME ": " fmt
+
 #include <linux/module.h>
 #include <linux/kernel.h>
 #include <linux/signal.h>
@@ -116,15 +118,6 @@
 #include <linux/security.h>
 #include <linux/freezer.h>
 
-
-#include <linux/uio.h>
-#include <linux/blkdev.h>
-#include <linux/compat.h>
-#include <linux/rtc.h>
-#include <asm/kmap_types.h>
-#include <linux/device.h>
-
-
 struct hlist_head unix_socket_table[2 * UNIX_HASH_SIZE];
 EXPORT_SYMBOL_GPL(unix_socket_table);
 DEFINE_SPINLOCK(unix_table_lock);
@@ -143,17 +136,6 @@ static struct hlist_head *unix_sockets_unbound(void *addr)
 }
 
 #define UNIX_ABSTRACT(sk)	(unix_sk(sk)->addr->hash < UNIX_HASH_SIZE)
-
-
-//for aee interface start
-#define __UNIX_SOCKET_OUTPUT_BUF_SIZE__   3500
-static struct proc_dir_entry *gunix_socket_track_aee_entry = NULL;
-#define UNIX_SOCK_TRACK_AEE_PROCNAME "driver/usktrk_aee"
-#define UNIX_SOCK_TRACK_PROC_AEE_SIZE 3072
-
-static volatile unsigned int unix_sock_track_stop_flag = 0;
-#define unix_peer(sk) (unix_sk(sk)->peer)
-
 
 #ifdef CONFIG_SECURITY_NETWORK
 static void unix_get_secdata(struct scm_cookie *scm, struct sk_buff *skb)
@@ -187,7 +169,7 @@ static inline unsigned int unix_hash_fold(__wsum n)
 	return hash&(UNIX_HASH_SIZE-1);
 }
 
-
+#define unix_peer(sk) (unix_sk(sk)->peer)
 
 static inline int unix_our_peer(struct sock *sk, struct sock *osk)
 {
@@ -323,7 +305,7 @@ static struct sock *unix_find_socket_byinode(struct inode *i)
 		    &unix_socket_table[i->i_ino & (UNIX_HASH_SIZE - 1)]) {
 		struct dentry *dentry = unix_sk(s)->path.dentry;
 
-		if (dentry && dentry->d_inode == i) {
+		if (dentry && d_backing_inode(dentry) == i) {
 			sock_hold(s);
 			goto found;
 		}
@@ -497,8 +479,8 @@ static void unix_sock_destructor(struct sock *sk)
 	WARN_ON(!sk_unhashed(sk));
 	WARN_ON(sk->sk_socket);
 	if (!sock_flag(sk, SOCK_DEAD)) {
-		#ifdef CONFIG_MTK_NET_LOGGING 
-		printk(KERN_INFO "[mtk_net][unix]Attempt to release alive unix socket: %p\n", sk);
+		 #ifdef CONFIG_MTK_NET_LOGGING
+		pr_debug("[mtk_net][unix]Attempt to release alive unix socket: %p\n", sk);
 		#endif
 		return;
 	}
@@ -510,10 +492,9 @@ static void unix_sock_destructor(struct sock *sk)
 	local_bh_disable();
 	sock_prot_inuse_add(sock_net(sk), sk->sk_prot, -1);
 	local_bh_enable();
-    #ifdef UNIX_REFCNT_DEBUG
-	printk(KERN_DEBUG "[mtk_net][unix]UNIX %p is destroyed, %ld are still alive.\n", sk,
-		atomic_long_read(&unix_nr_socks));
-    #endif
+#ifdef UNIX_REFCNT_DEBUG
+	pr_debug("[mtk_net][unix]UNIX %p is destroyed, %ld are still alive.\n", sk, atomic_long_read(&unix_nr_socks));
+#endif
 }
 
 static void unix_release_sock(struct sock *sk, int embrion)
@@ -635,7 +616,6 @@ out_unlock:
 	unix_state_unlock(sk);
 	put_pid(old_pid);
 out:
-   
 	return err;
 }
 
@@ -919,7 +899,7 @@ static struct sock *unix_find_other(struct net *net,
 		err = kern_path(sunname->sun_path, LOOKUP_FOLLOW, &path);
 		if (err)
 			goto fail;
-		inode = path.dentry->d_inode;
+		inode = d_backing_inode(path.dentry);
 		err = inode_permission(inode, MAY_WRITE);
 		if (err)
 			goto put_fail;
@@ -980,7 +960,7 @@ static int unix_mknod(const char *sun_path, umode_t mode, struct path *res)
 	 */
 	err = security_path_mknod(&path, dentry, mode, 0);
 	if (!err) {
-		err = vfs_mknod(path.dentry->d_inode, dentry, mode, 0);
+		err = vfs_mknod(d_inode(path.dentry), dentry, mode, 0);
 		if (!err) {
 			res->mnt = mntget(path.mnt);
 			res->dentry = dget(dentry);
@@ -1035,8 +1015,7 @@ static int unix_bind(struct socket *sock, struct sockaddr *uaddr, int addr_len)
 	atomic_set(&addr->refcnt, 1);
 
 	if (sun_path[0]) {
-		struct path path;      
-
+		struct path path;
 		umode_t mode = S_IFSOCK |
 		       (SOCK_INODE(sock)->i_mode & ~current_umask());
 		err = unix_mknod(sun_path, mode, &path);
@@ -1047,7 +1026,7 @@ static int unix_bind(struct socket *sock, struct sockaddr *uaddr, int addr_len)
 			goto out_up;
 		}
 		addr->hash = UNIX_HASH_SIZE;
-		hash = path.dentry->d_inode->i_ino & (UNIX_HASH_SIZE-1);
+		hash = d_backing_inode(path.dentry)->i_ino & (UNIX_HASH_SIZE-1);
 		spin_lock(&unix_table_lock);
 		u->path = path;
 		list = &unix_socket_table[hash];
@@ -1073,7 +1052,6 @@ out_unlock:
 out_up:
 	mutex_unlock(&u->readlock);
 out:
- 
 	return err;
 }
 
@@ -1113,7 +1091,6 @@ static int unix_dgram_connect(struct socket *sock, struct sockaddr *addr,
 	int err;
 
 	if (addr->sa_family != AF_UNSPEC) {
-     
 		err = unix_mkname(sunaddr, alen, &hash);
 		if (err < 0)
 			goto out;
@@ -1170,29 +1147,65 @@ restart:
 		unix_peer(sk) = other;
 		unix_state_double_unlock(sk, other);
 	}
-	
-#ifdef CONFIG_MTK_NET_LOGGING 
-    if((SOCK_INODE(sock)!= NULL) && (sunaddr != NULL) && (other->sk_socket != NULL) && (SOCK_INODE(other->sk_socket) != NULL))
-    {
-	       printk(KERN_INFO "[mtk_net][socket]unix_dgram_connect[%lu]:connect [%s] other[%lu]\n",SOCK_INODE(sock)->i_ino,sunaddr->sun_path,SOCK_INODE(other->sk_socket)->i_ino);
-	  }
-#endif 
-            
+
+#ifdef CONFIG_MTK_NET_LOGGING
+	if ((SOCK_INODE(sock) != NULL) && (sunaddr != NULL) && (other != NULL) && (other->sk_socket != NULL) &&
+	     (SOCK_INODE(other->sk_socket) != NULL)) {
+		if (!strstr(sunaddr->sun_path, "logdw")) {
+			pr_info("[mtk_net][socket]unix_dgram_connect[%lu]:connect [%s] other:[%lu]\n",
+				SOCK_INODE(sock)->i_ino, sunaddr->sun_path, SOCK_INODE(other->sk_socket)->i_ino);
+		}
+	}
+#endif
+
 	return 0;
 
 out_unlock:
 	unix_state_double_unlock(sk, other);
 	sock_put(other);
 out:
-     
 	return err;
 }
+
+#ifdef CONFIG_MTK_NET_LOGGING
+struct wait_for_peer_info_t {
+	char *process;
+	int pid;
+	unsigned long long when;
+};
+
+static void print_wait_peer_sock_info(unsigned long data)
+{
+	struct wait_for_peer_info_t *wait_info = (struct wait_for_peer_info_t *)data;
+	unsigned long long time = jiffies - wait_info->when;
+
+	/*Compatible 32bit projet and 64 bit project*/
+	do_div(time, HZ);
+	pr_info("----------------------wait for peer block info-----------------------\n");
+	pr_info("[mtk_net][sock]sockdbg %s[%d] is blocking because wait for peer more than %lld sec\n",
+		wait_info->process, wait_info->pid, time);
+}
+#endif
 
 static long unix_wait_for_peer(struct sock *other, long timeo)
 {
 	struct unix_sock *u = unix_sk(other);
 	int sched;
 	DEFINE_WAIT(wait);
+
+#ifdef CONFIG_MTK_NET_LOGGING
+	struct timer_list wait_peer_timer;
+	struct wait_for_peer_info_t wait_sk_info;
+
+	wait_sk_info.pid = current->pid;
+	wait_sk_info.process = current->comm;
+	wait_sk_info.when = jiffies;
+	init_timer_on_stack(&wait_peer_timer);
+	wait_peer_timer.function = print_wait_peer_sock_info;
+	wait_peer_timer.expires = jiffies + 10*HZ;
+	wait_peer_timer.data = (unsigned long)&wait_sk_info;
+	add_timer(&wait_peer_timer);
+#endif
 
 	prepare_to_wait_exclusive(&u->peer_wait, &wait, TASK_INTERRUPTIBLE);
 
@@ -1206,6 +1219,11 @@ static long unix_wait_for_peer(struct sock *other, long timeo)
 		timeo = schedule_timeout(timeo);
 
 	finish_wait(&u->peer_wait, &wait);
+#ifdef CONFIG_MTK_NET_LOGGING
+	del_timer(&wait_peer_timer);
+	destroy_timer_on_stack(&wait_peer_timer);
+#endif
+
 	return timeo;
 }
 
@@ -1357,7 +1375,7 @@ restart:
 	sk->sk_state	= TCP_ESTABLISHED;
 	sock_hold(newsk);
 
-	smp_mb__after_atomic_inc();	/* sock_hold() does an atomic_inc() */
+	smp_mb__after_atomic();	/* sock_hold() does an atomic_inc() */
 	unix_peer(sk)	= newsk;
 
 	unix_state_unlock(sk);
@@ -1367,17 +1385,22 @@ restart:
 	__skb_queue_tail(&other->sk_receive_queue, skb);
 	spin_unlock(&other->sk_receive_queue.lock);
 	unix_state_unlock(other);
-	
-	#ifdef CONFIG_MTK_NET_LOGGING 
-	if((SOCK_INODE(sock)!= NULL) && (sunaddr != NULL) && (other->sk_socket != NULL) && (SOCK_INODE(other->sk_socket) != NULL))
-  {
-	  printk(KERN_INFO "[mtk_net][socket]unix_stream_connect[%lu ]: connect [%s] other[%lu] \n",SOCK_INODE(sock)->i_ino,sunaddr->sun_path,SOCK_INODE(other->sk_socket)->i_ino);
-	}
-  #endif 
 
-	other->sk_data_ready(other, 0);
+#ifdef CONFIG_MTK_NET_LOGGING
+	if ((SOCK_INODE(sock) != NULL) && (sunaddr != NULL) && (other->sk_socket != NULL) &&
+		(SOCK_INODE(other->sk_socket) != NULL)) {
+			unsigned long sk_ino = SOCK_INODE(sock)->i_ino;
+			unsigned long other_ino = SOCK_INODE(other->sk_socket)->i_ino;
+
+			if (!strstr(sunaddr->sun_path, "property_service") && !strstr(sunaddr->sun_path, "fwmarkd")) {
+				pr_info("[mtk_net][socket]unix_stream_connect[%lu ]: connect [%s] other[%lu]\n",
+					sk_ino, sunaddr->sun_path, other_ino);
+			}
+	}
+#endif
+
+	other->sk_data_ready(other);
 	sock_put(other);
-       
 	return 0;
 
 out_unlock:
@@ -1390,7 +1413,6 @@ out:
 		unix_release_sock(newsk, 0);
 	if (other)
 		sock_put(other);
-    
 	return err;
 }
 
@@ -1442,7 +1464,7 @@ static int unix_accept(struct socket *sock, struct socket *newsock, int flags)
 	/* If socket state is TCP_LISTEN it cannot change (for now...),
 	 * so that no locks are necessary.
 	 */
-    
+
 	skb = skb_recv_datagram(sk, 0, flags&O_NONBLOCK, &err);
 	if (!skb) {
 		/* This means receive shutdown. */
@@ -1461,11 +1483,9 @@ static int unix_accept(struct socket *sock, struct socket *newsock, int flags)
 	unix_sock_inherit_flags(sock, newsock);
 	sock_graft(tsk, newsock);
 	unix_state_unlock(tsk);
-    
 	return 0;
 
 out:
-    
 	return err;
 }
 
@@ -1627,7 +1647,7 @@ static int unix_dgram_sendmsg(struct kiocb *kiocb, struct socket *sock,
 	struct sock *sk = sock->sk;
 	struct net *net = sock_net(sk);
 	struct unix_sock *u = unix_sk(sk);
-	struct sockaddr_un *sunaddr = msg->msg_name;
+	DECLARE_SOCKADDR(struct sockaddr_un *, sunaddr, msg->msg_name);
 	struct sock *other = NULL;
 	int namelen = 0; /* fake GCC */
 	int err;
@@ -1671,13 +1691,18 @@ static int unix_dgram_sendmsg(struct kiocb *kiocb, struct socket *sock,
 	if (len > sk->sk_sndbuf - 32)
 		goto out;
 
-	if (len > SKB_MAX_ALLOC)
+	if (len > SKB_MAX_ALLOC) {
 		data_len = min_t(size_t,
 				 len - SKB_MAX_ALLOC,
 				 MAX_SKB_FRAGS * PAGE_SIZE);
+		data_len = PAGE_ALIGN(data_len);
+
+		BUILD_BUG_ON(SKB_MAX_ALLOC < PAGE_SIZE);
+	}
 
 	skb = sock_alloc_send_pskb(sk, len - data_len, data_len,
-				   msg->msg_flags & MSG_DONTWAIT, &err);
+				   msg->msg_flags & MSG_DONTWAIT, &err,
+				   PAGE_ALLOC_COSTLY_ORDER);
 	if (skb == NULL)
 		goto out;
 
@@ -1736,6 +1761,7 @@ restart_locked:
 		if (unix_peer(sk) == other) {
 			unix_peer(sk) = NULL;
 			unix_dgram_peer_wake_disconnect_wakeup(sk, other);
+
 			unix_state_unlock(sk);
 
 			unix_dgram_disconnected(sk, other);
@@ -1805,10 +1831,9 @@ restart_locked:
 	if (max_level > unix_sk(other)->recursion_level)
 		unix_sk(other)->recursion_level = max_level;
 	unix_state_unlock(other);
-	other->sk_data_ready(other, len);
+	other->sk_data_ready(other);
 	sock_put(other);
 	scm_destroy(siocb->scm);
-    
 	return len;
 
 out_unlock:
@@ -1821,10 +1846,13 @@ out:
 	if (other)
 		sock_put(other);
 	scm_destroy(siocb->scm);
-      
 	return err;
 }
 
+/* We use paged skbs for stream sockets, and limit occupancy to 32768
+ * bytes, and a minimun of a full page.
+ */
+#define UNIX_SKB_FRAGS_SZ (PAGE_SIZE << get_order(32768))
 
 static int unix_stream_sendmsg(struct kiocb *kiocb, struct socket *sock,
 			       struct msghdr *msg, size_t len)
@@ -1838,10 +1866,10 @@ static int unix_stream_sendmsg(struct kiocb *kiocb, struct socket *sock,
 	struct scm_cookie tmp_scm;
 	bool fds_sent = false;
 	int max_level;
+	int data_len;
 
 	if (NULL == siocb->scm)
 		siocb->scm = &tmp_scm;
-		
 	wait_for_unix_gc();
 	err = scm_send(sock, msg, siocb->scm, false);
 	if (err < 0)
@@ -1865,40 +1893,23 @@ static int unix_stream_sendmsg(struct kiocb *kiocb, struct socket *sock,
 		goto pipe_err;
 
 	while (sent < len) {
-		/*
-		 *	Optimisation for the fact that under 0.01% of X
-		 *	messages typically need breaking up.
-		 */
-
-		size = len-sent;
+		size = len - sent;
 
 		/* Keep two messages in the pipe so it schedules better */
-		if (size > ((sk->sk_sndbuf >> 1) - 64))
-			size = (sk->sk_sndbuf >> 1) - 64;
+		size = min_t(int, size, (sk->sk_sndbuf >> 1) - 64);
 
-		if (size > SKB_MAX_ALLOC)
-			size = SKB_MAX_ALLOC;
+		/* allow fallback to order-0 allocations */
+		size = min_t(int, size, SKB_MAX_HEAD(0) + UNIX_SKB_FRAGS_SZ);
 
-		/*
-		 *	Grab a buffer
-		 */
+		data_len = max_t(int, 0, size - SKB_MAX_HEAD(0));
 
-		skb = sock_alloc_send_skb(sk, size, msg->msg_flags&MSG_DONTWAIT,
-					  &err);
-		
+		data_len = min_t(size_t, size, PAGE_ALIGN(data_len));
 
-		if (skb == NULL)
+		skb = sock_alloc_send_pskb(sk, size - data_len, data_len,
+					   msg->msg_flags & MSG_DONTWAIT, &err,
+					   get_order(UNIX_SKB_FRAGS_SZ));
+		if (!skb)
 			goto out_err;
-
-		/*
-		 *	If you pass two values to the sock_alloc_send_skb
-		 *	it tries to grab the large buffer with GFP_NOFS
-		 *	(which can fail easily), and if it fails grab the
-		 *	fallback size buffer which is under a page and will
-		 *	succeed. [Alan]
-		 */
-		size = min_t(int, size, skb_tailroom(skb));
-
 
 		/* Only send the fds in the first buffer */
 		err = unix_scm_to_skb(siocb->scm, skb, !fds_sent);
@@ -1909,7 +1920,11 @@ static int unix_stream_sendmsg(struct kiocb *kiocb, struct socket *sock,
 		max_level = err + 1;
 		fds_sent = true;
 
-		err = memcpy_fromiovec(skb_put(skb, size), msg->msg_iov, size);
+		skb_put(skb, size - data_len);
+		skb->data_len = data_len;
+		skb->len = size;
+		err = skb_copy_datagram_from_iovec(skb, 0, msg->msg_iov,
+						   sent, size);
 		if (err) {
 			kfree_skb(skb);
 			goto out_err;
@@ -1918,32 +1933,26 @@ static int unix_stream_sendmsg(struct kiocb *kiocb, struct socket *sock,
 		unix_state_lock(other);
 
 		if (sock_flag(other, SOCK_DEAD) ||
-		    (other->sk_shutdown & RCV_SHUTDOWN))
-		{
-                    if( other->sk_socket )
-                    {
-                        if(sk->sk_socket)
-                        {
-                
-                         #ifdef CONFIG_MTK_NET_LOGGING 
-                         printk(KERN_INFO " [mtk_net][unix]: sendmsg[%lu:%lu]:peer close\n" ,SOCK_INODE(sk->sk_socket)->i_ino,SOCK_INODE(other->sk_socket)->i_ino);
-				         #endif
-		         }
-		         else{
-				   	    #ifdef CONFIG_MTK_NET_LOGGING 
-				        printk(KERN_INFO " [mtk_net][unix]: sendmsg[null:%lu]:peer close\n" ,SOCK_INODE(other->sk_socket)->i_ino);
-				        #endif
-		         }        
-
-		    }
-		    else	
-					{
-						#ifdef CONFIG_MTK_NET_LOGGING 	
-				        printk(KERN_INFO " [mtk_net][unix]: sendmsg:peer close \n" );
-				        #endif
+			(other->sk_shutdown & RCV_SHUTDOWN)) {
+			if (other->sk_socket) {
+				if (sk->sk_socket) {
+#ifdef CONFIG_MTK_NET_LOGGING
+					pr_debug(" [mtk_net][unix]: sendmsg[%lu:%lu]:peer close\n",
+						 SOCK_INODE(sk->sk_socket)->i_ino,
+						 SOCK_INODE(other->sk_socket)->i_ino);
+#endif
+				} else {
+#ifdef CONFIG_MTK_NET_LOGGING
+					pr_debug(" [mtk_net][unix]: sendmsg[null:%lu]:peer close\n",
+						 SOCK_INODE(other->sk_socket)->i_ino);
+#endif
 				}
-		   		
-          
+
+			} else {
+#ifdef CONFIG_MTK_NET_LOGGING
+				pr_debug("[mtk_net][unix]: sendmsg:peer close\n");
+#endif
+			}
 			goto pipe_err_free;
 		}
 
@@ -1952,7 +1961,7 @@ static int unix_stream_sendmsg(struct kiocb *kiocb, struct socket *sock,
 		if (max_level > unix_sk(other)->recursion_level)
 			unix_sk(other)->recursion_level = max_level;
 		unix_state_unlock(other);
-		other->sk_data_ready(other, size);
+		other->sk_data_ready(other);
 		sent += size;
 	}
 
@@ -1971,7 +1980,6 @@ pipe_err:
 out_err:
 	scm_destroy(siocb->scm);
 	siocb->scm = NULL;
-        
 	return sent ? : err;
 }
 
@@ -2113,7 +2121,6 @@ out_free:
 out_unlock:
 	mutex_unlock(&u->readlock);
 out:
-      
 	return err;
 }
 
@@ -2153,6 +2160,11 @@ static long unix_stream_data_wait(struct sock *sk, long timeo,
 	return timeo;
 }
 
+static unsigned int unix_skb_len(const struct sk_buff *skb)
+{
+	return skb->len - UNIXCB(skb).consumed;
+}
+
 static int unix_stream_recvmsg(struct kiocb *iocb, struct socket *sock,
 			       struct msghdr *msg, size_t size,
 			       int flags)
@@ -2161,7 +2173,7 @@ static int unix_stream_recvmsg(struct kiocb *iocb, struct socket *sock,
 	struct scm_cookie tmp_scm;
 	struct sock *sk = sock->sk;
 	struct unix_sock *u = unix_sk(sk);
-	struct sockaddr_un *sunaddr = msg->msg_name;
+	DECLARE_SOCKADDR(struct sockaddr_un *, sunaddr, msg->msg_name);
 	int copied = 0;
 	int noblock = flags & MSG_DONTWAIT;
 	int check_creds = 0;
@@ -2169,8 +2181,7 @@ static int unix_stream_recvmsg(struct kiocb *iocb, struct socket *sock,
 	int err = 0;
 	long timeo;
 	int skip;
-	struct sock * other = unix_peer(sk);
-
+	struct sock *other  = unix_peer(sk);
 	err = -EINVAL;
 	if (sk->sk_state != TCP_ESTABLISHED)
 		goto out;
@@ -2192,6 +2203,11 @@ static int unix_stream_recvmsg(struct kiocb *iocb, struct socket *sock,
 	}
 
 	mutex_lock(&u->readlock);
+
+	if (flags & MSG_PEEK)
+		skip = sk_peek_offset(sk, flags);
+	else
+		skip = 0;
 
 	do {
 		int chunk;
@@ -2216,26 +2232,29 @@ again:
 			err = sock_error(sk);
 			if (err)
 				goto unlock;
-			if (sk->sk_shutdown & RCV_SHUTDOWN)
-			{
-                            if(sk && sk->sk_socket )
-                            {
-				   if(other && other->sk_socket ){
-				   	#ifdef CONFIG_MTK_NET_LOGGING 
-				   	
-                     printk(KERN_INFO " [mtk_net][unix]: recvmsg[%lu:%lu]:exit read due to peer shutdown  \n" ,SOCK_INODE(sk->sk_socket)->i_ino,SOCK_INODE(other->sk_socket)->i_ino);
-				   #endif
-				   }else{				   
-				   	#ifdef CONFIG_MTK_NET_LOGGING 				   
-                     printk(KERN_INFO "[mtk_net][unix]: recvmsg[%lu:null]:exit read due to peer shutdown  \n" ,SOCK_INODE(sk->sk_socket)->i_ino);
-                     #endif
-				   }
-				 }
-			    else{	
-					#ifdef CONFIG_MTK_NET_LOGGING 
-				   printk(KERN_INFO " [mtk_net][unix]: recvmsg: exit read due to peer shutdown \n" );
-				   #endif
-			    }
+			if (sk->sk_shutdown & RCV_SHUTDOWN) {
+				if (sk && sk->sk_socket) {
+					if (other && other->sk_socket) {
+#ifdef CONFIG_MTK_NET_LOGGING
+						unsigned long sk_ino = SOCK_INODE(sk->sk_socket)->i_ino;
+						unsigned long other_ino = SOCK_INODE(other->sk_socket)->i_ino;
+
+						pr_debug(" [mtk_net][unix]: recvmsg[%lu:%lu]:exit read due to peer shutdown\n",
+							 sk_ino, other_ino);
+#endif
+					} else {
+#ifdef CONFIG_MTK_NET_LOGGING
+						unsigned long sk_ino = SOCK_INODE(sk->sk_socket)->i_ino;
+
+						pr_debug("[mtk_net][unix]: recvmsg[%lu:null]:exit read due to peer shutdown\n",
+							 sk_ino);
+#endif
+					}
+				} else {
+#ifdef CONFIG_MTK_NET_LOGGING
+					pr_debug("[mtk_net][unix]: recvmsg: exit read due to peer shutdown\n");
+#endif
+				}
 				goto unlock;
 			}
 			unix_state_unlock(sk);
@@ -2245,29 +2264,29 @@ again:
 			mutex_unlock(&u->readlock);
 
 			timeo = unix_stream_data_wait(sk, timeo, last);
-                        if (!timeo)
-                        {
-                            if(sk && sk->sk_socket )
-                            {
-                                if(other && other->sk_socket ){
-				   	#ifdef CONFIG_MTK_NET_LOGGING 
-                     printk(KERN_INFO " [mtk_net][unix]: recvmsg[%lu:%lu]:exit read due to timeout  \n" ,SOCK_INODE(sk->sk_socket)->i_ino,SOCK_INODE(other->sk_socket)->i_ino);
-				   #endif
-				   }else{				   
-				   	#ifdef CONFIG_MTK_NET_LOGGING 				   
-                     printk(KERN_INFO " [mtk_net][unix]: recvmsg[%lu:null]:exit read due to timeout  \n" ,SOCK_INODE(sk->sk_socket)->i_ino);
-                     #endif
-				    }			  
-		           }
-			   else	
-					{
-						#ifdef CONFIG_MTK_NET_LOGGING 	
-				  printk(KERN_INFO " [mtk_net][unix]: recvmsg:exit read due to timeout \n" );
-				  #endif
-				}
-		   		  
-			 }
+			if (!timeo) {
+				if (sk && sk->sk_socket) {
+					if (other && other->sk_socket) {
+#ifdef CONFIG_MTK_NET_LOGGING
+						unsigned long other_ino = SOCK_INODE(other->sk_socket)->i_ino;
+						unsigned long sk_ino = SOCK_INODE(sk->sk_socket)->i_ino;
 
+			pr_debug("[mtk_net][unix]: recvmsg[%lu:%lu]:exit read due to timeout\n", sk_ino, other_ino);
+#endif
+					} else {
+#ifdef CONFIG_MTK_NET_LOGGING
+
+			unsigned long sk_ino = SOCK_INODE(sk->sk_socket)->i_ino;
+
+			pr_debug("[mtk_net][unix]: recvmsg[%lu:null]:exit read due to timeout\n", sk_ino);
+#endif
+					}
+				} else {
+#ifdef CONFIG_MTK_NET_LOGGING
+					pr_debug("[mtk_net][unix]: recvmsg:exit read due to timeout\n");
+#endif
+				}
+			}
 			if (signal_pending(current)) {
 				err = sock_intr_errno(timeo);
 				goto out;
@@ -2280,9 +2299,8 @@ again:
 			break;
 		}
 
-		skip = sk_peek_offset(sk, flags);
-		while (skip >= skb->len) {
-			skip -= skb->len;
+		while (skip >= unix_skb_len(skb)) {
+			skip -= unix_skb_len(skb);
 			last = skb;
 			skb = skb_peek_next(skb, &sk->sk_receive_queue);
 			if (!skb)
@@ -2309,8 +2327,9 @@ again:
 			sunaddr = NULL;
 		}
 
-		chunk = min_t(unsigned int, skb->len - skip, size);
-		if (memcpy_toiovec(msg->msg_iov, skb->data + skip, chunk)) {
+		chunk = min_t(unsigned int, unix_skb_len(skb) - skip, size);
+		if (skb_copy_datagram_iovec(skb, UNIXCB(skb).consumed + skip,
+					    msg->msg_iov, chunk)) {
 			if (copied == 0)
 				copied = -EFAULT;
 			break;
@@ -2320,14 +2339,14 @@ again:
 
 		/* Mark read part of skb as used */
 		if (!(flags & MSG_PEEK)) {
-			skb_pull(skb, chunk);
+			UNIXCB(skb).consumed += chunk;
 
 			sk_peek_offset_bwd(sk, chunk);
 
 			if (UNIXCB(skb).fp)
 				unix_detach_fds(siocb->scm, skb);
 
-			if (skb->len)
+			if (unix_skb_len(skb))
 				break;
 
 			skb_unlink(skb, &sk->sk_receive_queue);
@@ -2341,14 +2360,12 @@ again:
 			if (UNIXCB(skb).fp)
 				siocb->scm->fp = scm_fp_dup(UNIXCB(skb).fp);
 
-			if (skip) {
-				sk_peek_offset_fwd(sk, chunk);
-				skip -= chunk;
-			}
+			sk_peek_offset_fwd(sk, chunk);
 
 			if (UNIXCB(skb).fp)
 				break;
 
+			skip = 0;
 			last = skb;
 			unix_state_lock(sk);
 			skb = skb_peek_next(skb, &sk->sk_receive_queue);
@@ -2362,7 +2379,6 @@ again:
 	mutex_unlock(&u->readlock);
 	scm_recv(sock, msg, siocb->scm, flags);
 out:
-  
 	return copied ? : err;
 }
 
@@ -2424,7 +2440,7 @@ long unix_inq_len(struct sock *sk)
 	if (sk->sk_type == SOCK_STREAM ||
 	    sk->sk_type == SOCK_SEQPACKET) {
 		skb_queue_walk(&sk->sk_receive_queue, skb)
-			amount += skb->len;
+			amount += unix_skb_len(skb);
 	} else {
 		skb = skb_peek(&sk->sk_receive_queue);
 		if (skb)
@@ -2531,17 +2547,12 @@ static unsigned int unix_dgram_poll(struct file *file, struct socket *sock,
 			mask |= POLLHUP;
 		/* connection hasn't started yet? */
 		if (sk->sk_state == TCP_SYN_SENT)
-    {
-        
 			return mask;
-	  }
-  }
+	}
 
 	/* No write status requested, avoid expensive OUT tests. */
 	if (!(poll_requested_events(wait) & (POLLWRBAND|POLLWRNORM|POLLOUT)))
-  {     
 		return mask;
-  }
 
 	writable = unix_writable(sk);
 	if (writable) {
@@ -2642,6 +2653,85 @@ static void unix_seq_stop(struct seq_file *seq, void *v)
 	spin_unlock(&unix_table_lock);
 }
 
+#ifdef CONFIG_MTK_NET_LOGGING
+static int unix_seq_show(struct seq_file *seq, void *v)
+{
+	if (v == SEQ_START_TOKEN)
+		seq_puts(seq,
+			 "Num       RefCount Protocol Flags    Type St    Inode PeerNode Path  PeerPath\n");
+	else {
+		struct sock *s = v;
+		struct unix_sock *u = unix_sk(s);
+
+		unix_state_lock(s);
+		if (u->peer != NULL) {
+			seq_printf(seq, "%pK: %08X %08X %08X %04X %02X %5lu %5lu",
+				   s,
+				   atomic_read(&s->sk_refcnt),
+				   0,
+				   s->sk_state == TCP_LISTEN ? __SO_ACCEPTCON : 0,
+				   s->sk_type,
+				   s->sk_socket ?
+				   (s->sk_state == TCP_ESTABLISHED ? SS_CONNECTED : SS_UNCONNECTED) :
+				   (s->sk_state == TCP_ESTABLISHED ? SS_CONNECTING : SS_DISCONNECTING),
+				   sock_i_ino(s),
+				   sock_i_ino(u->peer));
+		} else {
+			seq_printf(seq, "%pK: %08X %08X %08X %04X %02X %5lu %d",
+				   s,
+				   atomic_read(&s->sk_refcnt),
+				   0,
+				   s->sk_state == TCP_LISTEN ? __SO_ACCEPTCON : 0,
+				   s->sk_type,
+				   s->sk_socket ?
+				   (s->sk_state == TCP_ESTABLISHED ? SS_CONNECTED : SS_UNCONNECTED) :
+				   (s->sk_state == TCP_ESTABLISHED ? SS_CONNECTING : SS_DISCONNECTING),
+				   sock_i_ino(s),
+				   0);
+			}
+			if (u->addr) {
+				int i, len;
+
+				seq_putc(seq, ' ');
+				i = 0;
+				len = u->addr->len - sizeof(short);
+				if (!UNIX_ABSTRACT(s)) {
+					len--;
+				} else {
+					seq_putc(seq, '@');
+					i++;
+				}
+				for ( ; i < len; i++)
+					seq_putc(seq, u->addr->name->sun_path[i]);
+			}
+
+			if (u->peer != NULL) {
+				struct unix_sock *pu = unix_sk(u->peer);
+
+				if (pu->addr) {
+					int a, length;
+
+					seq_putc(seq, ' ');
+					seq_putc(seq, '*');
+					a = 0;
+					length = pu->addr->len - sizeof(short);
+					if (!UNIX_ABSTRACT(u->peer)) {
+							length--;
+					} else {
+							seq_putc(seq, '@');
+							a++;
+				}
+				for ( ; a < length; a++)
+						seq_putc(seq, pu->addr->name->sun_path[a]);
+				}
+}
+
+			unix_state_unlock(s);
+			seq_putc(seq, '\n');
+		}
+		return 0;
+}
+#else
 static int unix_seq_show(struct seq_file *seq, void *v)
 {
 
@@ -2685,6 +2775,7 @@ static int unix_seq_show(struct seq_file *seq, void *v)
 
 	return 0;
 }
+#endif
 
 static const struct seq_operations unix_seq_ops = {
 	.start  = unix_seq_start,
@@ -2754,8 +2845,7 @@ static int __init af_unix_init(void)
 
 	rc = proto_register(&unix_proto, 1);
 	if (rc != 0) {
-		printk(KERN_CRIT "%s: Cannot create unix_sock SLAB cache!\n",
-		       __func__);
+		pr_debug("%s: Cannot create unix_sock SLAB cache!\n", __func__);
 		goto out;
 	}
 

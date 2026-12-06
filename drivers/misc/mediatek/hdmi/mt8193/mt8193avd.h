@@ -1,6 +1,19 @@
+/*
+ * Copyright (C) 2015 MediaTek Inc.
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License version 2 as
+ * published by the Free Software Foundation.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ */
+
 #ifndef __mt8193avd_h__
 #define __mt8193avd_h__
-#ifdef CONFIG_MTK_MT8193_HDMI_SUPPORT
+#ifdef HDMI_MT8193_SUPPORT
 
 #include <linux/interrupt.h>
 #include <linux/i2c.h>
@@ -12,7 +25,9 @@
 #include <linux/input.h>
 #include <linux/workqueue.h>
 #include <linux/kobject.h>
+#ifdef CONFIG_HAS_EARLYSUSPEND
 #include <linux/earlysuspend.h>
+#endif
 #include <linux/platform_device.h>
 #include <asm/atomic.h>
 #include <linux/init.h>
@@ -24,7 +39,6 @@
 #include <linux/byteorder/generic.h>
 #include <linux/interrupt.h>
 #include <linux/time.h>
-#include <linux/rtpm_prio.h>
 #include <linux/dma-mapping.h>
 #include <linux/syscalls.h>
 #include <linux/reboot.h>
@@ -33,10 +47,9 @@
 #include <linux/string.h>
 #include <linux/completion.h>
 
-
 #include "hdmi_drv.h"
 
-typedef enum {
+enum _AV_D_HDMI_DRV_SET_TYPE_T {
 	HDMI_SET_VIDEO_RES_CHG = 1,
 	HDMI_SET_AUDIO_OUT_CHANNEL,
 	HDMI_SET_AUDIO_OUTPUT_TYPE,
@@ -58,11 +71,11 @@ typedef enum {
 	HDMI_SET_VIDEO_SHARPNESS,
 	HDMI_SET_TMDS,
 	HDMI_SENT_GCP
-} AV_D_HDMI_DRV_SET_TYPE_T;
-
+};
+#define AV_D_HDMI_DRV_SET_TYPE_T enum _AV_D_HDMI_DRV_SET_TYPE_T
 
 extern void av_hdmiset(AV_D_HDMI_DRV_SET_TYPE_T e_set_type, const void *pv_set_info,
-		       u8 z_set_info_len);
+		       unsigned char z_set_info_len);
 
 #endif
 #endif

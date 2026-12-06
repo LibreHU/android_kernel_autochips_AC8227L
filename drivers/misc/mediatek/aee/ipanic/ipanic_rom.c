@@ -1,32 +1,53 @@
+/*
+ * Copyright (C) 2015 MediaTek Inc.
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License version 2 as
+ * published by the Free Software Foundation.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ */
+
 #include <linux/kernel.h>
-#include <linux/stacktrace.h>
 #include <linux/slab.h>
 #include <linux/mm.h>
 #include <asm/memory.h>
 #include <asm/cacheflush.h>
 #include <linux/kdebug.h>
 #include <linux/module.h>
-#include <linux/mrdump.h>
-#include <linux/mtk_ram_console.h>
+#include <linux/sizes.h>
+#include <mrdump.h>
+#include <mt-plat/mtk_ram_console.h>
 #include <mach/wd_api.h>
+#include <linux/reboot.h>
 #include "ipanic.h"
-
-#define MAX_STACK_TRACE_DEPTH 32
-unsigned long ipanic_stack_entries[MAX_STACK_TRACE_DEPTH];
+#include "../mrdump/mrdump_private.h"
+#include <asm/system_misc.h>
 
 static u32 ipanic_iv = 0xaabbccdd;
 static spinlock_t ipanic_lock;
 struct ipanic_ops *ipanic_ops;
 typedef int (*fn_next) (void *data, unsigned char *buffer, size_t sz_buf);
+static int ipanic_mrdump_flag = 1;
 static bool ipanic_enable = 1;
-static char ipanic_task_info[PAGE_SIZE];
 
-extern void mrdump_mini_per_cpu_regs(int cpu, struct pt_regs *regs);
-extern void mrdump_mini_ke_cpu_regs(struct pt_regs *regs);
-extern void mrdump_mini_add_misc(unsigned long addr, unsigned long size, unsigned long start, char *name);
-extern void mrdump_mini_ipanic_done(void);
+int __weak ipanic_atflog_buffer(void *data, unsigned char *buffer, size_t sz_buf)
+{
+	return 0;
+}
 
-int __weak ipanic_atflog_buffer(void *data, unsigned char *buffer, size_t sz_buf) {
+int __weak has_mt_dump_support(void)
+{
+	pr_notice("%s: no mt_dump support!\n", __func__);
+	return 0;
+}
+
+int __weak panic_dump_disp_log(void *data, unsigned char *buffer, size_t sz_buf)
+{
+	pr_notice("%s: weak function\n", __func__);
 	return 0;
 }
 
@@ -35,9 +56,9 @@ void ipanic_block_scramble(u8 *buf, int buflen)
 {
 	int i;
 	u32 *p = (u32 *) buf;
-	for (i = 0; i < buflen; i += 4, p++) {
+
+	for (i = 0; i < buflen; i += 4, p++)
 		*p = *p ^ ipanic_iv;
-	}
 }
 #else
 void ipanic_block_scramble(u8 *buf, int buflen)
@@ -49,6 +70,7 @@ static void ipanic_kick_wdt(void)
 {
 	int res = 0;
 	struct wd_api *wd_api = NULL;
+
 	res = get_wd_api(&wd_api);
 	if (res == 0)
 		wd_api->wd_restart(WD_TYPE_NOLOCK);
@@ -63,84 +85,32 @@ void register_ipanic_ops(struct ipanic_ops *ops)
 
 struct aee_oops *ipanic_oops_copy(void)
 {
-	if (ipanic_ops) {
+	if (ipanic_ops)
 		return ipanic_ops->oops_copy();
-	} else {
+	else
 		return NULL;
-	}
 }
 EXPORT_SYMBOL(ipanic_oops_copy);
 
 void ipanic_oops_free(struct aee_oops *oops, int erase)
 {
-	if (ipanic_ops) {
+	if (ipanic_ops)
 		ipanic_ops->oops_free(oops, erase);
-	}
 }
 EXPORT_SYMBOL(ipanic_oops_free);
 
-static int ipanic_alog_buffer(void *data, unsigned char *buffer, size_t sz_buf);
-
 static int ipanic_current_task_info(void *data, unsigned char *buffer, size_t sz_buf)
 {
-	struct stack_trace trace;
-	int i, plen;
-	struct task_struct *tsk;
-	struct aee_process_info *cur_proc;
-	struct pt_regs *regs = (struct pt_regs *)data;
-
-	if (!virt_addr_valid(current_thread_info()))
-		return -1;
-	tsk = current_thread_info()->task;
-	if (!virt_addr_valid(tsk))
-		return -1;
-	cur_proc = (struct aee_process_info *)ipanic_task_info;
-	memset(cur_proc, 0, sizeof(struct aee_process_info));
-
-	/* Grab kernel task stack trace */
-	trace.nr_entries = 0;
-	trace.max_entries = MAX_STACK_TRACE_DEPTH;
-	trace.entries = ipanic_stack_entries;
-	trace.skip = 8;
-	save_stack_trace_tsk(tsk, &trace);
-	/* Skip the entries -  ipanic_save_current_tsk_info/save_stack_trace_tsk */
-	for (i = 0; i < trace.nr_entries; i++) {
-		int off = strlen(cur_proc->backtrace);
-		int plen = AEE_BACKTRACE_LENGTH - off;
-		if (plen > 16) {
-			snprintf(cur_proc->backtrace + off, plen, "[<%p>] %pS\n",
-				 (void *)ipanic_stack_entries[i], (void *)ipanic_stack_entries[i]);
-		}
-	}
-	if (regs) {
-		cur_proc->ke_frame.pc = (__u64) regs->reg_pc;
-		cur_proc->ke_frame.lr = (__u64) regs->reg_lr;
-	} else {
-		/* in case panic() is called without die */
-		/* Todo: a UT for this */
-		cur_proc->ke_frame.pc = ipanic_stack_entries[0];
-		cur_proc->ke_frame.lr = ipanic_stack_entries[1];
-	}
-	snprintf(cur_proc->ke_frame.pc_symbol, AEE_SZ_SYMBOL_S, "[<%p>] %pS",
-		 (void *)(unsigned long) cur_proc->ke_frame.pc, (void *)(unsigned long) cur_proc->ke_frame.pc);
-	snprintf(cur_proc->ke_frame.lr_symbol, AEE_SZ_SYMBOL_L, "[<%p>] %pS",
-		 (void *)(unsigned long) cur_proc->ke_frame.lr, (void *)(unsigned long) cur_proc->ke_frame.lr);
-	/* Current panic user tasks */
-	plen = 0;
-	while (tsk && (tsk->pid != 0) && (tsk->pid != 1)) {
-		/* FIXME: Check overflow ? */
-		plen += snprintf(cur_proc->process_path + plen, AEE_PROCESS_NAME_LENGTH,
-				 "[%s, %d]", tsk->comm, tsk->pid);
-		tsk = tsk->real_parent;
-	}
-	mrdump_mini_add_misc((unsigned long)cur_proc, sizeof(struct aee_process_info), 0, "PROC_CUR_TSK");
-	memcpy(buffer, cur_proc, sizeof(struct aee_process_info));
-	return sizeof(struct aee_process_info);
+	return mrdump_task_info(buffer, sz_buf);
 }
 
-#ifdef CONFIG_MTK_MMPROFILE_SUPPORT
-extern unsigned int MMProfileGetDumpSize(void);
-extern void MMProfileGetDumpBuffer(unsigned int Start, unsigned int *pAddr, unsigned int *pSize);
+static int ipanic_save_modules_info(void *data, unsigned char *buffer, size_t sz_buf)
+{
+	return mrdump_modules_info(buffer, sz_buf);
+}
+
+/*#ifdef CONFIG_MTK_MMPROFILE_SUPPORT*/
+#ifdef CONFIG_MMPROFILE
 static int ipanic_mmprofile(void *data, unsigned char *buffer, size_t sz_buf)
 {
 	int errno = 0;
@@ -157,7 +127,7 @@ static int ipanic_mmprofile(void *data, unsigned char *buffer, size_t sz_buf)
 		}
 	}
 
-	MMProfileGetDumpBuffer(index, &pbuf, &bufsize);
+	MMProfileGetDumpBuffer(index, (unsigned long *)&pbuf, &bufsize);
 	if (bufsize == 0) {
 		errno = 0;
 	} else if (bufsize > sz_buf) {
@@ -171,32 +141,31 @@ static int ipanic_mmprofile(void *data, unsigned char *buffer, size_t sz_buf)
 }
 #endif
 
-const ipanic_dt_op_t ipanic_dt_ops[] = {
+const struct ipanic_dt_op ipanic_dt_ops[] = {
 	{"IPANIC_HEADER", 0, NULL},
 	{"SYS_KERNEL_LOG", __LOG_BUF_LEN, ipanic_klog_buffer},
 	{"SYS_WDT_LOG", WDT_LOG_LEN, ipanic_klog_buffer},
-#ifdef CONFIG_MTK_WQ_DEBUG
-	{"SYS_WQ_LOG", WQ_LOG_LEN, ipanic_klog_buffer},
-#else
 	{"SYS_WQ_LOG", 0, NULL},
-#endif
 	{"reserved", 0, NULL},
 	{"reserved", 0, NULL},
 	{"PROC_CUR_TSK", sizeof(struct aee_process_info), ipanic_current_task_info},
 	{"_exp_detail.txt", OOPS_LOG_LEN, ipanic_klog_buffer},
 	{"SYS_MINI_RDUMP", MRDUMP_MINI_BUF_SIZE, NULL},	/* 8 */
-#ifdef CONFIG_MTK_MMPROFILE_SUPPORT
+/*#ifdef CONFIG_MTK_MMPROFILE_SUPPORT*/
+#ifdef CONFIG_MMPROFILE
 	{"SYS_MMPROFILE", IPANIC_MMPROFILE_LIMIT, ipanic_mmprofile},
 #else
 	{"SYS_MMPROFILE", 0, NULL},
 #endif
-	{"SYS_MAIN_LOG_RAW", __MAIN_BUF_SIZE, ipanic_alog_buffer},
-	{"SYS_SYSTEM_LOG_RAW", __SYSTEM_BUF_SIZE, ipanic_alog_buffer},
-	{"SYS_EVENTS_LOG_RAW", __EVENTS_BUF_SIZE, ipanic_alog_buffer},
-	{"SYS_RADIO_LOG_RAW", __RADIO_BUF_SIZE, ipanic_alog_buffer},
+	{"reserved", 0, NULL},
+	{"reserved", 0, NULL},
+	{"reserved", 0, NULL},
+	{"reserved", 0, NULL},
 	{"SYS_LAST_LOG", LAST_LOG_LEN, ipanic_klog_buffer},
 	{"SYS_ATF_LOG", ATF_LOG_SIZE, ipanic_atflog_buffer},
-	{"reserved", 0, NULL},	/* 16 */
+	{"SYS_DISP_LOG", DISP_LOG_SIZE, panic_dump_disp_log},	/* 16 */
+	{"SYS_MODULES_INFO", MODULES_INFO_BUF_SIZE, ipanic_save_modules_info},	/* 17 */
+	{"SYS_HANG_DETECT_RAW", SZ_1M, NULL},
 	{"reserved", 0, NULL},
 	{"reserved", 0, NULL},
 	{"reserved", 0, NULL},
@@ -214,8 +183,8 @@ const ipanic_dt_op_t ipanic_dt_ops[] = {
 	{"reserved", 0, NULL},
 };
 
-static const char IPANIC_DT_STR[][16] =
-    { "Undefined", "kernel log", "main log", "system log", "radio log" };
+static const char IPANIC_DT_STR[][16] = {"XXXXXXXXX", "XXXXXXXXXX",
+	"XXXXXXXX", "XXXXXXXXXX", "XXXXXXXXX" };
 static const char IPANIC_ERR_MSG[][16] = { "unaligned", "blk alignment" };
 
 static struct ipanic_header ipanic_hdr, *iheader;
@@ -229,22 +198,13 @@ static int ipanic_memory_buffer(void *data, unsigned char *buffer, size_t sz_buf
 	unsigned long start = mem->kstart;
 	unsigned long end = mem->kend;
 	unsigned long pos = mem->pos;
-	if (pos > end || pos < start) {
+
+	if (pos > end || pos < start)
 		return -1;
-	}
 	sz_real = (end - pos) > sz_buf ? sz_buf : (end - pos);
 	memcpy(buffer, (void *)pos, sz_real);
 	mem->pos += sz_real;
 	return sz_real;
-}
-
-static int ipanic_alog_buffer(void *data, unsigned char *buffer, size_t sz_buf)
-{
-	int rc;
-	rc = panic_dump_android_log(buffer, sz_buf, (unsigned long)data);
-	if (rc < 0)
-		rc = -1;
-	return rc;
 }
 
 inline int ipanic_func_write(fn_next next, void *data, int off, int total, int encrypt)
@@ -253,11 +213,22 @@ inline int ipanic_func_write(fn_next next, void *data, int off, int total, int e
 	size_t size;
 	int start = off;
 	struct ipanic_header *iheader = ipanic_header();
-	unsigned char *ipanic_buffer = (unsigned char *)(unsigned long)iheader->buf;
-	size_t sz_ipanic_buffer = iheader->bufsize;
-	size_t blksize = iheader->blksize;
-	int many = total > iheader->bufsize;
+	unsigned char *ipanic_buffer = NULL;
+	size_t sz_ipanic_buffer = (size_t)0;
+	size_t blksize = (size_t)0;
+	int many = 0;
+
 	LOGV("off[%x], encrypt[%d]\n", off, encrypt);
+
+	if (iheader == NULL) {
+		LOGW("%s: unexpected ipanic header null\n", __func__);
+		return -5;
+	}
+
+	ipanic_buffer = (unsigned char *)(unsigned long)iheader->buf;
+	sz_ipanic_buffer = iheader->bufsize;
+	blksize = iheader->blksize;
+	many = total > iheader->bufsize;
 
 	if (off & (blksize - 1))
 		return -2;	/*invalid offset, not block aligned */
@@ -276,11 +247,10 @@ inline int ipanic_func_write(fn_next next, void *data, int off, int total, int e
 		}
 		if (encrypt)
 			ipanic_block_scramble(ipanic_buffer, size);
-		if (size != sz_ipanic_buffer) {
+		if (size != sz_ipanic_buffer)
 			memset(ipanic_buffer + size, 0, sz_ipanic_buffer - size);
-		}
 		LOGV("%x@%x\n", size, off);
-		
+
 		if (ipanic_enable)
 			errno = ipanic_write_size(ipanic_buffer, off, ALIGN(size, blksize));
 		else
@@ -311,38 +281,61 @@ inline int ipanic_mem_write(void *buf, int off, int len, int encrypt)
 
 static int ipanic_header_to_sd(struct ipanic_data_header *header)
 {
-	int errno;
+	int errno = 0;
+	int first_write = 0;
 	struct ipanic_header *ipanic_hdr = ipanic_header();
+
+	if (ipanic_hdr == NULL) {
+		LOGW("%s: unexpected ipanic header null\n", __func__);
+		return -5;
+	}
+
+	if (!ipanic_hdr->datas)
+		first_write = 1;
 	if (header) {
 		ipanic_hdr->datas |= (0x1 < header->type);
 		header->valid = 1;
 	}
-	if (ipanic_hdr->dhblk == 0 || header == NULL)
+	if (ipanic_hdr->dhblk == 0 || header == NULL || first_write == 1)
 		errno = ipanic_mem_write(ipanic_hdr, 0, sizeof(struct ipanic_header), 0);
-	else
+	if (ipanic_hdr->dhblk && header)
 		errno =
 		    ipanic_mem_write(header, header->offset - ipanic_hdr->dhblk,
 				     sizeof(struct ipanic_data_header), 0);
 
-	if (IS_ERR(ERR_PTR(errno))) {
+	if (IS_ERR(ERR_PTR(errno)))
 		LOGW("%s: failed[%x-%d]\n", __func__, header ? header->type : 0, errno);
-	}
 	return errno;
 }
 
 static int ipanic_data_is_valid(int dt)
 {
 	struct ipanic_header *ipanic_hdr = ipanic_header();
-	struct ipanic_data_header *dheader = &ipanic_hdr->data_hdr[dt];
+	struct ipanic_data_header *dheader = NULL;
+
+	if (ipanic_hdr == NULL) {
+		LOGW("%s: unexpected ipanic header null\n", __func__);
+		return 0;
+	}
+
+	dheader = &ipanic_hdr->data_hdr[dt];
 	return (dheader->valid == 1);
 }
 
 int ipanic_data_to_sd(int dt, void *data)
 {
 	int errno = 0;
-	int (*next) (void *data, unsigned char *buffer, size_t sz_buf);
+	int (*next)(void *data, unsigned char *buffer, size_t sz_buf);
 	struct ipanic_header *ipanic_hdr = ipanic_header();
-	struct ipanic_data_header *dheader = &ipanic_hdr->data_hdr[dt];
+	struct ipanic_data_header *dheader = NULL;
+
+	if (ipanic_hdr == NULL) {
+		LOGW("%s: unexpected ipanic header null\n", __func__);
+		return -5;
+	}
+
+	dheader = &ipanic_hdr->data_hdr[dt];
+
 	if (!ipanic_dt_active(dt) || dheader->valid == 1)
 		return -4;
 
@@ -378,8 +371,12 @@ void ipanic_mrdump_mini(AEE_REBOOT_MODE reboot_mode, const char *msg, ...)
 	if (ipanic_data_is_valid(IPANIC_DT_MINI_RDUMP))
 		return;
 
-	va_start(ap, msg);
 	ipanic_hdr = ipanic_header();
+	if (ipanic_hdr == NULL) {
+		LOGW("%s: unexpected ipanic header null\n", __func__);
+		return;
+	}
+	va_start(ap, msg);
 	sd_offset = ipanic_hdr->data_hdr[IPANIC_DT_MINI_RDUMP].offset;
 	dheader = &ipanic_hdr->data_hdr[IPANIC_DT_MINI_RDUMP];
 	ret = mrdump_mini_create_oops_dump(reboot_mode, ipanic_mem_write, sd_offset, msg, ap);
@@ -390,16 +387,51 @@ void ipanic_mrdump_mini(AEE_REBOOT_MODE reboot_mode, const char *msg, ...)
 	}
 }
 
+static int ipanic_hang_detect(void)
+{
+	int ret;
+	struct ipanic_header *ipanic_hdr = NULL;
+	loff_t sd_offset = 0;
+	struct ipanic_data_header *dheader;
+	unsigned long bufferaddr = 0;
+	unsigned long hang_size = 0;
+	unsigned long dummystart = 0;
+
+	if (ipanic_data_is_valid(IPANIC_DT_HANG_DETECT))
+		return 0;
+
+	ipanic_hdr = ipanic_header();
+	if (ipanic_hdr == NULL) {
+		LOGW("%s: unexpected ipanic header null\n", __func__);
+		return -1;
+	}
+
+	sd_offset = ipanic_hdr->data_hdr[IPANIC_DT_HANG_DETECT].offset;
+	dheader = &ipanic_hdr->data_hdr[IPANIC_DT_HANG_DETECT];
+
+	get_hang_detect_buffer(&bufferaddr, &hang_size, &dummystart);
+	LOGW("%s: addr:%lx, size:%lx\n", __func__, bufferaddr, hang_size);
+	if (bufferaddr == 0 || hang_size == 0 || hang_size > SZ_1M)
+		return -1;
+	ret = ipanic_mem_write((void *)bufferaddr, sd_offset, hang_size, 1);
+	if (!IS_ERR(ERR_PTR(ret))) {
+		dheader->used = ret;
+		ipanic_header_to_sd(dheader);
+	}
+	return ret;
+}
+
 void *ipanic_data_from_sd(struct ipanic_data_header *dheader, int encrypt)
 {
 	void *data;
+
 	data = ipanic_read_size(dheader->offset, dheader->used);
 	if (data != 0 && encrypt != 0)
 		ipanic_block_scramble((unsigned char *)data, dheader->used);
 	return data;
 }
 
-struct ipanic_header *ipanic_header_from_sd(void)
+struct ipanic_header *ipanic_header_from_sd(unsigned int offset, unsigned int magic)
 {
 	struct ipanic_data_header *dheader;
 	int dt;
@@ -408,15 +440,16 @@ struct ipanic_header *ipanic_header_from_sd(void)
 	struct ipanic_header *header;
 	struct ipanic_data_header dheader_header = {
 		.type = IPANIC_DT_HEADER,
-		.offset = 0,
+		.offset = offset,
 		.used = sizeof(struct ipanic_header),
 	};
 	header = (struct ipanic_header *)ipanic_data_from_sd(&dheader_header, 0);
 	if (IS_ERR_OR_NULL((void *)header)) {
 		LOGD("read header failed[%ld]\n", PTR_ERR((void *)header));
 		header = NULL;
-	} else if (header->magic != AEE_IPANIC_MAGIC) {
+	} else if (header->magic != magic) {
 		LOGD("no ipanic data[%x]\n", header->magic);
+		kfree(header);
 		header = NULL;
 		ipanic_erase();
 	} else {
@@ -439,10 +472,10 @@ struct aee_oops *ipanic_oops_from_sd(void)
 	struct ipanic_data_header *dheader;
 	char *data;
 	int i;
-	hdr = ipanic_header_from_sd();
-	if (hdr == NULL) {
+
+	hdr = ipanic_header_from_sd(0, AEE_IPANIC_MAGIC);
+	if (hdr == NULL)
 		return NULL;
-	}
 
 	oops = aee_oops_create(AE_DEFECT_FATAL, AE_KE, IPANIC_MODULE_TAG);
 	if (oops == NULL) {
@@ -452,9 +485,8 @@ struct aee_oops *ipanic_oops_from_sd(void)
 
 	for (i = IPANIC_DT_HEADER + 1; i < IPANIC_DT_RESERVED31; i++) {
 		dheader = &hdr->data_hdr[i];
-		if (dheader->valid == 0) {
+		if (dheader->valid == 0)
 			continue;
-		}
 		data = ipanic_data_from_sd(dheader, 1);
 		if (data) {
 			switch (i) {
@@ -482,7 +514,7 @@ struct aee_oops *ipanic_oops_from_sd(void)
 				oops->android_radio_len = dheader->used;
 				break;
 			case IPANIC_DT_CURRENT_TSK:
-				memcpy(oops->process_path, data, sizeof(struct aee_process_info));
+				memcpy(oops->process_path, data, AEE_PROCESS_NAME_LENGTH - 1);
 				break;
 			case IPANIC_DT_MMPROFILE:
 				oops->mmprofile = data;
@@ -499,18 +531,38 @@ struct aee_oops *ipanic_oops_from_sd(void)
 	return oops;
 }
 
+static void ipanic_mrdump_once_control(AEE_REBOOT_MODE reboot_mode, struct pt_regs *regs , const char *msg)
+{
+	if (ipanic_mrdump_flag) {
+		ipanic_mrdump_flag = 0;
+		__mrdump_create_oops_dump(reboot_mode, regs, msg);
+	}
+}
+
 int ipanic(struct notifier_block *this, unsigned long event, void *ptr)
 {
 	struct ipanic_data_header *dheader;
 	struct kmsg_dumper dumper;
-    ipanic_atf_log_rec_t atf_log = {ATF_LOG_SIZE, 0, 0};
+	struct ipanic_atf_log_rec atf_log = { ATF_LOG_SIZE, 0, 0 };
+	void *data = NULL;
 	int dt;
 	int errno;
-	struct ipanic_header *ipanic_hdr = ipanic_header();
+	struct ipanic_header *ipanic_hdr;
+	struct pt_regs saved_regs;
+
+	memset(&dumper, 0x0, sizeof(struct kmsg_dumper));
 	aee_rr_rec_fiq_step(AEE_FIQ_STEP_KE_IPANIC_START);
+	aee_rr_rec_exp_type(2);
 	bust_spinlocks(1);
+	mrdump_mini_save_regs(&saved_regs);
+	ipanic_mrdump_once_control(AEE_REBOOT_MODE_KERNEL_PANIC, &saved_regs, "Kernel Panic");
 	spin_lock_irq(&ipanic_lock);
 	aee_disable_api();
+	mrdump_mini_ke_cpu_regs(NULL);
+	__inner_flush_dcache_all();
+	if (!has_mt_dump_support())
+		aee_exception_reboot();
+	ipanic_mrdump_mini(AEE_REBOOT_MODE_KERNEL_PANIC, "kernel PANIC");
 	if (!ipanic_data_is_valid(IPANIC_DT_KERNEL_LOG)) {
 		ipanic_klog_region(&dumper);
 		errno = ipanic_data_to_sd(IPANIC_DT_KERNEL_LOG, &dumper);
@@ -522,33 +574,37 @@ int ipanic(struct notifier_block *this, unsigned long event, void *ptr)
 	if (errno == -1)
 		aee_nested_printf("$");
 	ipanic_data_to_sd(IPANIC_DT_CURRENT_TSK, 0);
+	ipanic_data_to_sd(IPANIC_DT_MODULES_INFO, NULL);
 	/* kick wdt after save the most critical infos */
 	ipanic_kick_wdt();
-	ipanic_data_to_sd(IPANIC_DT_MAIN_LOG, (void *)1);
-	ipanic_data_to_sd(IPANIC_DT_SYSTEM_LOG, (void *)4);
-	ipanic_data_to_sd(IPANIC_DT_EVENTS_LOG, (void *)2);
-	ipanic_data_to_sd(IPANIC_DT_RADIO_LOG, (void *)3);
 	aee_wdt_dump_info();
 	ipanic_klog_region(&dumper);
 	ipanic_data_to_sd(IPANIC_DT_WDT_LOG, &dumper);
 #ifdef CONFIG_MTK_WQ_DEBUG
-	mt_dump_wq_debugger();
+	if (aee_rr_curr_exp_type() != 1)
+		wq_debug_dump();
 #endif
 	ipanic_klog_region(&dumper);
 	ipanic_data_to_sd(IPANIC_DT_WQ_LOG, &dumper);
 	ipanic_data_to_sd(IPANIC_DT_MMPROFILE, 0);
 	ipanic_data_to_sd(IPANIC_DT_ATF_LOG, &atf_log);
+	ipanic_data_to_sd(IPANIC_DT_DISP_LOG, data);
+	ipanic_hang_detect();
 	errno = ipanic_header_to_sd(0);
 	if (!IS_ERR(ERR_PTR(errno)))
 		mrdump_mini_ipanic_done();
 	ipanic_klog_region(&dumper);
 	ipanic_data_to_sd(IPANIC_DT_LAST_LOG, &dumper);
 	LOGD("ipanic done^_^");
+	ipanic_hdr = ipanic_header();
+	if (ipanic_hdr == NULL) {
+		LOGW("%s: unexpected ipanic header null\n", __func__);
+		return NOTIFY_DONE;
+	}
 	for (dt = IPANIC_DT_HEADER + 1; dt < IPANIC_DT_RESERVED31; dt++) {
 		dheader = &ipanic_hdr->data_hdr[dt];
-		if (dheader->valid) {
+		if (dheader->valid)
 			LOGD("%s[%x@%x],", dheader->name, dheader->used, dheader->offset);
-		}
 	}
 	LOGD("^_^\n");
 	aee_rr_rec_fiq_step(AEE_FIQ_STEP_KE_IPANIC_DONE);
@@ -560,31 +616,44 @@ void ipanic_recursive_ke(struct pt_regs *regs, struct pt_regs *excp_regs, int cp
 {
 	int errno;
 	struct kmsg_dumper dumper;
+	struct pt_regs saved_regs;
+
 	aee_nested_printf("minidump\n");
+	aee_rr_rec_exp_type(3);
 	bust_spinlocks(1);
-	flush_cache_all();
+	if (excp_regs != NULL) {
+		ipanic_mrdump_once_control(AEE_REBOOT_MODE_NESTED_EXCEPTION, excp_regs, "Kernel NestedPanic");
+	} else if (regs != NULL) {
+		aee_nested_printf("previous excp_regs NULL\n");
+		ipanic_mrdump_once_control(AEE_REBOOT_MODE_NESTED_EXCEPTION, regs, "Kernel NestedPanic");
+	} else {
+		aee_nested_printf("both NULL\n");
+		mrdump_mini_save_regs(&saved_regs);
+		ipanic_mrdump_once_control(AEE_REBOOT_MODE_NESTED_EXCEPTION, &saved_regs, "Kernel NestedPanic");
+	}
+	__inner_flush_dcache_all();
 #ifdef __aarch64__
-	cpu_cache_off();
+	__disable_dcache();
 #else
 	cpu_proc_fin();
 #endif
 	mrdump_mini_ke_cpu_regs(excp_regs);
 	mrdump_mini_per_cpu_regs(cpu, regs);
-	flush_cache_all();
+	__inner_flush_dcache_all();
+	if (!has_mt_dump_support())
+		aee_exception_reboot();
 	ipanic_mrdump_mini(AEE_REBOOT_MODE_NESTED_EXCEPTION, "Nested Panic");
 
 	ipanic_data_to_sd(IPANIC_DT_CURRENT_TSK, 0);
 	ipanic_kick_wdt();
+	memset(&dumper, 0x0, sizeof(struct kmsg_dumper));
 	ipanic_klog_region(&dumper);
 	ipanic_data_to_sd(IPANIC_DT_KERNEL_LOG, &dumper);
+	ipanic_data_to_sd(IPANIC_DT_MODULES_INFO, NULL);
+	ipanic_hang_detect();
 	errno = ipanic_header_to_sd(0);
 	if (!IS_ERR(ERR_PTR(errno)))
 		mrdump_mini_ipanic_done();
-	if (ipanic_dt_active(IPANIC_DT_RAM_DUMP)) {
-		aee_nested_printf("RAMDUMP.\n");
-		__mrdump_create_oops_dump(AEE_REBOOT_MODE_NESTED_EXCEPTION, excp_regs,
-					  "Nested Panic");
-	}
 	bust_spinlocks(0);
 }
 EXPORT_SYMBOL(ipanic_recursive_ke);
@@ -594,6 +663,7 @@ struct ipanic_header *ipanic_header(void)
 	int i;
 	struct ipanic_data_header *dheader;
 	int next_offset;
+
 	if (iheader)
 		return iheader;
 	iheader = &ipanic_hdr;
@@ -617,7 +687,7 @@ struct ipanic_header *ipanic_header(void)
 		dheader->type = i;
 		dheader->valid = 0;
 		dheader->used = 0;
-		strncpy(dheader->name, ipanic_dt_ops[i].string, 32);
+		strncpy(dheader->name, ipanic_dt_ops[i].string, 31);
 		if (ipanic_dt_active(i) && ipanic_dt_ops[i].size) {
 			dheader->encrypt = ipanic_dt_encrypt(i);
 			dheader->offset = next_offset + iheader->dhblk;
@@ -635,7 +705,6 @@ struct ipanic_header *ipanic_header(void)
 			dheader->total = 0;
 		}
 	}
-	ipanic_header_to_sd(0);
 	return iheader;
 }
 EXPORT_SYMBOL(ipanic_header);
@@ -652,21 +721,51 @@ static int ipanic_die(struct notifier_block *self, unsigned long cmd, void *ptr)
 {
 	struct kmsg_dumper dumper;
 	struct die_args *dargs = (struct die_args *)ptr;
+
+	print_modules();
+	aee_rr_rec_exp_type(2);
+	aee_rr_rec_fiq_step(AEE_FIQ_STEP_KE_IPANIC_DIE);
 	aee_disable_api();
 
-	aee_rr_rec_fiq_step(AEE_FIQ_STEP_KE_IPANIC_DIE);
+	if (aee_rr_curr_exp_type() == 1)
+		ipanic_mrdump_once_control(AEE_REBOOT_MODE_WDT, dargs->regs, "WDT/HWT");
+	else
+		ipanic_mrdump_once_control(AEE_REBOOT_MODE_KERNEL_OOPS, dargs->regs, "Kernel Oops");
+
+	__show_regs(dargs->regs);
+	dump_stack();
+	aee_rr_rec_scp();
+#ifdef CONFIG_SCHED_DEBUG
+	if (aee_rr_curr_exp_type() == 1)
+		sysrq_sched_debug_show_at_AEE();
+#endif
+#ifdef CONFIG_MTK_WQ_DEBUG
+	if (aee_rr_curr_exp_type() != 1)
+		wq_debug_dump();
+#endif
+
 	mrdump_mini_ke_cpu_regs(dargs->regs);
-	flush_cache_all();
+	__disable_dcache__inner_flush_dcache_L1__inner_flush_dcache_L2();
 
-	/* No return if mrdump is enable */
-	aee_kdump_reboot(AEE_REBOOT_MODE_KERNEL_OOPS, "Kernel Oops");
+#if defined(CONFIG_MTK_MLC_NAND_SUPPORT) || defined(CONFIG_MTK_TLC_NAND_SUPPORT)
+	LOGE("MLC/TLC project, disable ipanic flow\n");
+	ipanic_enable = 0; /*for mlc/tlc nand project, only enable lk flow*/
+#endif
 
-	smp_send_stop();
+	if (!has_mt_dump_support())
+		aee_exception_reboot();
 
+	/* kick wdt to reduce timeout risk */
+	ipanic_kick_wdt();
 	ipanic_mrdump_mini(AEE_REBOOT_MODE_KERNEL_PANIC, "kernel Oops");
+	/* kick wdt after save the most critical infos */
+	ipanic_kick_wdt();
+	memset(&dumper, 0x0, sizeof(struct kmsg_dumper));
 	ipanic_klog_region(&dumper);
 	ipanic_data_to_sd(IPANIC_DT_KERNEL_LOG, &dumper);
 	ipanic_data_to_sd(IPANIC_DT_CURRENT_TSK, dargs->regs);
+	ipanic_data_to_sd(IPANIC_DT_MODULES_INFO, NULL);
+	ipanic_hang_detect();
 	return NOTIFY_DONE;
 }
 
@@ -686,6 +785,9 @@ static struct notifier_block die_blk = {
 int __init aee_ipanic_init(void)
 {
 	spin_lock_init(&ipanic_lock);
+
+	mrdump_init();
+
 	atomic_notifier_chain_register(&panic_notifier_list, &panic_blk);
 	register_die_notifier(&die_blk);
 	register_ipanic_ops(&ipanic_oops_ops);
@@ -694,6 +796,7 @@ int __init aee_ipanic_init(void)
 	LOGI("ipanic: startup, partition assgined %s\n", AEE_IPANIC_PLABEL);
 	return 0;
 }
-module_init(aee_ipanic_init);
+
+arch_initcall(aee_ipanic_init);
 
 module_param(ipanic_enable, bool, S_IRUGO | S_IWUSR);

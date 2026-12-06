@@ -1,11 +1,22 @@
+/*
+ * Copyright (C) 2015 MediaTek Inc.
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License version 2 as
+ * published by the Free Software Foundation.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ */
+
 
 #ifndef __mt8193table_h__
 #define __mt8193table_h__
-#ifdef CONFIG_MTK_MT8193_HDMI_SUPPORT
+#ifdef HDMI_MT8193_SUPPORT
 
-
-
-typedef enum {
+enum HDMI_VIDEO_RESOLUTION {
 	HDMI_VIDEO_720x480p_60Hz = 0,	/* 0 */
 	HDMI_VIDEO_720x576p_50Hz,	/* 1 */
 	HDMI_VIDEO_1280x720p_60Hz,	/* 2 */
@@ -21,25 +32,25 @@ typedef enum {
 	HDMI_VIDEO_1920x1080p_50Hz,	/* c */
 
 	HDMI_VIDEO_RESOLUTION_NUM
-} HDMI_VIDEO_RESOLUTION;
+};
 
-
-
-typedef enum {
+enum _HDMI_DEEP_COLOR_T {
 	HDMI_DEEP_COLOR_AUTO = 0,
 	HDMI_NO_DEEP_COLOR,
 	HDMI_DEEP_COLOR_10_BIT,
 	HDMI_DEEP_COLOR_12_BIT,
 	HDMI_DEEP_COLOR_16_BIT
-} HDMI_DEEP_COLOR_T;
+};
+#define HDMI_DEEP_COLOR_T enum _HDMI_DEEP_COLOR_T
 
-typedef enum {
+enum _HDMI_AUDIO_INPUT_TYPE_T {
 	SV_I2S = 0,
 	SV_SPDIF
-} HDMI_AUDIO_INPUT_TYPE_T;
+};
+#define HDMI_AUDIO_INPUT_TYPE_T enum _HDMI_AUDIO_INPUT_TYPE_T
 
-typedef enum			/* new add 2007/9/12 */
-{
+enum _AUDIO_SAMPLING_T {
+/* new add 2007/9/12 */
 	FS_16K = 0x00,
 	FS_22K,
 	FS_24K,
@@ -55,11 +66,12 @@ typedef enum			/* new add 2007/9/12 */
 	FS_768K,
 	FS128_44k,
 	FS_128K,
-	FS_UNKOWN,
+	FS_UNKNOWN,
 	FS_48K_MAX_CH
-} AUDIO_SAMPLING_T;
+};
+#define AUDIO_SAMPLING_T enum _AUDIO_SAMPLING_T
 
-typedef enum {
+enum _HDMI_AUDIO_SAMPLING_T {
 	HDMI_FS_32K = 0,
 	HDMI_FS_44K,
 	HDMI_FS_48K,
@@ -67,15 +79,17 @@ typedef enum {
 	HDMI_FS_96K,
 	HDMI_FS_176K,
 	HDMI_FS_192K
-} HDMI_AUDIO_SAMPLING_T;
+};
+#define HDMI_AUDIO_SAMPLING_T enum _HDMI_AUDIO_SAMPLING_T
 
-typedef enum {
+enum _PCM_BIT_SIZE_T {
 	PCM_16BIT = 0,
 	PCM_20BIT,
 	PCM_24BIT
-} PCM_BIT_SIZE_T;
+};
+#define PCM_BIT_SIZE_T enum _PCM_BIT_SIZE_T
 
-typedef enum {
+enum _HDMI_OUT_COLOR_SPACE_T {
 	HDMI_RGB = 0,
 	HDMI_RGB_FULL,
 	HDMI_YCBCR_444,
@@ -83,10 +97,10 @@ typedef enum {
 	HDMI_XV_YCC,
 	HDMI_YCBCR_444_FULL,
 	HDMI_YCBCR_422_FULL
-} HDMI_OUT_COLOR_SPACE_T;
+};
+#define HDMI_OUT_COLOR_SPACE_T enum _HDMI_OUT_COLOR_SPACE_T
 
-
-static const u32 HVSYNC_TOTAL_WIDTH_ACTIVE[HDMI_VIDEO_RESOLUTION_NUM][6] = {
+static const unsigned int HVSYNC_TOTAL_WIDTH_ACTIVE[HDMI_VIDEO_RESOLUTION_NUM][6] = {
 	{0x020d035a, 0x0006003E, 0x00250204, 0x00250204, 0x007c034b, 0x3},	/* 480p@27M */
 	{0x02710360, 0x00050040, 0x002d026c, 0x002d026c, 0x00860355, 0x3},	/* 576p@27M */
 	{0x02ee0672, 0x00050028, 0x001a02e9, 0x001a02e9, 0x01060605, 0x0},	/* 720p@60Hz */
@@ -102,7 +116,7 @@ static const u32 HVSYNC_TOTAL_WIDTH_ACTIVE[HDMI_VIDEO_RESOLUTION_NUM][6] = {
 	{0x04650a50, 0x0005002C, 0x002a0461, 0x002a0461, 0x00c20841, 0x0},	/* 1080p@50Hz */
 };
 
-static const u32 HVSYNC_DELAY[HDMI_VIDEO_RESOLUTION_NUM] = {
+static const unsigned int HVSYNC_DELAY[HDMI_VIDEO_RESOLUTION_NUM] = {
 	0x00130007,		/* 480p@27M */
 	0x000b0003,		/* 576p@27M */
 	0x000b0065,		/* 720p@60Hz */
@@ -118,7 +132,7 @@ static const u32 HVSYNC_DELAY[HDMI_VIDEO_RESOLUTION_NUM] = {
 	0x000b01b0		/* 1080p@50Hz */
 };
 
-static const u32 CBCR_PRELOAD[HDMI_VIDEO_RESOLUTION_NUM] = {
+static const unsigned int CBCR_PRELOAD[HDMI_VIDEO_RESOLUTION_NUM] = {
 	0x0,			/* 480p@27M */
 	0x0,			/* 576p@27M */
 	0x0,			/* 720p@60Hz */
@@ -134,37 +148,42 @@ static const u32 CBCR_PRELOAD[HDMI_VIDEO_RESOLUTION_NUM] = {
 	0x0			/* 1080p@50Hz */
 };
 
-static const u8 HDMI_VIDEO_ID_CODE[HDMI_VIDEO_RESOLUTION_NUM] = { 2, 17, 4, 19, 5, 20, 34, 33, 32, 32, 34, 16, 31 };	/* , , 480P,576P, ,, , ,720P60,720P50,1080I60,1080I50,,,1080P30,1080P25, , , 1080P24, 1080P23.97, 1080P29.97, 1080p60,1080p50 */
+static const unsigned char HDMI_VIDEO_ID_CODE[HDMI_VIDEO_RESOLUTION_NUM] = {
+	2, 17, 4, 19, 5, 20, 34, 33, 32, 32, 34, 16, 31 };
+/* 480P,576P,720P60,720P50,1080I60,1080I50,,,1080P30,1080P25,1080P24,1080P23.97,1080P29.97,1080p60,1080p50*/
 
-static const u32 HDMI_ANL_INIT[8] =
-    { 0x0000BBBB, 0x00000000, 0x1F001F00, 0x00300094, 0xF4c81400, 0x46331717, 0x00004100,
-0x00004140 };
-static const u32 HDMI_ANL_INIT_1080P_36BIT[8] =
-    { 0x0000CCCC, 0x00000000, 0x1F001F04, 0x00300094, 0x8F888F00, 0x46331717, 0x00004100,
-0x00004140 };
+static const unsigned int HDMI_ANL_INIT[8] = {
+	0x0000BBBB, 0x00000000, 0x1F001F00, 0x00300094, 0xF4c81400, 0x46331717, 0x00004100,
+	0x00004140
+};
+
+static const unsigned int HDMI_ANL_INIT_1080P_36BIT[8] = {
+	0x0000CCCC, 0x00000000, 0x1F001F04, 0x00300094, 0x8F888F00, 0x46331717, 0x00004100,
+	0x00004140
+};
 
 /* PLL setting */
 /* Band, N1 ,N2, F2, N3 ,N4 */
-static const u8 HDMI_PLL_SETTING[3][5] = {
+static const unsigned char HDMI_PLL_SETTING[3][5] = {
 	{0x94, 0x00, 0x14, 0xC8, 0xF4},	/* 27Mhz */
 	{0x8F, 0x00, 0x8F, 0xA8, 0xD4},	/* 74Mhz */
 	{0x8F, 0x00, 0x8F, 0x88, 0xB4}	/* 148 Mhz */
 };
 
-static const u8 HDMI_PLL_SETTING_X_1_25[3][5] = {
+static const unsigned char HDMI_PLL_SETTING_X_1_25[3][5] = {
 	{0x94, 0x00, 0x14, 0xC8, 0xF9},	/* 27 Mhz */
 	{0x8F, 0x10, 0x8F, 0xA8, 0xB9},	/* 74Mhz */
 	{0x8F, 0x10, 0x8F, 0x88, 0x99}	/* 148Mhz */
 };
 
-static const u8 HDMI_PLL_SETTING_X_1_5[3][5] = {
+static const unsigned char HDMI_PLL_SETTING_X_1_5[3][5] = {
 	{0x94, 0x00, 0x14, 0xC8, 0xCF},	/* 27Mhz */
 	{0x8F, 0x00, 0x8F, 0xA8, 0xAF},	/* 74Mhz */
 	{0x8F, 0x00, 0x8F, 0x88, 0x8F}	/* 148Mhz */
 };
 
 #define NCTS_BYTES          0x07
-static const u8 HDMI_NCTS[7][7][NCTS_BYTES] = {
+static const unsigned char HDMI_NCTS[7][7][NCTS_BYTES] = {
 	{{0x00, 0x00, 0x69, 0x78, 0x00, 0x10, 0x00},	/* 32K, 480i/576i/480p@27MHz/576p@27MHz */
 	 {0x00, 0x00, 0xd2, 0xf0, 0x00, 0x10, 0x00},	/* 32K, 480p@54MHz/576p@54MHz */
 	 {0x00, 0x03, 0x37, 0xf9, 0x00, 0x2d, 0x80},	/* 32K, 720p@60/1080i@60 */

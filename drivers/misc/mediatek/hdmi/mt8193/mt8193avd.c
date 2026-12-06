@@ -1,10 +1,24 @@
-#ifdef CONFIG_MTK_MT8193_HDMI_SUPPORT
+/*
+ * Copyright (C) 2015 MediaTek Inc.
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License version 2 as
+ * published by the Free Software Foundation.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ */
 
+#ifdef HDMI_MT8193_SUPPORT
+#include <linux/types.h>
 #include "mt8193avd.h"
 #include "mt8193hdmictrl.h"
 #include "mt8193hdcp.h"
+#include "mt8193_ctrl.h"
 
-void av_hdmiset(AV_D_HDMI_DRV_SET_TYPE_T e_set_type, const void *pv_set_info, u8 z_set_info_len)
+void av_hdmiset(AV_D_HDMI_DRV_SET_TYPE_T e_set_type, const void *pv_set_info, unsigned char z_set_info_len)
 {
 	HDMI_AV_INFO_T *prAvInf;
 

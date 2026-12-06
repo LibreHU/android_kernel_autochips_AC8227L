@@ -1,4 +1,17 @@
-#ifdef CONFIG_MTK_MT8193_HDMI_SUPPORT
+/*
+ * Copyright (C) 2015 MediaTek Inc.
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License version 2 as
+ * published by the Free Software Foundation.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ */
+
+#ifdef HDMI_MT8193_SUPPORT
 
 #include "mt8193hdmictrl.h"
 #include "mt8193hdcp.h"
@@ -6,220 +19,205 @@
 #include "mt8193ddc.h"
 
 /* no encrypt key */
-const u8 HDCP_NOENCRYPT_KEY[HDCP_KEY_RESERVE] = {
+const unsigned char HDCP_NOENCRYPT_KEY[HDCP_KEY_RESERVE] = {
 	0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa,
-	    0xaa,
+	0xaa,
 	0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa,
-	    0xaa,
+	0xaa,
 	0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa,
-	    0xaa,
+	0xaa,
 	0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa,
-	    0xaa,
+	0xaa,
 	0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa,
-	    0xaa,
+	0xaa,
 	0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa,
-	    0xaa,
+	0xaa,
 	0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa,
-	    0xaa,
+	0xaa,
 	0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa,
-	    0xaa,
+	0xaa,
 	0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa,
-	    0xaa,
+	0xaa,
 	0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa,
-	    0xaa,
+	0xaa,
 	0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa,
-	    0xaa,
+	0xaa,
 	0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa,
-	    0xaa,
+	0xaa,
 	0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa,
-	    0xaa,
+	0xaa,
 	0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa,
-	    0xaa,
+	0xaa,
 	0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa,
-	    0xaa,
+	0xaa,
 	0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa,
-	    0xaa,
+	0xaa,
 	0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa,
-	    0xaa,
+	0xaa,
 	0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa
 };
 
 /* encrypt key */
-const u8 HDCP_ENCRYPT_KEY[HDCP_KEY_RESERVE] = {
+const unsigned char HDCP_ENCRYPT_KEY[HDCP_KEY_RESERVE] = {
 	0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa,
-	    0xaa,
+	0xaa,
 	0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa,
-	    0xaa,
+	0xaa,
 	0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa,
-	    0xaa,
+	0xaa,
 	0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa,
-	    0xaa,
+	0xaa,
 	0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa,
-	    0xaa,
+	0xaa,
 	0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa,
-	    0xaa,
+	0xaa,
 	0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa,
-	    0xaa,
+	0xaa,
 	0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa,
-	    0xaa,
+	0xaa,
 	0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa,
-	    0xaa,
+	0xaa,
 	0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa,
-	    0xaa,
+	0xaa,
 	0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa,
-	    0xaa,
+	0xaa,
 	0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa,
-	    0xaa,
+	0xaa,
 	0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa,
-	    0xaa,
+	0xaa,
 	0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa,
-	    0xaa,
+	0xaa,
 	0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa,
-	    0xaa,
+	0xaa,
 	0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa,
-	    0xaa,
+	0xaa,
 	0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa,
-	    0xaa,
+	0xaa,
 	0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa
 };
 
-static u8 bHdcpKeyExternalBuff[HDCP_KEY_RESERVE] = {
+static unsigned char bHdcpKeyExternalBuff[HDCP_KEY_RESERVE] = {
 	0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa,
-	    0xaa,
+	0xaa,
 	0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa,
-	    0xaa,
+	0xaa,
 	0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa,
-	    0xaa,
+	0xaa,
 	0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa,
-	    0xaa,
+	0xaa,
 	0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa,
-	    0xaa,
+	0xaa,
 	0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa,
-	    0xaa,
+	0xaa,
 	0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa,
-	    0xaa,
+	0xaa,
 	0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa,
-	    0xaa,
+	0xaa,
 	0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa,
-	    0xaa,
+	0xaa,
 	0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa,
-	    0xaa,
+	0xaa,
 	0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa,
-	    0xaa,
+	0xaa,
 	0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa,
-	    0xaa,
+	0xaa,
 	0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa,
-	    0xaa,
+	0xaa,
 	0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa,
-	    0xaa,
+	0xaa,
 	0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa,
-	    0xaa,
+	0xaa,
 	0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa,
-	    0xaa,
+	0xaa,
 	0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa,
-	    0xaa,
+	0xaa,
 	0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa
 };
 
 
-extern HDMI_CTRL_STATE_T e_hdmi_ctrl_state;
-extern HDCP_CTRL_STATE_T e_hdcp_ctrl_state;
 #ifdef CONFIG_MTK_MT8193_HDCP_SUPPORT
-static u8 _bHdcpOff;
+static unsigned char _bHdcpOff;
 #else
-static u8 _bHdcpOff = 1;
+static unsigned char _bHdcpOff = 1;
 #endif
-u8 _bflagvideomute = 0;
-u8 _bflagaudiomute = 0;
+unsigned char _bflagvideomute = 0;
+unsigned char _bflagaudiomute = 0;
 
-static u32 i4HdmiShareInfo[MAX_HDMI_SHAREINFO];
-static u8 HDMI_AKSV[HDCP_AKSV_COUNT];
-static u8 bKsv_buff[KSV_BUFF_SIZE];
-static u8 bHdcpKeyBuff[HDCP_KEY_RESERVE];
-static u8 _fgRepeater = FALSE;
-static u8 _bReCompRiCount;
-static u8 _bReAUTHCount;
-static u8 _bReCheckReadyBit;
-static u8 bSHABuff[20];
+static unsigned int i4HdmiShareInfo[MAX_HDMI_SHAREINFO];
+static unsigned char HDMI_AKSV[HDCP_AKSV_COUNT];
+static unsigned char bKsv_buff[KSV_BUFF_SIZE];
+static unsigned char bHdcpKeyBuff[HDCP_KEY_RESERVE];
+static unsigned char _fgRepeater = FALSE;
+static unsigned char _bReCompRiCount;
+static unsigned char _bReAUTHCount;
+static unsigned char _bReCheckReadyBit;
+static unsigned char bSHABuff[20];
 static HDMI_HDCP_KEY_T bhdcpkey = EXTERNAL_KEY;
-
-extern size_t mt8193_TmrValue[MAX_HDMI_TMR_NUMBER];
-extern size_t mt8193_hdmiCmd;
 
 void vShowHdcpRawData(void)
 {
-	u16 bTemp, i, j, k;
+	unsigned short bTemp, i, j, k;
 
 	MT8193_HDCP_FUNC();
 
-	pr_debug("==============================hdcpkey==============================\n");
-	pr_debug("   | 00  01  02  03  04  05  06  07  08  09  0a  0b  0c  0d  0e  0f\n");
-	pr_debug("===================================================================\n");
+	hdmi_print("==============================hdcpkey=====\n");
+	hdmi_print("   | 00  01  02  03  04  05  06  07  08  09  0a  0b  0c  0d  0e  0f\n");
+	hdmi_print("=========================================\n");
 	for (bTemp = 0; bTemp < 3; bTemp++) {
 		j = bTemp * 128;
 		for (i = 0; i < 8; i++) {
 			if (((i * 16) + j) < 0x10)
-				pr_debug("0%x:  ", (i * 16) + j);
+				hdmi_print("0%x:  ", (i * 16) + j);
 			else
-				pr_debug("%x:  ", (i * 16) + j);
+				hdmi_print("%x:  ", (i * 16) + j);
 
-			for (k = 0; k < 16; k++) {
-				if (k == 15) {
-					if ((j + (i * 16 + k)) < 287)	/* for Buffer overflow error */
-					{
-						if (bHdcpKeyExternalBuff[j + (i * 16 + k)] > 0x0f)
-							pr_debug("%2x\n",
-								 bHdcpKeyExternalBuff[j +
-										      (i * 16 +
-										       k)]);
-						else
-							pr_debug("0%x\n",
-								 bHdcpKeyExternalBuff[j +
-										      (i * 16 +
-										       k)]);
-					}
-				} else {
-					if ((j + (i * 16 + k)) < 287)	/* for Buffer overflow error */
-					{
-						if (bHdcpKeyExternalBuff[j + (i * 16 + k)] > 0x0f)
-							pr_debug("%2x  ",
-								 bHdcpKeyExternalBuff[j +
-										      (i * 16 +
-										       k)]);
-						else
-							pr_debug("0%x  ",
-								 bHdcpKeyExternalBuff[j +
-										      (i * 16 +
-										       k)]);
-					} else {
-						pr_debug("\n");
-						pr_debug
-						    ("===================================================================\n");
-						return;
-					}
-				}
+	for (k = 0; k < 16; k++) {
+		if (k == 15) {
+			if ((j + (i * 16 + k)) < 287) {	/* for Buffer overflow error */
+				if (bHdcpKeyExternalBuff[j + (i * 16 + k)] > 0x0f)
+					hdmi_print("%2x\n",
+						   bHdcpKeyExternalBuff[j + (i * 16 + k)]);
+				else
+					hdmi_print("0%x\n",
+						   bHdcpKeyExternalBuff[j + (i * 16 + k)]);
 			}
+		} else {
+			if ((j + (i * 16 + k)) < 287) {	/* for Buffer overflow error */
+				if (bHdcpKeyExternalBuff[j + (i * 16 + k)] > 0x0f)
+					hdmi_print("%2x  ",
+						   bHdcpKeyExternalBuff[j + (i * 16 + k)]);
+				else
+					hdmi_print("0%x  ",
+						   bHdcpKeyExternalBuff[j + (i * 16 + k)]);
+			} else {
+				hdmi_print("\n");
+				hdmi_print
+				    ("===============================\n");
+				return;
+			}
+		}
+	}
 		}
 	}
 }
 
-void mt8193_hdcpkey(u8 *pbhdcpkey)
+void mt8193_hdcpkey(unsigned char *pbhdcpkey)
 {
-	u16 i;
+	unsigned short i;
 
 	MT8193_HDCP_FUNC();
 
-	for (i = 0; i < 287; i++) {
+	for (i = 0; i < 287; i++)
 		bHdcpKeyExternalBuff[i] = *pbhdcpkey++;
-	}
+
 
 	vMoveHDCPInternalKey(EXTERNAL_KEY);
 }
 
 void vMoveHDCPInternalKey(HDMI_HDCP_KEY_T key)
 {
-	u8 *pbDramAddr;
-	u16 i;
+	unsigned char *pbDramAddr;
+	unsigned short i;
 
 	MT8193_HDCP_FUNC();
 
@@ -227,17 +225,17 @@ void vMoveHDCPInternalKey(HDMI_HDCP_KEY_T key)
 
 	pbDramAddr = bHdcpKeyBuff;
 	for (i = 0; i < 287; i++) {
-		if (key == INTERNAL_ENCRYPT_KEY) {
+		if (key == INTERNAL_ENCRYPT_KEY)
 			pbDramAddr[i] = HDCP_ENCRYPT_KEY[i];
-		} else if (key == INTERNAL_NOENCRYPT_KEY) {
+		else if (key == INTERNAL_NOENCRYPT_KEY)
 			pbDramAddr[i] = HDCP_NOENCRYPT_KEY[i];
-		} else if (key == EXTERNAL_KEY) {
+		else if (key == EXTERNAL_KEY)
 			pbDramAddr[i] = bHdcpKeyExternalBuff[i];
-		}
+
 	}
 }
 
-void vInitHdcpKeyGetMethod(u8 bMethod)
+void vInitHdcpKeyGetMethod(unsigned char bMethod)
 {
 	MT8193_HDCP_FUNC();
 	if (bMethod == NON_HOST_ACCESS_FROM_EEPROM) {
@@ -252,9 +250,9 @@ void vInitHdcpKeyGetMethod(u8 bMethod)
 	}
 }
 
-u8 fgHostKey(void)
+unsigned char fgHostKey(void)
 {
-	u8 bTemp;
+	unsigned char bTemp;
 
 	MT8193_HDCP_FUNC();
 	bTemp = bReadByteHdmiGRL(GRL_HDCP_CTL);
@@ -262,9 +260,10 @@ u8 fgHostKey(void)
 	return TRUE;
 }
 
-u8 bReadHdmiIntMask(void)
+unsigned char bReadHdmiIntMask(void)
 {
-	u8 bMask;
+	unsigned char bMask;
+
 	MT8193_HDCP_FUNC();
 	bMask = bReadByteHdmiGRL(GRL_INT_MASK);
 	return bMask;
@@ -273,20 +272,21 @@ u8 bReadHdmiIntMask(void)
 
 void vHalHDCPReset(void)
 {
-	u8 bTemp;
+	unsigned char bTemp;
+
 	MT8193_HDCP_FUNC();
 
-	if (fgHostKey()) {
+	if (fgHostKey())
 		bTemp = HDCP_CTL_CP_RSTB | HDCP_CTL_HOST_KEY;
-	} else {
+	else
 		bTemp = HDCP_CTL_CP_RSTB;
-	}
+
 
 	vWriteByteHdmiGRL(GRL_HDCP_CTL, bTemp);
 
-	for (bTemp = 0; bTemp < 5; bTemp++) {
+	for (bTemp = 0; bTemp < 5; bTemp++)
 		udelay(255);
-	}
+
 
 	bTemp = bReadByteHdmiGRL(GRL_HDCP_CTL);
 	bTemp &= (~HDCP_CTL_CP_RSTB);
@@ -305,7 +305,8 @@ void vSetHDCPState(HDCP_CTRL_STATE_T e_state)
 
 void vHDCPReset(void)
 {
-	u8 bMask;
+	unsigned char bMask;
+
 	MT8193_HDCP_FUNC();
 	bMask = bReadHdmiIntMask();
 	vWriteHdmiIntMask(0xff);	/* disable INT HDCP */
@@ -315,7 +316,7 @@ void vHDCPReset(void)
 	vSendHdmiCmd(HDMI_HDCP_PROTOCAL_CMD);
 }
 
-u8 fgIsHDCPCtrlTimeOut(void)
+unsigned char fgIsHDCPCtrlTimeOut(void)
 {
 	MT8193_HDCP_FUNC();
 	if (mt8193_TmrValue[HDMI_HDCP_PROTOCAL_CMD] <= 0)
@@ -324,7 +325,7 @@ u8 fgIsHDCPCtrlTimeOut(void)
 		return FALSE;
 }
 
-void vSendHdmiCmd(u8 u8cmd)
+void vSendHdmiCmd(unsigned char u8cmd)
 {
 	MT8193_DRV_FUNC();
 	mt8193_hdmiCmd = u8cmd;
@@ -336,27 +337,28 @@ void vClearHdmiCmd(void)
 	mt8193_hdmiCmd = 0xff;
 }
 
-void vSetHDCPTimeOut(u32 i4_count)
+void vSetHDCPTimeOut(unsigned int i4_count)
 {
 	MT8193_HDCP_FUNC();
 	mt8193_TmrValue[HDMI_HDCP_PROTOCAL_CMD] = i4_count;
 }
 
-u32 i4SharedInfo(u32 u4Index)
+unsigned int i4SharedInfo(unsigned int u4Index)
 {
 	MT8193_HDCP_FUNC();
 	return i4HdmiShareInfo[u4Index];
 }
 
-void vSetSharedInfo(u32 u4Index, u32 i4Value)
+void vSetSharedInfo(unsigned int u4Index, unsigned int i4Value)
 {
 	MT8193_DRV_FUNC();
 	i4HdmiShareInfo[u4Index] = i4Value;
 }
 
-void vMiAnUpdateOrFix(u8 bUpdate)
+void vMiAnUpdateOrFix(unsigned char bUpdate)
 {
-	u8 bTemp;
+	unsigned char bTemp;
+
 	MT8193_HDCP_FUNC();
 	if (bUpdate == TRUE) {
 		bTemp = bReadByteHdmiGRL(GRL_CFG1);
@@ -370,20 +372,20 @@ void vMiAnUpdateOrFix(u8 bUpdate)
 
 }
 
-void vReadAksvFromReg(BYTE *PrBuff)
+void vReadAksvFromReg(unsigned char *PrBuff)
 {
-	u8 bTemp, i;
+	unsigned char bTemp, i;
+
 	MT8193_HDCP_FUNC();
-	for (i = 0; i < 5; i++)	/* AKSV count 5 bytes */
-	{
+	for (i = 0; i < 5; i++) {	/* AKSV count 5 bytes */
 		bTemp = bReadByteHdmiGRL(GRL_RD_AKSV0 + i * 4);
 		*(PrBuff + i) = bTemp;
 	}
 }
 
-void vWriteAksvKeyMask(u8 *PrData)
+void vWriteAksvKeyMask(unsigned char *PrData)
 {
-	u8 bData;
+	unsigned char bData;
 	/* - write wIdx into 92. */
 	MT8193_HDCP_FUNC();
 	bData = (*(PrData + 2) & 0x0f) | ((*(PrData + 3) & 0x0f) << 4);
@@ -396,7 +398,8 @@ void vWriteAksvKeyMask(u8 *PrData)
 
 void vEnableAuthHardware(void)
 {
-	u8 bTemp;
+	unsigned char bTemp;
+
 	MT8193_HDCP_FUNC();
 	bTemp = bReadByteHdmiGRL(GRL_HDCP_CTL);
 	bTemp |= HDCP_CTL_AUTHEN_EN;
@@ -405,23 +408,24 @@ void vEnableAuthHardware(void)
 
 }
 
-u8 fgIsRepeater(void)
+unsigned char fgIsRepeater(void)
 {
 	MT8193_HDCP_FUNC();
 	return (_fgRepeater == TRUE);
 }
 
-void vRepeaterOnOff(u8 fgIsRep)
+void vRepeaterOnOff(unsigned char fgIsRep)
 {
-	u8 bTemp;
+	unsigned char bTemp;
+
 	MT8193_HDCP_FUNC();
 	bTemp = bReadByteHdmiGRL(GRL_HDCP_CTL);
 
-	if (fgIsRep == TRUE) {
+	if (fgIsRep == TRUE)
 		bTemp |= HDCP_CTRL_RX_RPTR;
-	} else {
+	else
 		bTemp &= ~HDCP_CTRL_RX_RPTR;
-	}
+
 
 	vWriteByteHdmiGRL(GRL_HDCP_CTL, bTemp);
 
@@ -429,7 +433,8 @@ void vRepeaterOnOff(u8 fgIsRep)
 
 void vStopAn(void)
 {
-	u8 bTemp;
+	unsigned char bTemp;
+
 	MT8193_HDCP_FUNC();
 	bTemp = bReadByteHdmiGRL(GRL_HDCP_CTL);
 	bTemp |= HDCP_CTL_AN_STOP;
@@ -437,17 +442,19 @@ void vStopAn(void)
 
 }
 
-void bReadDataHdmiGRL(u8 bAddr, u8 bCount, u8 *bVal)
+void bReadDataHdmiGRL(unsigned char bAddr, unsigned char bCount, unsigned char *bVal)
 {
-	u8 i;
+	unsigned char i;
+
 	MT8193_HDCP_FUNC();
 	for (i = 0; i < bCount; i++)
 		*(bVal + i) = bReadByteHdmiGRL(bAddr + i * 4);
 }
 
-void vWriteDataHdmiGRL(u8 bAddr, u8 bCount, u8 *bVal)
+void vWriteDataHdmiGRL(unsigned char bAddr, unsigned char bCount, unsigned char *bVal)
 {
-	u8 i;
+	unsigned char i;
+
 	MT8193_HDCP_FUNC();
 	for (i = 0; i < bCount; i++)
 		vWriteByteHdmiGRL(bAddr + i * 4, *(bVal + i));
@@ -455,7 +462,8 @@ void vWriteDataHdmiGRL(u8 bAddr, u8 bCount, u8 *bVal)
 
 void vSendAn(void)
 {
-	u8 bHDCPBuf[HDCP_AN_COUNT];
+	unsigned char bHDCPBuf[HDCP_AN_COUNT];
+
 	MT8193_HDCP_FUNC();
 	/* Step 1: issue command to general a new An value */
 	/* (1) read the value first */
@@ -472,7 +480,8 @@ void vSendAn(void)
 
 void vExchangeKSVs(void)
 {
-	u8 bHDCPBuf[HDCP_AKSV_COUNT];
+	unsigned char bHDCPBuf[HDCP_AKSV_COUNT];
+
 	MT8193_HDCP_FUNC();
 	/* Step 1: read Aksv from transmitter, and send to receiver */
 	if (fgHostKey()) {
@@ -489,16 +498,17 @@ void vExchangeKSVs(void)
 
 }
 
-void vHalSendAKey(u8 bData)
+void vHalSendAKey(unsigned char bData)
 {
 	MT8193_HDCP_FUNC();
 	vWriteByteHdmiGRL(GRL_KEY_PORT, bData);
 }
 
-void vSendAKey(u8 *prAKey)
+void vSendAKey(unsigned char *prAKey)
 {
-	u8 bData;
-	u16 ui2Index;
+	unsigned char bData;
+	unsigned short ui2Index;
+
 	MT8193_HDCP_FUNC();
 	for (ui2Index = 0; ui2Index < 280; ui2Index++) {
 		/* get key from flash */
@@ -511,15 +521,16 @@ void vSendAKey(u8 *prAKey)
 	}
 }
 
-void bClearGRLInt(BYTE bInt)
+void bClearGRLInt(unsigned char bInt)
 {
 	MT8193_DRV_FUNC();
 	vWriteByteHdmiGRL(GRL_INT, bInt);
 }
 
-u8 bReadGRLInt(void)
+unsigned char bReadGRLInt(void)
 {
-	u8 bStatus;
+	unsigned char bStatus;
+
 	MT8193_DRV_FUNC();
 
 	bStatus = bReadByteHdmiGRL(GRL_INT);
@@ -527,9 +538,10 @@ u8 bReadGRLInt(void)
 	return bStatus;
 }
 
-u8 bCheckHDCPStatus(u8 bMode)
+unsigned char bCheckHDCPStatus(unsigned char bMode)
 {
-	u8 bStatus = 0;
+	unsigned char bStatus = 0;
+
 	MT8193_HDCP_FUNC();
 	bStatus = bReadByteHdmiGRL(GRL_HDCP_STA);
 
@@ -542,10 +554,11 @@ u8 bCheckHDCPStatus(u8 bMode)
 	}
 }
 
-u8 fgCompareRi(void)
+unsigned char fgCompareRi(void)
 {
-	u8 bTemp;
-	u8 bHDCPBuf[4];
+	unsigned char bTemp;
+	unsigned char bHDCPBuf[4];
+
 	MT8193_HDCP_FUNC();
 	/* Read R0/ Ri from Transmitter */
 	/* fgI2CDataRead(HDMI_DEV_GRL, GRL_RI_0, HDCP_RI_COUNT, bHDCPBuf+HDCP_RI_COUNT); */
@@ -558,26 +571,24 @@ u8 fgCompareRi(void)
 			bHDCPBuf[0], bHDCPBuf[1], bHDCPBuf[2], bHDCPBuf[3]);
 	/* compare R0 and R0' */
 	for (bTemp = 0; bTemp < HDCP_RI_COUNT; bTemp++) {
-		if (bHDCPBuf[bTemp] == bHDCPBuf[bTemp + HDCP_RI_COUNT]) {
+		if (bHDCPBuf[bTemp] == bHDCPBuf[bTemp + HDCP_RI_COUNT])
 			continue;
-		} else {
+		else
 			break;
-		}
+
 	}
 
-	if (bTemp == HDCP_RI_COUNT) {
-
+	if (bTemp == HDCP_RI_COUNT)
 		return TRUE;
-	} else {
-
+	else
 		return FALSE;
-	}
 
 }
 
 void vEnableEncrpt(void)
 {
-	u8 bTemp;
+	unsigned char bTemp;
+
 	MT8193_HDCP_FUNC();
 	bTemp = bReadByteHdmiGRL(GRL_HDCP_CTL);
 	bTemp |= HDCP_CTL_ENC_EN;
@@ -585,35 +596,38 @@ void vEnableEncrpt(void)
 
 }
 
-void vHalWriteKsvListPort(u8 *prKsvData, u8 bDevice_Count, u8 *prBstatus)
+void vHalWriteKsvListPort(unsigned char *prKsvData, unsigned char bDevice_Count, unsigned char *prBstatus)
 {
-	u8 bIndex;
+	unsigned char bIndex;
+
 	MT8193_HDCP_FUNC();
 	if ((bDevice_Count * 5) < KSV_BUFF_SIZE) {
-		for (bIndex = 0; bIndex < (bDevice_Count * 5); bIndex++) {
+		for (bIndex = 0; bIndex < (bDevice_Count * 5); bIndex++)
 			vWriteByteHdmiGRL(GRL_KSVLIST, *(prKsvData + bIndex));
-		}
 
-		for (bIndex = 0; bIndex < 2; bIndex++) {
+
+		for (bIndex = 0; bIndex < 2; bIndex++)
 			vWriteByteHdmiGRL(GRL_KSVLIST, *(prBstatus + bIndex));
-		}
+
 	}
 
 }
 
-void vHalWriteHashPort(u8 *prHashVBuff)
+void vHalWriteHashPort(unsigned char *prHashVBuff)
 {
-	u8 bIndex;
+	unsigned char bIndex;
+
 	MT8193_HDCP_FUNC();
-	for (bIndex = 0; bIndex < 20; bIndex++) {
+	for (bIndex = 0; bIndex < 20; bIndex++)
 		vWriteByteHdmiGRL(GRL_REPEATER_HASH + bIndex * 4, *(prHashVBuff + bIndex));
-	}
+
 
 }
 
 void vEnableHashHardwrae(void)
 {
-	u8 bData;
+	unsigned char bData;
+
 	MT8193_HDCP_FUNC();
 	bData = bReadByteHdmiGRL(GRL_HDCP_CTL);
 	bData |= HDCP_CTL_SHA_EN;
@@ -622,8 +636,9 @@ void vEnableHashHardwrae(void)
 
 void vReadKSVFIFO(void)
 {
-	u8 bTemp, bIndex, bDevice_Count;	/* , bBlock; */
-	u8 bStatus[2], bBstatus1;
+	unsigned char bTemp, bIndex, bDevice_Count;	/* , bBlock; */
+	unsigned char bStatus[2], bBstatus1;
+
 	MT8193_HDCP_FUNC();
 	fgDDCDataRead(RX_ID, RX_REG_BSTATUS1 + 1, 1, &bBstatus1);
 	fgDDCDataRead(RX_ID, RX_REG_BSTATUS1, 1, &bDevice_Count);
@@ -637,16 +652,15 @@ void vReadKSVFIFO(void)
 	}
 
 	if (bDevice_Count > 32) {
-		for (bTemp = 0; bTemp < 2; bTemp++)	/* retry 1 times */
-		{
+		for (bTemp = 0; bTemp < 2; bTemp++) {	/* retry 1 times */
 			fgDDCDataRead(RX_ID, RX_REG_BSTATUS1, 1, &bDevice_Count);
 			bDevice_Count &= DEVICE_COUNT_MASK;
 			if (bDevice_Count <= 32)
 				break;
 		}
-		if (bTemp == 2) {
+		if (bTemp == 2)
 			bDevice_Count = 32;
-		}
+
 	}
 
 	vSetSharedInfo(SI_REPEATER_DEVICE_COUNT, bDevice_Count);
@@ -677,9 +691,10 @@ void vReadKSVFIFO(void)
 
 }
 
-u8 bReadHDCPStatus(void)
+unsigned char bReadHDCPStatus(void)
 {
-	u8 bTemp;
+	unsigned char bTemp;
+
 	MT8193_HDCP_FUNC();
 	bTemp = bReadByteHdmiGRL(GRL_HDCP_STA);
 
@@ -693,7 +708,7 @@ void vHDCPInitAuth(void)
 	vSetHDCPState(HDCP_WAIT_RES_CHG_OK);
 }
 
-void vDisableHDCP(u8 fgDisableHdcp)
+void vDisableHDCP(unsigned char fgDisableHdcp)
 {
 	MT8193_HDCP_FUNC();
 
@@ -718,7 +733,7 @@ void vDisableHDCP(u8 fgDisableHdcp)
 }
 
 
-void mt8193_mutehdmi(u8 u1flagvideomute, u8 u1flagaudiomute)
+void mt8193_mutehdmi(unsigned char u1flagvideomute, unsigned char u1flagaudiomute)
 {
 	MT8193_HDCP_LOG("u1flagvideomute = %d, u1flagaudiomute = %d\n", u1flagvideomute,
 			u1flagaudiomute);
@@ -726,24 +741,24 @@ void mt8193_mutehdmi(u8 u1flagvideomute, u8 u1flagaudiomute)
 	_bflagaudiomute = u1flagaudiomute;
 
 	if (_bHdcpOff == 1) {
-		if (u1flagvideomute == TRUE) {
+		if (u1flagvideomute == TRUE)
 			vBlackHDMIOnly();
-		} else {
+		else
 			vUnBlackHDMIOnly();
-		}
 
-		if (u1flagaudiomute == TRUE) {
+
+		if (u1flagaudiomute == TRUE)
 			MuteHDMIAudio();
-		} else {
+		else
 			UnMuteHDMIAudio();
-		}
+
 	}
 }
 
 void HdcpService(HDCP_CTRL_STATE_T e_hdcp_state)
 {
-	u8 bIndx, bTemp;
-	u8 bMask;
+	unsigned char bIndx, bTemp;
+	unsigned char bMask;
 
 	MT8193_HDCP_FUNC();
 
@@ -765,8 +780,7 @@ void HdcpService(HDCP_CTRL_STATE_T e_hdcp_state)
 		MT8193_HDCP_LOG("HDCP_WAIT_RES_CHG_OK\n");
 		_bReAUTHCount = 0;
 		if (fgIsHDCPCtrlTimeOut()) {
-			if (_bHdcpOff == 1)	/* disable HDCP */
-			{
+			if (_bHdcpOff == 1) {	/* disable HDCP */
 				vSetHDCPState(HDCP_RECEIVER_NOT_READY);
 				vHDMIAVUnMute();
 				vSendHdmiCmd(HDMI_HDCP_PROTOCAL_CMD);
@@ -777,7 +791,6 @@ void HdcpService(HDCP_CTRL_STATE_T e_hdcp_state)
 		}
 
 		break;
-
 
 	case HDCP_INIT_AUTHENTICATION:
 		MT8193_HDCP_LOG("HDCP_INIT_AUTHENTICATION\n");
@@ -795,9 +808,9 @@ void HdcpService(HDCP_CTRL_STATE_T e_hdcp_state)
 		vMiAnUpdateOrFix(TRUE);
 
 		if (fgHostKey()) {
-			for (bIndx = 0; bIndx < HDCP_AKSV_COUNT; bIndx++) {
+			for (bIndx = 0; bIndx < HDCP_AKSV_COUNT; bIndx++)
 				HDMI_AKSV[bIndx] = bHdcpKeyBuff[1 + bIndx];
-			}
+
 
 			if ((_bReAUTHCount > 2)
 			    || ((HDMI_AKSV[0] == 0) && (HDMI_AKSV[1] == 0) && (HDMI_AKSV[2] == 0)
@@ -817,17 +830,17 @@ void HdcpService(HDCP_CTRL_STATE_T e_hdcp_state)
 		vEnableAuthHardware();
 		fgDDCDataRead(RX_ID, RX_REG_BCAPS, 1, &bTemp);
 		vSetSharedInfo(SI_REPEATER_DEVICE_COUNT, 0);
-		if (bTemp & RX_BIT_ADDR_RPTR) {
+		if (bTemp & RX_BIT_ADDR_RPTR)
 			_fgRepeater = TRUE;
-		} else {
+		else
 			_fgRepeater = FALSE;
-		}
 
-		if (fgIsRepeater()) {
+
+		if (fgIsRepeater())
 			vRepeaterOnOff(TRUE);
-		} else {
+		else
 			vRepeaterOnOff(FALSE);
-		}
+
 
 		vSendAn();
 
@@ -843,7 +856,6 @@ void HdcpService(HDCP_CTRL_STATE_T e_hdcp_state)
 		/* change state as waiting R0 */
 		vSetHDCPState(HDCP_WAIT_R0);
 		break;
-
 
 	case HDCP_WAIT_R0:
 		MT8193_HDCP_LOG("HDCP_WAIT_R0\n");
@@ -923,12 +935,12 @@ void HdcpService(HDCP_CTRL_STATE_T e_hdcp_state)
 			vSetHDCPState(HDCP_RE_DO_AUTHENTICATION);
 			vSendHdmiCmd(HDMI_HDCP_PROTOCAL_CMD);
 			_bReCheckReadyBit = 0;
-			break;
+			; break;
 		} else {
 			_bReCheckReadyBit++;
 			vSetHDCPState(HDCP_WAIT_KSV_LIST);
 			vSetHDCPTimeOut(HDCP_WAIT_KSV_LIST_RETRY_TIMEOUT);
-			break;
+			; break;
 		}
 
 	case HDCP_READ_KSV_LIST:
@@ -940,11 +952,11 @@ void HdcpService(HDCP_CTRL_STATE_T e_hdcp_state)
 		MT8193_HDCP_LOG("HDCP_COMPARE_V\n");
 		bTemp = bReadHDCPStatus();
 		if ((bTemp & HDCP_STA_V_MATCH) || (bTemp & HDCP_STA_V_RDY)) {
-			if ((bTemp & HDCP_STA_V_MATCH))	/* for Simplay #7-20-5 */
-			{
+			if ((bTemp & HDCP_STA_V_MATCH)) {	/* for Simplay #7-20-5 */
 				vSetHDCPState(HDCP_WAIT_RI);
 				vSendHdmiCmd(HDMI_HDCP_PROTOCAL_CMD);
-				vSetSharedInfo(SI_HDMI_HDCP_RESULT, (i4SharedInfo(SI_HDMI_HDCP_RESULT) | 0x02));	/* step 2 OK. */
+				vSetSharedInfo(SI_HDMI_HDCP_RESULT, (i4SharedInfo(SI_HDMI_HDCP_RESULT) | 0x02));
+				/* step 2 OK. */
 			} else {
 				vSetHDCPState(HDCP_RE_DO_AUTHENTICATION);
 				vSendHdmiCmd(HDMI_HDCP_PROTOCAL_CMD);
@@ -963,17 +975,18 @@ void HdcpService(HDCP_CTRL_STATE_T e_hdcp_state)
 	case HDCP_CHECK_LINK_INTEGRITY:
 		MT8193_HDCP_LOG("HDCP_CHECK_LINK_INTEGRITY\n");
 		if (fgCompareRi() == TRUE) {
-			vSetSharedInfo(SI_HDMI_HDCP_RESULT, (i4SharedInfo(SI_HDMI_HDCP_RESULT) | 0x04));	/* step 3 OK. */
+			vSetSharedInfo(SI_HDMI_HDCP_RESULT, (i4SharedInfo(SI_HDMI_HDCP_RESULT) | 0x04));
+			/* step 3 OK. */
 			if (fgIsRepeater()) {
-				if (i4SharedInfo(SI_HDMI_HDCP_RESULT) == 0x07)	/* step 1, 2, 3. */
-				{
-					vSetSharedInfo(SI_HDMI_HDCP_RESULT, (i4SharedInfo(SI_HDMI_HDCP_RESULT) | 0x08));	/* all ok. */
+				if (i4SharedInfo(SI_HDMI_HDCP_RESULT) == 0x07) {	/* step 1, 2, 3. */
+					vSetSharedInfo(SI_HDMI_HDCP_RESULT, (i4SharedInfo(SI_HDMI_HDCP_RESULT) | 0x08));
+					/* all ok. */
 				}
-			} else	/* not repeater, don't need step 2. */
-			{
-				if (i4SharedInfo(SI_HDMI_HDCP_RESULT) == 0x05)	/* step 1, 3. */
-				{
-					vSetSharedInfo(SI_HDMI_HDCP_RESULT, (i4SharedInfo(SI_HDMI_HDCP_RESULT) | 0x08));	/* all ok. */
+			} else {	/* not repeater, don't need step 2. */
+
+				if (i4SharedInfo(SI_HDMI_HDCP_RESULT) == 0x05) {	/* step 1, 3. */
+					vSetSharedInfo(SI_HDMI_HDCP_RESULT, (i4SharedInfo(SI_HDMI_HDCP_RESULT) | 0x08));
+					/* all ok. */
 				}
 			}
 		} else {
@@ -997,16 +1010,19 @@ void HdcpService(HDCP_CTRL_STATE_T e_hdcp_state)
 				_bReCompRiCount = 0;
 				vSetHDCPState(HDCP_CHECK_LINK_INTEGRITY);
 				vSendHdmiCmd(HDMI_HDCP_PROTOCAL_CMD);
-				vSetSharedInfo(SI_HDMI_HDCP_RESULT, (i4SharedInfo(SI_HDMI_HDCP_RESULT) | 0x04));	/* step 3 OK. */
+				vSetSharedInfo(SI_HDMI_HDCP_RESULT, (i4SharedInfo(SI_HDMI_HDCP_RESULT) | 0x04));
+				/* step 3 OK. */
 				if (fgIsRepeater()) {
-					if (i4SharedInfo(SI_HDMI_HDCP_RESULT) == 0x07)	/* step 1, 2, 3. */
-					{
-						vSetSharedInfo(SI_HDMI_HDCP_RESULT, (i4SharedInfo(SI_HDMI_HDCP_RESULT) | 0x08));	/* all ok. */
+					if (i4SharedInfo(SI_HDMI_HDCP_RESULT) == 0x07) {	/* step 1, 2, 3. */
+						vSetSharedInfo(SI_HDMI_HDCP_RESULT,
+							(i4SharedInfo(SI_HDMI_HDCP_RESULT) | 0x08));
+						/* all ok. */
 					}
 				} else {
-					if (i4SharedInfo(SI_HDMI_HDCP_RESULT) == 0x05)	/* step 1, 3. */
-					{
-						vSetSharedInfo(SI_HDMI_HDCP_RESULT, (i4SharedInfo(SI_HDMI_HDCP_RESULT) | 0x08));	/* all ok. */
+					if (i4SharedInfo(SI_HDMI_HDCP_RESULT) == 0x05) {	/* step 1, 3. */
+						vSetSharedInfo(SI_HDMI_HDCP_RESULT,
+							(i4SharedInfo(SI_HDMI_HDCP_RESULT) | 0x08));
+						/* all ok. */
 					}
 				}
 

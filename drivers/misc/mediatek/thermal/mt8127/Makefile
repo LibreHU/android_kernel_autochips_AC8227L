@@ -1,33 +1,22 @@
-include $(srctree)/drivers/misc/mediatek/Makefile.custom
-ccflags-y += -I$(srctree)/drivers/thermal
+#include $(srctree)/drivers/misc/mediatek/Makefile.custom
+ccflags-y  += -I$(THERMAL_CHIP_DRIVER_DIR)/inc
+ccflags-y  += -I$(srctree)/drivers/misc/mediatek/base/power/$(MTK_PLATFORM)
+ccflags-y  += -I$(srctree)/drivers/misc/mediatek/gpu/hal/
+ccflags-y  += -I$(srctree)/drivers/misc/mediatek/thermal/fakeHeader/
+obj-  := dummy.o
 
-obj-$(CONFIG_THERMAL) := mtk_thermal_platform.o
-obj-$(CONFIG_THERMAL) += mtk_ts_pa_thput.o
-
-obj-$(CONFIG_THERMAL) += mtk_cpufreq_cooling.o
-obj-$(CONFIG_THERMAL) += mtk_hotplug_cooling.o
-ifeq ($(CONFIG_ARCH_MT8127_TANK),y)
-obj-$(CONFIG_THERMAL) += mtk_wifi_cooling.o
-obj-$(CONFIG_THERMAL) += mtk_vsync_cooling.o
+ifeq ($(CONFIG_THERMAL), y)
 else
-obj-$(CONFIG_THERMAL) += mtk_backlight_cooling.o
-obj-$(CONFIG_THERMAL) += mtk_charger_cooling.o
+    obj-y += mtk_thermal_dummy.o
 endif
+
+obj-$(CONFIG_THERMAL) += mtk_thermal_platform.o
+
+# Only included in non-EVB projects
 obj-$(CONFIG_THERMAL) += mtk_ts_cpu.o
 obj-$(CONFIG_THERMAL) += mtk_ts_abb.o
-ifneq ($(CONFIG_ARCH_MT8127_TANK),y)
 obj-$(CONFIG_THERMAL) += mtk_ts_battery.o
-endif
-obj-$(CONFIG_THERMAL) += mtk_ts_bts.o
-
-ifeq ($(CONFIG_MTK_PMIC_DUMMY),)
-ifeq ($(CONFIG_MTK_PMIC_MT6397),y)
-    obj-$(CONFIG_THERMAL) += mtk_ts_pmic6397.o
-else
-    obj-$(CONFIG_THERMAL) += mtk_ts_pmic6323.o
-endif
-endif
-
-ifneq ($(CONFIG_MTK_COMBO_WIFI),)
-    obj-$(CONFIG_THERMAL) += mtk_ts_wmt.o
-endif
+# obj-$(CONFIG_THERMAL) += mtk_ts_pmic.o
+obj-$(CONFIG_THERMAL) += mtk_ts_pmic6323.o
+obj-$(CONFIG_THERMAL) += mtk_ts_wmt.o
+#obj-$(CONFIG_THERMAL) += mtk_cooler_bcct.o

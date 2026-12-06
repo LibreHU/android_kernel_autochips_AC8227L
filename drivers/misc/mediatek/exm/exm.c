@@ -108,6 +108,7 @@ static struct attribute *attrs[] = {
 static void map_release(struct kobject *kobj)
 {
 	struct exm_map *map = to_map(kobj);
+
 	kfree(map);
 }
 
@@ -162,7 +163,7 @@ static ssize_t portio_size_show(struct exm_port *port, char *buf)
 
 static ssize_t portio_porttype_show(struct exm_port *port, char *buf)
 {
-	const char *porttypes[] = {"none", "x86", "gpio", "other"};
+	const char *porttypes[4] = {"none", "x86", "gpio", "other"};
 
 	if ((port->porttype < 0) || (port->porttype > EXM_PORT_OTHER))
 		return -EINVAL;
@@ -196,6 +197,7 @@ static struct attribute *portio_attrs[] = {
 static void portio_release(struct kobject *kobj)
 {
 	struct exm_portio *portio = to_portio(kobj);
+
 	kfree(portio);
 }
 
@@ -224,38 +226,45 @@ static struct kobj_type portio_attr_type = {
 	.default_attrs	= portio_attrs,
 };
 
-static ssize_t show_name(struct device *dev,
+static ssize_t name_show(struct device *dev,
 			 struct device_attribute *attr, char *buf)
 {
 	struct exm_device *idev = dev_get_drvdata(dev);
+
 	return sprintf(buf, "%s\n", idev->info->name);
 }
+static DEVICE_ATTR_RO(name);
 
-static ssize_t show_version(struct device *dev,
+static ssize_t version_show(struct device *dev,
 			    struct device_attribute *attr, char *buf)
 {
 	struct exm_device *idev = dev_get_drvdata(dev);
+
 	return sprintf(buf, "%s\n", idev->info->version);
 }
+static DEVICE_ATTR_RO(version);
 
-static ssize_t show_event(struct device *dev,
+static ssize_t event_show(struct device *dev,
 			  struct device_attribute *attr, char *buf)
 {
 	struct exm_device *idev = dev_get_drvdata(dev);
+
 	return sprintf(buf, "%u\n", (unsigned int)atomic_read(&idev->event));
 }
+static DEVICE_ATTR_RO(event);
 
-static struct device_attribute exm_class_attributes[] = {
-	__ATTR(name, S_IRUGO, show_name, NULL),
-	__ATTR(version, S_IRUGO, show_version, NULL),
-	__ATTR(event, S_IRUGO, show_event, NULL),
-	{}
+static struct attribute *exm_attrs[] = {
+	&dev_attr_name.attr,
+	&dev_attr_version.attr,
+	&dev_attr_event.attr,
+	NULL,
 };
+ATTRIBUTE_GROUPS(exm);
 
 /* EXM class infrastructure */
 static struct class exm_class = {
 	.name = "exm",
-	.dev_attrs = exm_class_attributes,
+	.dev_groups = exm_groups,
 };
 
 /*
@@ -285,13 +294,13 @@ static int exm_dev_add_attributes(struct exm_device *idev)
 		}
 		map = kzalloc(sizeof(*map), GFP_KERNEL);
 		if (!map)
-			goto err_map;
+			goto err_map_kobj;
 		kobject_init(&map->kobj, &map_attr_type);
 		map->mem = mem;
 		mem->map = map;
 		ret = kobject_add(&map->kobj, idev->map_dir, "map%d", mi);
 		if (ret)
-			goto err_map;
+			goto err_map_kobj;
 		ret = kobject_uevent(&map->kobj, KOBJ_ADD);
 		if (ret)
 			goto err_map;
@@ -310,14 +319,14 @@ static int exm_dev_add_attributes(struct exm_device *idev)
 		}
 		portio = kzalloc(sizeof(*portio), GFP_KERNEL);
 		if (!portio)
-			goto err_portio;
+			goto err_portio_kobj;
 		kobject_init(&portio->kobj, &portio_attr_type);
 		portio->port = port;
 		port->portio = portio;
 		ret = kobject_add(&portio->kobj, idev->portio_dir,
 							"port%d", pi);
 		if (ret)
-			goto err_portio;
+			goto err_portio_kobj;
 		ret = kobject_uevent(&portio->kobj, KOBJ_ADD);
 		if (ret)
 			goto err_portio;
@@ -326,14 +335,18 @@ static int exm_dev_add_attributes(struct exm_device *idev)
 	return 0;
 
 err_portio:
-	for (pi--; pi >= 0; pi--) {
+	pi--;
+err_portio_kobj:
+	for (; pi >= 0; pi--) {
 		port = &idev->info->port[pi];
 		portio = port->portio;
 		kobject_put(&portio->kobj);
 	}
 	kobject_put(idev->portio_dir);
 err_map:
-	for (mi--; mi>=0; mi--) {
+	mi--;
+err_map_kobj:
+	for (; mi >= 0; mi--) {
 		mem = &idev->info->mem[mi];
 		map = mem->map;
 		kobject_put(&map->kobj);
@@ -369,26 +382,16 @@ static void exm_dev_del_attributes(struct exm_device *idev)
 static int exm_get_minor(struct exm_device *idev)
 {
 	int retval = -ENOMEM;
-	int id;
 
 	mutex_lock(&minor_lock);
-	if (idr_pre_get(&exm_idr, GFP_KERNEL) == 0)
-		goto exit;
-
-	retval = idr_get_new(&exm_idr, idev, &id);
-	if (retval < 0) {
-		if (retval == -EAGAIN)
-			retval = -ENOMEM;
-		goto exit;
-	}
-	if (id < EXM_MAX_DEVICES) {
-		idev->minor = id;
-	} else {
-		dev_err(idev->dev, "too many exm devices\n");
+	retval = idr_alloc(&exm_idr, idev, 0, EXM_MAX_DEVICES, GFP_KERNEL);
+	if (retval >= 0) {
+		idev->minor = retval;
+		retval = 0;
+	} else if (retval == -ENOSPC) {
+		dev_err(idev->dev, "too many uio devices\n");
 		retval = -EINVAL;
-		idr_remove(&exm_idr, id);
 	}
-exit:
 	mutex_unlock(&minor_lock);
 	return retval;
 }
@@ -606,12 +609,14 @@ static int exm_find_mem_index(struct vm_area_struct *vma)
 static void exm_vma_open(struct vm_area_struct *vma)
 {
 	struct exm_device *idev = vma->vm_private_data;
+
 	idev->vma_count++;
 }
 
 static void exm_vma_close(struct vm_area_struct *vma)
 {
 	struct exm_device *idev = vma->vm_private_data;
+
 	idev->vma_count--;
 }
 
@@ -622,6 +627,7 @@ static int exm_vma_fault(struct vm_area_struct *vma, struct vm_fault *vmf)
 	unsigned long offset;
 
 	int mi = exm_find_mem_index(vma);
+
 	if (mi < 0)
 		return VM_FAULT_SIGBUS;
 
@@ -650,6 +656,7 @@ static int exm_mmap_physical(struct vm_area_struct *vma)
 {
 	struct exm_device *idev = vma->vm_private_data;
 	int mi = exm_find_mem_index(vma);
+
 	if (mi < 0)
 		return -EINVAL;
 
@@ -694,7 +701,7 @@ static int exm_mmap(struct file *filep, struct vm_area_struct *vma)
 
 	requested_pages = (vma->vm_end - vma->vm_start) >> PAGE_SHIFT;
 	actual_pages = ((idev->info->mem[mi].addr & ~PAGE_MASK)
-			+ idev->info->mem[mi].size + PAGE_SIZE -1) >> PAGE_SHIFT;
+			+ idev->info->mem[mi].size + PAGE_SIZE - 1) >> PAGE_SHIFT;
 	if (requested_pages > actual_pages)
 		return -EINVAL;
 
@@ -704,13 +711,13 @@ static int exm_mmap(struct file *filep, struct vm_area_struct *vma)
 	}
 
 	switch (idev->info->mem[mi].memtype) {
-		case EXM_MEM_PHYS:
-			return exm_mmap_physical(vma);
-		case EXM_MEM_LOGICAL:
-		case EXM_MEM_VIRTUAL:
-			return exm_mmap_logical(vma);
-		default:
-			return -EINVAL;
+	case EXM_MEM_PHYS:
+		return exm_mmap_physical(vma);
+	case EXM_MEM_LOGICAL:
+	case EXM_MEM_VIRTUAL:
+		return exm_mmap_logical(vma);
+	default:
+		return -EINVAL;
 	}
 }
 
@@ -778,7 +785,7 @@ static int init_exm_class(void)
 
 	ret = class_register(&exm_class);
 	if (ret) {
-		printk(KERN_ERR "class_register failed for exm\n");
+		pr_err("class_register failed for exm\n");
 		goto err_class_register;
 	}
 	return 0;
@@ -834,7 +841,7 @@ int __exm_register_device(struct module *owner,
 				  MKDEV(exm_major, idev->minor), idev,
 				  "exm%d", idev->minor);
 	if (IS_ERR(idev->dev)) {
-		printk(KERN_ERR "EXM: device register failed\n");
+		pr_err("EXM: device register failed\n");
 		ret = PTR_ERR(idev->dev);
 		goto err_device_create;
 	}
@@ -890,8 +897,6 @@ void exm_unregister_device(struct exm_info *info)
 
 	device_destroy(&exm_class, MKDEV(exm_major, idev->minor));
 	kfree(idev);
-
-	return;
 }
 EXPORT_SYMBOL_GPL(exm_unregister_device);
 

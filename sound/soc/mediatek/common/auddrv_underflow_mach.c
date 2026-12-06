@@ -1,5 +1,5 @@
 /*
-  * Copyright (C) 2015 MediaTek Inc.
+ * Copyright (C) 2015 MediaTek Inc.
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 2 as
@@ -38,8 +38,7 @@
  *
  *******************************************************************************/
 
-//#include <mt-plat/aee.h>
-#include <linux/aee.h>
+#include <mt-plat/aee.h>
 #include "auddrv_underflow_mach.h"
 
 #define UnderflowrecordNumber (20)
@@ -176,7 +175,7 @@ void Auddrv_CheckInterruptTiming(void)
 			     __func__, Irq_time_t2, Irq_time_t1, Irq_time_t1 - Irq_time_t2,
 			     mDL1_Interrupt_Interval_Limit);
 			Irq_time_t2 = Irq_time_t1 - Irq_time_t2;
-			if (Irq_time_t2 > mDL1_Interrupt_Interval_Limit * 1000000) {
+			if (Irq_time_t2 > (unsigned long long)mDL1_Interrupt_Interval_Limit * 1000000) {
 				pr_debug
 				    ("%s interrupt may be blocked Irq_time_t2 = %llu Interval_Limit = %d\n",
 				     __func__, Irq_time_t2, mDL1_Interrupt_Interval_Limit);

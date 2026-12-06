@@ -263,7 +263,7 @@ int __init ubifs_compressors_init(void)
 
 out_lzo:
 	compr_exit(&lzo_compr);
-	
+
 	compr_exit(&lz4k_compr);
 
 

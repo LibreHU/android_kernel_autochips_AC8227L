@@ -87,4 +87,40 @@ config MTD_UBI_GLUEBI
 	   work on top of UBI. Do not enable this unless you use legacy
 	   software.
 
+config MTD_UBI_BLOCK
+	bool "Read-only block devices on top of UBI volumes"
+	default n
+	depends on BLOCK
+	help
+	   This option enables read-only UBI block devices support. UBI block
+	   devices will be layered on top of UBI volumes, which means that the
+	   UBI driver will transparently handle things like bad eraseblocks and
+	   bit-flips. You can put any block-oriented file system on top of UBI
+	   volumes in read-only mode (e.g., ext4), but it is probably most
+	   practical for read-only file systems, like squashfs.
+
+	   When selected, this feature will be built in the UBI driver.
+
+	   If in doubt, say "N".
+
+config MTD_UBI_LOWPAGE_BACKUP
+	bool "lowpage backup for MLC nand device"
+	default n
+	help
+	   This option enables low page backup of shared pair page of MLC device.
+	   The low page will be corrupted when power cut on writing high page.
+	   UBI will backup low page before writing high page to avoid power cut issue.
+
+	   If in doubt, say "N".
+
+config MTK_SLC_BUFFER_SUPPORT
+        bool "Write MLC/TLC block by SLC BUFFER"
+        help
+          This option enables SLC buffer - All data is written into SLC mode
+          block first then copy to TLC/MLC mode block if SLC mode block is
+          full. This method can avoid open block issue. The open block has
+          bad data retention in TLC/MLC mode.
+
+
+
 endif # MTD_UBI

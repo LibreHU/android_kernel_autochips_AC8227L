@@ -1,3 +1,16 @@
+/*
+ * Copyright (C) 2015 MediaTek Inc.
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License version 2 as
+ * published by the Free Software Foundation.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ */
+
 #include <linux/kobject.h>
 #include <linux/string.h>
 #include <linux/sysfs.h>
@@ -8,106 +21,48 @@
 #include <linux/seq_file.h>
 #include <linux/delay.h>
 #include <linux/mm.h>
-#include <linux/stacktrace.h>
 #include <linux/sched.h>
 #include <asm/stacktrace.h>
 #include <asm/memory.h>
 #include <asm/traps.h>
-#include <asm/elf.h>
+#include <linux/elf.h>
 #include <mach/wd_api.h>
-#include <mach/smp.h>
-#include <linux/aee.h>
-#include <linux/mrdump.h>
+#include <smp.h>
+#include <mt-plat/aee.h>
+#include <mrdump.h>
 #include "aee-common.h"
-#include <mach/mtk_rtc.h>
-#include <mach/mt_boot_reason.h>
-#include <mach/mt_boot_common.h>
 
 #define RR_PROC_NAME "reboot-reason"
-extern int aee_rr_last_fiq_step(void);
 
 static struct proc_dir_entry *aee_rr_file;
 
-#define BR_REBOOT_START	(BR_UNKNOWN + 1)
-#define BR_REBOOT_WARM		(BR_REBOOT_START + RTC_REBOOT_REASON_WARM)
-#define BR_REBOOT_PANIC	(BR_REBOOT_START + RTC_REBOOT_REASON_PANIC)
-#define BR_REBOOT_SW_WDT	(BR_REBOOT_START + RTC_REBOOT_REASON_SW_WDT)
-#define BR_REBOOT_FROM_POC	(BR_REBOOT_START + RTC_REBOOT_REASON_FROM_POC)
-#define BR_REBOOT_INTO_POC	(BR_REBOOT_START + RTC_REBOOT_REASON_FROM_POC+1)
-#define BR_MAXIMUM		(BR_REBOOT_START + 5)
+#define WDT_NORMAL_BOOT 0
+#define WDT_HW_REBOOT 1
+#define WDT_SW_REBOOT 2
 
-extern int aee_rr_reboot_reason_show(struct seq_file *m, void *v);
+enum boot_reason_t {
+	BR_POWER_KEY = 0,
+	BR_USB,
+	BR_RTC,
+	BR_WDT,
+	BR_WDT_BY_PASS_PWK,
+	BR_TOOL_BY_PASS_PWK,
+	BR_2SEC_REBOOT,
+	BR_UNKNOWN,
+	BR_KERNEL_PANIC,
+	BR_WDT_SW,
+	BR_WDT_HW
+};
+
+#define REBOOT_REASON_LEN	16
+char boot_reason[][REBOOT_REASON_LEN] = { "keypad", "usb_chg", "rtc", "wdt", "reboot",
+	"tool reboot", "smpl", "others", "kpanic", "wdt_sw", "wdt_hw" };
+
 int __weak aee_rr_reboot_reason_show(struct seq_file *m, void *v)
 {
-	seq_printf(m, "mtk_ram_console not enabled.");
+	seq_puts(m, "mtk_ram_console not enabled.");
 	return 0;
 }
-
-static const char * const boot_reason_messages[] = {
-	"ColdBoot From Power Key",
-	"ColdBoot From Charger",
-	"rtc",
-#ifdef CONFIG_ARCH_MT8127_TANK
-	"Software Watchdog Reboot",
-#endif
-	"Hardware Watchdog Reboot",
-#ifdef CONFIG_ARCH_MT8127_TANK
-	"Hardware Thermal Reboot",
-#endif
-	"reboot",
-	"tool reboot",
-	"smpl",
-#ifdef CONFIG_ARCH_MT8127_TANK
-	"others",
-#endif
-	"others",
-	"Warm Reboot",
-	"Kernel Panic Reboot",
-	"SW Watchdog Reboot",
-	"Reboot From Power-Off-Charging",
-	"Reboot Into Power-Off-Charging"
-};
-
-static const char * const boot_reason_values[] = {
-	"keypad",
-	"usb_chg",
-	"rtc",
-	"wdt",
-#ifdef CONFIG_ARCH_MT8127_TANK
-	"wdt_hw",
-	"wdt_thermal",
-#endif
-	"reboot",
-	"tool reboot",
-	"smpl",
-#ifdef CONFIG_ARCH_MT8127_TANK
-	"others",
-#endif
-	"others",
-	"warm reboot",
-	"panic reboot",
-	"swwdt reboot",
-	"poc reboot",
-	"reboot into poc"
-};
-
-typedef enum {
-	SR_NORMAL = 0,
-	SR_LONG_KEY_PRESS
-} shutdown_reason_t;
-
-static int s_boot_reason;
-static shutdown_reason_t g_shutdown_reason = SR_NORMAL;
-
-static const char * const shutdown_reason_messages[] = {
-	"Normal Shutdown",
-	"Long Key Press Shutdown",
-};
-
-static const char * const shutdown_reason_values[] = {
-	"normal",
-	"long key press",
-};
 
 static int aee_rr_reboot_reason_proc_open(struct inode *inode, struct file *file)
 {
@@ -126,9 +81,8 @@ void aee_rr_proc_init(struct proc_dir_entry *aed_proc_dir)
 {
 	aee_rr_file = proc_create(RR_PROC_NAME,
 				  0444, aed_proc_dir, &aee_rr_reboot_reason_proc_fops);
-	if (aee_rr_file == NULL) {
+	if (aee_rr_file == NULL)
 		LOGE("%s: Can't create rr proc entry\n", __func__);
-	}
 }
 EXPORT_SYMBOL(aee_rr_proc_init);
 
@@ -141,29 +95,31 @@ EXPORT_SYMBOL(aee_rr_proc_done);
 /* define /sys/bootinfo/powerup_reason */
 static ssize_t powerup_reason_show(struct kobject *kobj, struct kobj_attribute *attr, char *buf)
 {
-	return sprintf(buf, "%s\n", boot_reason_values[s_boot_reason]);
+	int g_boot_reason = 0;
+	char *br_ptr;
+
+	br_ptr = strstr(saved_command_line, "boot_reason=");
+	if (br_ptr != 0) {
+		/* get boot reason */
+		g_boot_reason = br_ptr[12] - '0';
+		LOGE("g_boot_reason=%d\n", g_boot_reason);
+#ifdef CONFIG_MTK_RAM_CONSOLE
+		if (aee_rr_last_fiq_step() != 0)
+			g_boot_reason = BR_KERNEL_PANIC;
+#endif
+		return snprintf(buf, REBOOT_REASON_LEN - 1, "%s\n", boot_reason[g_boot_reason]);
+	} else
+		return 0;
+
 }
 
 static struct kobj_attribute powerup_reason_attr = __ATTR_RO(powerup_reason);
-
-/* define /sys/bootinfo/shutdown_reason */
-static ssize_t shutdown_reason_show(struct kobject *kobj, struct kobj_attribute *attr, char *buf)
-{
-	/*
-	 * Check whether last shutdown is due to long power key press.
-	 */
-
-	return sprintf(buf, "%s\n", shutdown_reason_values[g_shutdown_reason]);
-}
-
-static struct kobj_attribute shutdown_reason_attr = __ATTR_RO(shutdown_reason);
 
 struct kobject *bootinfo_kobj;
 EXPORT_SYMBOL(bootinfo_kobj);
 
 static struct attribute *bootinfo_attrs[] = {
 	&powerup_reason_attr.attr,
-	&shutdown_reason_attr.attr,
 	NULL
 };
 
@@ -171,60 +127,13 @@ static struct attribute_group bootinfo_attr_group = {
 	.attrs = bootinfo_attrs,
 };
 
-/* Print boot reason and shutdown reason into kernel log */
-static void print_boot_shutdown_reason(void)
-{
-	/* Print boot reason. Copy from powerup_reason_show() */
-	char *br_ptr;
-	br_ptr = strstr(saved_command_line, "boot_reason=");
-
-	s_boot_reason = BR_UNKNOWN;
-	if (br_ptr == NULL)
-		pr_err("Fail to read boot reason: boot_reason not found!\n");
-	else {
-		/* get boot reason */
-		s_boot_reason = br_ptr[12] - '0';
-		if (s_boot_reason == BR_WDT_BY_PASS_PWK)
-			s_boot_reason = BR_REBOOT_WARM + rtc_get_reboot_reason();
-		if ((s_boot_reason < BR_POWER_KEY)
-				|| (s_boot_reason >= BR_MAXIMUM)) {
-			pr_err("Fail to read boot reason: Undefined = %d!\n",
-					s_boot_reason);
-			s_boot_reason = BR_UNKNOWN;
-		}
-#ifdef CONFIG_MTK_KERNEL_POWER_OFF_CHARGING
-		if (s_boot_reason == BR_WDT && (g_boot_mode == KERNEL_POWER_OFF_CHARGING_BOOT
-			|| g_boot_mode == LOW_POWER_OFF_CHARGING_BOOT))
-			s_boot_reason = BR_REBOOT_INTO_POC;
-		if ((g_boot_mode != KERNEL_POWER_OFF_CHARGING_BOOT)
-				&& (g_boot_mode != LOW_POWER_OFF_CHARGING_BOOT))
-			rtc_mark_reboot_reason(RTC_REBOOT_REASON_WARM);
-		else
-			rtc_mark_reboot_reason(RTC_REBOOT_REASON_FROM_POC);
-#else
-		rtc_mark_reboot_reason(RTC_REBOOT_REASON_WARM);
-#endif
-	}
-	pr_notice("Boot reason: %s\n", boot_reason_messages[s_boot_reason]);
-
-	/* Print shutdown reason. */
-	if (rtc_lprst_detected()) {
-		g_shutdown_reason = SR_LONG_KEY_PRESS;
-		rtc_mark_clear_lprst();
-	}
-	pr_notice("Shutdown reason: %s\n", shutdown_reason_messages[g_shutdown_reason]);
-}
-
 int ksysfs_bootinfo_init(void)
 {
 	int error;
 
-	print_boot_shutdown_reason();
-
 	bootinfo_kobj = kobject_create_and_add("bootinfo", NULL);
-	if (!bootinfo_kobj) {
+	if (!bootinfo_kobj)
 		return -ENOMEM;
-	}
 
 	error = sysfs_create_group(bootinfo_kobj, &bootinfo_attr_group);
 	if (error)
@@ -240,7 +149,7 @@ void ksysfs_bootinfo_exit(void)
 
 /* end sysfs bootinfo */
 
-static inline unsigned int get_linear_memory_size(void)
+static inline unsigned long get_linear_memory_size(void)
 {
 	return (unsigned long)high_memory - PAGE_OFFSET;
 }
@@ -250,6 +159,7 @@ int aee_nested_printf(const char *fmt, ...)
 {
 	va_list args;
 	static int total_len;
+
 	va_start(args, fmt);
 	total_len += vsnprintf(nested_panic_buf, sizeof(nested_panic_buf), fmt, args);
 	va_end(args);
@@ -265,6 +175,7 @@ static void print_error_msg(int len)
 		"Top out of kernel addr", "Buf len not enough"
 	};
 	int tmp = (-len) - 1;
+
 	aee_sram_fiq_log(error_msg[tmp]);
 }
 
@@ -280,9 +191,8 @@ static void print_error_msg(int len)
 int aee_dump_stack_top_binary(char *buf, int buf_len, unsigned long bottom, unsigned long top)
 {
 	/*should check stack address in kernel range */
-	if (bottom & 3) {
+	if (bottom & 3)
 		return -1;
-	}
 	if (!((bottom >= (PAGE_OFFSET + THREAD_SIZE)) &&
 	      (bottom <= (PAGE_OFFSET + get_linear_memory_size())))) {
 		return -2;
@@ -293,9 +203,8 @@ int aee_dump_stack_top_binary(char *buf, int buf_len, unsigned long bottom, unsi
 		return -3;
 	}
 
-	if (buf_len < top - bottom) {
+	if (buf_len < top - bottom)
 		return -4;
-	}
 
 	memcpy((void *)buf, (void *)bottom, top - bottom);
 
@@ -314,20 +223,21 @@ static atomic_t nested_panic_time = ATOMIC_INIT(0);
 inline void aee_print_regs(struct pt_regs *regs)
 {
 	int i;
+
 	aee_nested_printf("[pt_regs]");
-	for (i = 0; i < ELF_NGREG; i++) {
+	for (i = 0; i < ELF_NGREG; i++)
 		aee_nested_printf(FORMAT_LONG, ((unsigned long *)regs)[i]);
-	}
 	aee_nested_printf("\n");
 }
-	
+
 #define AEE_MAX_EXCP_FRAME	32
 inline void aee_print_bt(struct pt_regs *regs)
 {
-	int i;
+	int i, ret;
 	unsigned long high, bottom, fp;
 	struct stackframe cur_frame;
 	struct pt_regs *excp_regs;
+
 	bottom = regs->reg_sp;
 	if (!virt_addr_valid(bottom)) {
 		aee_nested_printf("invalid sp[%lx]\n", regs);
@@ -344,16 +254,19 @@ inline void aee_print_bt(struct pt_regs *regs)
 				aee_nested_printf("fp(%lx)", fp);
 			break;
 		}
-		unwind_frame(&cur_frame);
-		if (!
-		    ((cur_frame.pc >= (PAGE_OFFSET + THREAD_SIZE))
-		     && virt_addr_valid(cur_frame.pc)))
+		ret = unwind_frame(&cur_frame);
+		if (ret < 0)
+			break;
+		if (!((cur_frame.pc >= (PAGE_OFFSET + THREAD_SIZE))
+		      && virt_addr_valid(cur_frame.pc)))
 			break;
 		if (in_exception_text(cur_frame.pc)) {
 #ifdef __aarch64__
 			/* work around for unknown reason do_mem_abort stack abnormal */
 			excp_regs = (void *)(cur_frame.fp + 0x10 + 0xa0);
-			unwind_frame(&cur_frame); /* skip do_mem_abort & el1_da */
+			ret = unwind_frame(&cur_frame);	/* skip do_mem_abort & el1_da */
+			if (ret < 0)
+				break;
 #else
 			excp_regs = (void *)(cur_frame.fp + 4);
 #endif
@@ -363,12 +276,12 @@ inline void aee_print_bt(struct pt_regs *regs)
 
 	}
 	aee_nested_printf("\n");
-	return;
 }
 
 inline int aee_nested_save_stack(struct pt_regs *regs)
 {
 	int len = 0;
+
 	if (!virt_addr_valid(regs->reg_sp))
 		return -1;
 	aee_nested_printf("[%lx %lx]\n", regs->reg_sp, regs->reg_sp + 256);
@@ -395,6 +308,25 @@ static inline void aee_rec_step_nested_panic(int step)
 		aee_rr_rec_fiq_step(AEE_FIQ_STEP_KE_NESTED_PANIC + step);
 }
 
+#define TS_MAX_LEN 64
+static const char *get_timestamp_string(char *buf, int bufsize)
+{
+	u64 ts;
+	unsigned long rem_nsec;
+
+	ts = local_clock();
+	rem_nsec = do_div(ts, 1000000000);
+	snprintf(buf, bufsize, "[%5lu.%06lu]",
+		       (unsigned long)ts, rem_nsec / 1000);
+	return buf;
+}
+
+asmlinkage void aee_save_excp_regs(struct pt_regs *regs)
+{
+	if (!user_mode(regs))
+		aee_excp_regs = regs;
+}
+
 asmlinkage void aee_stop_nested_panic(struct pt_regs *regs)
 {
 	struct thread_info *thread = current_thread_info();
@@ -406,6 +338,8 @@ asmlinkage void aee_stop_nested_panic(struct pt_regs *regs)
 	int prev_fiq_step = aee_rr_curr_fiq_step();
 	/* everytime enter nested_panic flow, add 8 */
 	static int step_base = -8;
+	char tsbuf[TS_MAX_LEN] = {0};
+
 	step_base = step_base < 48 ? step_base + 8 : 56;
 
 	aee_rec_step_nested_panic(step_base);
@@ -415,7 +349,8 @@ asmlinkage void aee_stop_nested_panic(struct pt_regs *regs)
 	aee_rec_step_nested_panic(step_base + 2);
 	/*nested panic may happens more than once on many/single cpus */
 	if (atomic_read(&nested_panic_time) < 3)
-		aee_nested_printf("\nCPU%dpanic%d@%d\n", cpu, nested_panic_time, prev_fiq_step);
+		aee_nested_printf("\nCPU%dpanic%d@%d-%s\n", cpu, nested_panic_time, prev_fiq_step,
+				  get_timestamp_string(tsbuf, TS_MAX_LEN));
 	atomic_inc(&nested_panic_time);
 
 	switch (atomic_read(&nested_panic_time)) {
@@ -447,7 +382,7 @@ asmlinkage void aee_stop_nested_panic(struct pt_regs *regs)
 
 		/*should not print stack info. this may overwhelms ram console used by fiq */
 		if (0 != in_fiq_handler()) {
-			aee_nested_printf("in fiq hander\n");
+			aee_nested_printf("in fiq handler\n");
 		} else {
 			/*Dump first panic stack */
 			aee_nested_printf("Previous\n");
@@ -471,11 +406,10 @@ asmlinkage void aee_stop_nested_panic(struct pt_regs *regs)
 		aee_rec_step_nested_panic(step_base + 6);
 		/* we donot want a FIQ after this, so disable hwt */
 		res = get_wd_api(&wd_api);
-		if (res) {
+		if (res)
 			aee_nested_printf("get_wd_api error\n");
-		} else {
+		else
 			wd_api->wd_aee_confirm_hwreboot();
-		}
 		aee_rec_step_nested_panic(step_base + 7);
 		break;
 	default:
@@ -486,9 +420,8 @@ asmlinkage void aee_stop_nested_panic(struct pt_regs *regs)
 	while (1) {
 		/* output to UART directly to avoid printk nested panic */
 		/* mt_fiq_printf("%s hang here%d\t", __func__, i++); */
-		while (timeout--) {
+		while (timeout--)
 			udelay(1);
-		}
 		timeout = 1000000;
 	}
 }

@@ -1,5 +1,7 @@
+
 menuconfig MEDIATEK_SOLUTION
 	bool "MediaTek Properitary Configuration"
+	select FW_LOADER_USER_HELPER_FALLBACK
 	help
 	  Check this to enable MediaTek properity configuration.
 
@@ -11,332 +13,173 @@ config MTK_PLATFORM
 config ARCH_MTK_PROJECT
 	string "MTK project name"
 
-config AUSTIN_PROJECT
-        bool "amazon project name"
-
-config MTK_INTERNAL
-	bool "Enable MTK internal debug feature"
+config MTK_LEGACY
+	bool "MTK LEGACY driver API support"
 	help
-	  Identify if codebase is built with MTK internal debug
-	  (Don't modify this feature option setting.)
-
-source "drivers/misc/mediatek/cirq/Kconfig"
-
-source "drivers/misc/mediatek/systracker/Kconfig"
-
-source "drivers/misc/mediatek/l2c_share/Kconfig"
-
-config HAVE_AEE_FEATURE
-	bool "HAVE_AEE_FEATURE"
-	help
-	  AEE (Android Exception Engine) that designed by  Mediatek is an
-	  exception catching and debugging information generation mechanism.
-	  It can collect and dump information to filesystem
-	  (/sdcard/mtklog/aee_exp)  when fatel occur(E.g. kernel
-	  panic/android system server crash and ..) 
-
-config HAVE_XLOG_FEATURE
-	bool "HAVE_XLOG_FEATURE"
-	help
-	  It decide whether the system has XLOG mechanism. XLOG is a log
-	  filter mechanism which can filter the logs by tag before they are
-	  written to log buffer
+	  This is an option for MTK legacy driver that using old API
+	  It will be deprecated after all drivers changed to new structure
 
 config FPGA_EARLY_PORTING
 	bool "FPGA_EARLY_PORTING"
 	help
-	  Used for FPGA early porting to separate code segments between FPGA
-	  platform and non-FPGA platform
+	   Used for FPGA early porting to separate code segments between FPGA
+	   platform and non-FPGA platform
 
-config MTK_EMMC_SUPPORT
-	bool "MTK_EMMC_SUPPORT"
+config MTK_LM_MODE
+	bool "MTK Large Memory mode"
+	select ARM_LPAE if !ARM64
+	select ARCH_PHYS_ADDR_T_64BIT
+	select ARCH_DMA_ADDR_T_64BIT
 	help
-	  eMMC feature enable/disable
+	  Large Memory mode support for supporting more than 4GB DRAM access
 
-config MTK_NEW_COMBO_EMMC_SUPPORT
-	bool "MTK_NEW_COMBO_EMMC_SUPPORT"
+config DMAUSER_PAGES
+	bool "allocate highuser movable pages from dma zone"
+	depends on MTK_LM_MODE && !MTK_MEMORY_LOWPOWER
 	help
-	  Add option for new combo-emmc
+	  An internal debug kernel config for testing large memory mode.
+	  To test if kernel drivers are fully compatible to large
+	  memorys, we replace all GFP_HIGHUSER_MOVABLE/GFP_USER pages by
+	  DMA (<= 4GB) pages. It makes all drivers have more chances
+	  to allocate >= 4GB physical memory.
 
-config MTK_GPT_SCHEME_SUPPORT
-	bool "MTK_GPT_SCHEME_SUPPORT"
-	depends on EFI_PARTITION
+config MT_ENG_BUILD
+	bool "flag for MTK eng/usr build verification"
+	default n
 	help
-	  MTK Support for GUID Partition Table
+	  Y means this kernel version is engineering mode and has more debugging
+	  features built-in. This option is supposed to specifiy engineering or
+	  user load for this build.
+	  If you are not sure about this, set n
+
+config MTK_DTBO_FEATURE
+	bool "Support Device Tree Overlay"
+	default y
+	select BUILD_ARM_DTB_OVERLAY_IMAGE if !ARM64
+	select BUILD_ARM64_DTB_OVERLAY_IMAGE if ARM64
+	help
+	  This allows a central DTB and overlays it dynamically.
+	  An overlay can add nodes to the tree and make changes to properties
+	  in the existing tree.
+	  If you are not sure about this, set y
+
+config MTK_LATE_MOUNT
+	bool "Support late mount for vendor partition"
+	default n
+	help
+	  This config disables early mount for vendor partition
+	  Early mount is requested in new android version
+	  OTA project will disable it to prevent exception
+	  If you are not sure about this, do not set it to y
+
+config TARGET_COPY_OUT_ODM
+	bool "Support ODM partition"
+	default y
+	help
+	  This config decide to enable odm partition
+	  ODM partition is defined in new android version
+	  OTA project will disable it to prevent exception
+	  If you are not sure about this, do not set it to n
+
+config MTK_LDVT
+	bool "LDVT"
+	default n
+	help
+	  Support LDVT or not
+
+config MTK_CPU_STRESS
+	bool "MTK cpu stress pattern"
+	default n
+	help
+	  This is an option for MTK internal cpu_stress pattern.
+	  Run test patterns to stress CPU functionality.
+	  Internal project will enable it to stress CPU.
+	  If you are not sure about this, do not set it to y.
+
+config TABLET_PROJECT
+    bool "IS_TABLET_PROJECT"
+    default n
+    help
+      Is Tablet Project or not
+
+menu "Storage: EMMC, NAND, partition..."
 
 config MTK_SHARED_SDCARD
 	bool "MTK_SHARED_SDCARD"
 	help
 	  sdcard will be a folder of /data
 
-config MTK_MULTI_STORAGE_SUPPORT
-	bool "MTK_MULTI_STORAGE_SUPPORT"
+config MTK_GPT_SCHEME_SUPPORT
+        bool "MTK_GPT_SCHEME_SUPPORT"
 	help
-	  Support more than 1 SD. Some write app can save to one of the
-	  storages. Ex: Camera,recorder,browser,BT,ATV,CMMB.  Mount service
-	  can mount multi-storage. And Media scanner will scan all storages.
+	  GPT is GUID Partition Table
+	  MTK driver support gpt scheme layout
+	  GPT is a better partition layout scheme
+	  GPT is instead of PMT
 
-config MTK_MULTI_PARTITION_MOUNT_ONLY_SUPPORT
-	bool "MTK_MULTI_PARTITION_MOUNT_ONLY_SUPPORT"
-	help
-	  Enable/disable USB OTG to mount multi-partition USB disk
+source "drivers/misc/mediatek/dum-char/Kconfig"
+source "drivers/misc/mediatek/nand/Kconfig"
+source "drivers/misc/mediatek/partition/Kconfig"
 
-config MTK_SECURITY_SW_SUPPORT
-	bool "Enable MTK SECURITY SW Support"
+endmenu  # Storage
+
+menu "Power, PMIC, Battery & Low Power related configs"
+
+config MTK_BASE_POWER
+	bool
+
+config MTK_POWER_GS
+	bool
+
+config MTK_MEMORY_LOWPOWER
+	bool "Support Mediatek memory lowpower technology"
+	depends on CMA && ZONE_MOVABLE_CMA
 	default n
 	help
-	  If yes, All security function in preloader/LK/kernel/android will 
-	  be built into software images
+	  Mediatek DRAM low power technology.
+	  It tries to safe DRAM power by switching
+	  different DRAM mode dynamically. It's a
+	  platform-dependent feature.
 
-config HAVE_MTK_IN_HOUSE_TEE_SUPPORT
-	def_bool n
-
-config MTK_IN_HOUSE_TEE_SUPPORT
-	bool "Enable MTK In House TEE Support"
-	depends on HAVE_MTK_IN_HOUSE_TEE_SUPPORT
+config MTK_DCS
+	bool "Support Mediatek DDRPHY DCS mechanism"
 	default n
 	help
-	  This enable MTK TEE support.
+	  Mediatek DDRPHY DCS mechanism.
+	  It tries to turn off free DDRPHY's power/clock.
+	  This can help system reduce power consumption.
+	  It is based on MTK_MEMORY_LOWPOWER technology.
 
-config HAVE_TRUSTONIC_TEE_SUPPORT
-	bool "Enable MTK TRUSTONIC TEE Solution"
-	default n
-	
-#
-# TRUSTONIC TEE configuration
-#
-config TRUSTONIC_TEE_SUPPORT
-	bool "Enable Trustonic TEE Support"
-	depends on HAVE_TRUSTONIC_TEE_SUPPORT
-	default n
-	---help---
-	  Enable Trustonic TEE Support   
-
-#
-# MobiCore configuration
-#
-config MOBICORE_DRIVER
-	tristate "MobiCore Driver"
-	depends on TRUSTONIC_TEE_SUPPORT
-	default n
-	---help---
-	  Enable Linux Kernel MobiCore Support
-
-config MOBICORE_DEBUG
-	bool "MobiCore Module debug mode"
-	depends on MOBICORE_DRIVER
-	default n
-	---help---
-	  Enable Debug mode in the MobiCore Driver.
-	  It enables printing information about mobicore operations
-
-config MOBICORE_VERBOSE
-	bool "MobiCore Module verbose debug mode"
-	depends on MOBICORE_DEBUG
-	default n
-	---help---
-	  Enable Verbose Debug mode in the MobiCore Driver.
-	  It enables printing extra information about mobicore operations
-	  Beware: this is only useful for debuging deep in the driver because
-	  it prints too much logs
-
-config MOBICORE_API
-	tristate "Linux MobiCore API"
-	depends on MOBICORE_DRIVER
-	default n
-	---help---
-	  Enable Linux Kernel MobiCore API	  
-
-config MTK_SEC_VIDEO_PATH_SUPPORT
-	bool "Enable MTK Secure Video Path Support"
-	depends on (MTK_IN_HOUSE_TEE_SUPPORT) || (TRUSTONIC_TEE_SUPPORT)
+config MTK_PASR
+	bool "Support Mediatek DRAM PASR mechanism"
+	depends on MTK_MEMORY_LOWPOWER
 	default n
 	help
-	  This enable MTK Secure Video Path Support. (depending on MTK In-House TEE Support or Trustonic TEE Support)
+	  Mediatek DRAM PASR mechanism.
+	  It tries to turn off free DRAM segment's self-refresh.
+	  This can help system reduce power consumption.
+	  It is based on MTK_MEMORY_LOWPOWER technology.
 
-config MTK_THERMAL_STATUS_COLLECTION
-	bool "MTK Thermal Status Information Collection"
-	default n
-
-
-config MD32_SUPPORT
-	bool "Specifiy If Platform Support MD32"
-	default n
-
-config MTK_MEMCFG
-	bool "Support enhanced memory configurations"
+config MTK_PERIODIC_DATA_COLLECTION
+	bool "Support Mediatek memory lowpower technology"
+	depends on MTK_MEMORY_LOWPOWER
 	default n
 	help
+	  Mediatek DRAM low power technology.
+	  It tries to compact memory periodically and
+	  to create a unused contiguous memory. The
+	  DRAM can enter low power state if it is idle.
 
-config MTK_DT_SUPPORT
-	bool "MTK_DT_SUPPORT"
-	default n
+source "drivers/misc/mediatek/base/power/Kconfig"
+source "drivers/misc/mediatek/freqhopping/Kconfig"
+source "drivers/misc/mediatek/pmic/Kconfig"
+source "drivers/misc/mediatek/pmic_wrap/Kconfig"
+source "drivers/misc/mediatek/power/Kconfig"
+source "drivers/misc/mediatek/thermal/Kconfig"
 
-config EVDO_DT_SUPPORT
-	bool "EVDO_DT_SUPPORT"
-	default n
-	help
-	  To support GSM+CDMA dual talk feature
+endmenu  # Power
 
-config EVDO_DT_VIA_SUPPORT
-	tristate "EVDO_DT_VIA_SUPPORT"
-	default n
-	help
-	  To support GSM+VIA_CDMA dual talk feature
-
-config MTK_TELEPHONY_BOOTUP_MODE_SLOT1
-    int "MTK_TELEPHONY_BOOTUP_MODE_SLOT1"
-    depends on EVDO_DT_SUPPORT
-    default 0
-    help 
-      EVDO devcie telephony slot1 boot up mode
-
-config MTK_TELEPHONY_BOOTUP_MODE_SLOT2
-    int "MTK_TELEPHONY_BOOTUP_MODE_SLOT2"
-    depends on EVDO_DT_SUPPORT
-    default 1
-    help 
-      EVDO devcie telephony slot2 boot up mode
-
-config MTK_SMARTBOOK_SUPPORT
-	bool "MTK_SMARTBOOK_SUPPORT"
-	help
-	  Smartbook feature enables phone to connect with a smartbook
-	  device. A smartbook device is something like a notebook, it has
-	  screen, keyboard, touchpad, speaker, dual usb port, led light, yet
-	  it doesn't have a internal storage, ram or CPU. Once smartbook-
-	  feature-enabled phone is connected to a smartbook, all content on
-	  phone screen is shown on smartbook screen, and user can operate
-	  the phone via smartbook's keyboard, touchpad or plugged usb mouse.
-
-config MTK_SENSOR_SUPPORT
-	bool "MTK_SENSOR_SUPPORT"
-	help
-	  sensor config to sensor port sensor feature in project
-
-config MTK_AUTO_DETECT_ACCELEROMETER
-	bool "MTK_AUTO_DETECT_ACCELEROMETER"
-	depends on MTK_SENSOR_SUPPORT
-	help
-	  one load to support different accelerometer sensor
-
-config MTK_AUTO_DETECT_MAGNETOMETER
-	bool "MTK_AUTO_DETECT_MAGNETOMETER"
-	help
-	  one load to support different magnetometer sensor
-
-config MTK_AUTO_DETECT_ALSPS
-	bool "MTK_AUTO_DETECT_ALSPS"
-	help
-	  This feature Option is used for projects which using more than one
-	  ALSPS sensors, more than one ALSPS drivers can be builded in to
-	  project and be auto detected by setting this option to yes 
-
-# Custom
-config CUSTOM_KERNEL_ACCELEROMETER
-	bool "CUSTOM_KERNEL_ACCELEROMETER"
-	help
-	  accelerometer sensor to detect accelerometer from x y z axis.
-
-config CUSTOM_KERNEL_GYROSCOPE
-	bool "CUSTOM_KERNEL_GYROSCOPE"
-	help
-	  gyroscope driver
-
-config CUSTOM_KERNEL_ALSPS
-	bool "CUSTOM_KERNEL_ALSPS"
-	help
-	  ALSPS sensor driverto detect ambint light and the object is close
-	  or far awary from device
-
-config CUSTOM_SEC_AUTH_SUPPORT
-	bool "CUSTOM_SEC_AUTH_SUPPORT"
-	help
-	  Support customer to implement and apply their own RSA security
-	  functions
-
-config CUSTOM_KERNEL_MAGNETOMETER
-	bool "CUSTOM_KERNEL_MAGNETOMETER"
-	help
-	  compass driver to detect compass raw data and report orientatino
-	  data 
-      
-config CUSTOM_KERNEL_BAROMETER
-	bool "CUSTOM_KERNEL_BAROMETER"
-	help
-	  To detect barometer raw data
-
-config MTK_SENSOR_HUB_SUPPORT
-	bool "MTK_SENSOR_HUB_SUPPORT"
-	help
-	  To enable MTK sensor hub
-	  
-config CUSTOM_KERNEL_SENSORHUB
-	string "CUSTOM_KERNEL_SENSORHUB"
-	help
-	  Kernel space sensor hub driver. Define project used all sensor hub
-	  sensors. The value is combination of sensor hub driver(get data...etc)
-	  and sensor hub framework driver(transmit shf info)
-
-config CUSTOM_KERNEL_STEP_COUNTER
-	string "CUSTOM_KERNEL_STEP_COUNTER"
-	help
-	  Kernel space step counter driver. 
-
-config CUSTOM_KERNEL_SIGNIFICANT_MOTION_SENSOR
-	string "CUSTOM_KERNEL_SIGNIFICANT_MOTION_SENSOR"
-	help
-	  Kernel space sigificant motion sensor driver. 
-
-config CUSTOM_KERNEL_ACTIVITY_SENSOR
-	string "CUSTOM_KERNEL_ACTIVITY_SENSOR"
-	help
-	  Kernel space activity sensor driver. 
-
-config CUSTOM_KERNEL_PICK_UP_SENSOR
-	string "CUSTOM_KERNEL_PICK_UP_SENSOR"
-	help
-	  Kernel space pick up sensor driver. 
-
-config CUSTOM_KERNEL_SHAKE_SENSOR
-	string "CUSTOM_KERNEL_SHAKE_SENSOR"
-	help
-	  Kernel space shake sensor driver. 
-
-config CUSTOM_KERNEL_FACE_DOWN_SENSOR
-	string "CUSTOM_KERNEL_FACE_DOWN_SENSOR"
-	help
-	  Kernel space face down sensor driver. 
-
-config CUSTOM_KERNEL_IN_POCKET_SENSOR
-	string "CUSTOM_KERNEL_IN_POCKET_SENSOR"
-	help
-	  Kernel space in pocket detection sensor driver. 
-
-config CUSTOM_KERNEL_PEDOMETER
-	string "CUSTOM_KERNEL_PEDOMETER"
-	help
-	  Kernel space pedometer sensor driver. 
-
-config CUSTOM_KERNEL_HEART_RATE_SENSOR
-	string "CUSTOM_KERNEL_HEART_RATE_SENSOR"
-	help
-	  Kernel space heart rate sensor driver. 
-
-config CUSTOM_KERNEL_TILT_DETECTOR_SENSOR
-	string "CUSTOM_KERNEL_TILT_DETECTOR_SENSOR"
-	help
-	  Kernel space tilt detector sensor driver. 
-
-config CUSTOM_KERNEL_WAKE_GESTURE_SENSOR
-	string "CUSTOM_KERNEL_WAKE_GESTURE_SENSOR"
-	help
-	  Kernel space wake up gesture sensor driver. 
-
-config CUSTOM_KERNEL_GLANCE_GESTURE_SENSOR
-	string "CUSTOM_KERNEL_GLANCE_GESTURE_SENSOR"
-	help
-	  Kernel space glance(touch wake up) gesture sensor driver. 
+menu "MultiMedia, Display, Camera related configs"
 
 config CUSTOM_KERNEL_IMGSENSOR
 	string "CUSTOM_KERNEL_IMGSENSOR"
@@ -346,88 +189,271 @@ config CUSTOM_KERNEL_IMGSENSOR
 	  CUSTOM_KERNEL_MAIN_BACKUP_IMGSENSOR, CUSTOM_KERNEL_SUB_IMGSENSOR,
 	  and CUSTOM_KERNEL_SUB_BACKUP_IMGSENSOR
 
-config CUSTOM_KERNEL_LCM
-	string "CUSTOM_KERNEL_LCM"
+config CUSTOM_KERNEL_CAM_CAL_DRV
+	string "CUSTOM_KERNEL_CAM_CAL_DRV"
 	help
-	  To choose kernel LCM driver name
+	  Kernel space camera calibration driver. Define  project used cam_cal
+	  driver .
 
-config CUSTOM_KERNEL_FLASHLIGHT
-	string "CUSTOM_KERNEL_FLASHLIGHT"
-	help
-	  Kernel space cameara flashlight driver. You can use this driver
-	  choose cameara flashlight type.
-config CUSTOM_KERNEL_EXTMD
-	string "CUSTOM_KERNEL_EXTMD"
-	default ""
-	help
-	  Config external md type.
-
-config CUSTOM_KERNEL_SSW
-	string "CUSTOM_KERNEL_SSW"
-	help
-	  To choose kernel sim switch driver
-	  ssw_single: internal switcher for MT6572,MT6582,MT6592
-	  ssw_generic: internal switcher for MT6589
-	  ssw_generic_v2: internal switcher for K2 phone
-	  fxla2203: phase-out
-	  combo_fxla2203: external switcher for MT6582+EVDO, MT6592+EVDO
-	  combo_fxla2203_v2: 2 2X2 external switcher for ROME DSDA
-	  combo_fxla2203_v3: 1 2X2 external switcher for X2 DSDA
-
-config MTK_FORCE_CLUSTER1
-	bool "MTK_FORCE_CLUSTER1"
-	help
-	  This option is used to forcing system to run on CPU cluster 1,
-	  e.g. big cores on BIG.LITTLE system. MTK_FORCE_CLUSTER1 = "yes"
-	  means enable this feature and "no" disable.
-
-config MTK_MMPROFILE_SUPPORT
-	bool "MTK_MMPROFILE_SUPPORT"
-	help
-	  Multimedia profiling mechanism 
-
-config MTK_HIBERNATION
-	bool "MTK Hibernation support (IPOH)"
-	depends on TOI
-	default y
-	---help---
-	  MTK Hibernation is the improved hibernation
-	  in kernel for IPOH.
-
-config CUSTOM_KERNEL_CHARGEPUMP
-	bool "CUSTOM_KERNEL_CHARGEPUMP"
+config MTK_SEC_VIDEO_PATH_SUPPORT
+	bool "Enable MTK Secure Video Path Support"
+	depends on (MTK_IN_HOUSE_TEE_SUPPORT) || (TRUSTONIC_TEE_SUPPORT) || (TRUSTY)
 	default n
+	help
+	  This enable MTK Secure Video Path Support. (depending on
+	  MTK In-House TEE Support or Trustonic TEE Support)
 
-config MTK_TC1_FEATURE
-	bool "MTK_TC1_FEATURE"
+config MTK_DRM_KEY_MNG_SUPPORT
+        bool "Enable MTK DRM Key Manager Support"
+        depends on (MTK_IN_HOUSE_TEE_SUPPORT) || (TRUSTONIC_TEE_SUPPORT) || (TRUSTY)
+        default n
+        help
+          This enable MTK DRM Key Manager Support.
+          depending on
+          MTK In-House TEE Support
+          or Trustonic TEE Support
+
+config MTK_LCM_PHYSICAL_ROTATION_HW
+	bool "MTK_LCM_PHYSICAL_ROTATION_HW"
 	default n
+	help
+	  Rotate LCM display for 180 degree using mediatek hardware engine
+	  Enable it when LCM hardware is intalled upside down,
+	  and you need to rotate the display content to adapting.
 
-source "drivers/misc/mediatek/Kconfig.kernel"
-source "drivers/misc/mediatek/Kconfig.drivers"
-source "drivers/misc/mediatek/smartpa/Kconfig"
-
-source "drivers/misc/mediatek/cpu_stress/Kconfig"
-source "drivers/misc/mediatek/lastpc/Kconfig"
-source "drivers/misc/mediatek/fmradio/Kconfig"
-source "drivers/misc/mediatek/hwmon/Kconfig"
+source "drivers/misc/mediatek/cam_cal/Kconfig"
 source "drivers/misc/mediatek/cmdq/Kconfig"
-source "drivers/misc/mediatek/videox/Kconfig"
-source "drivers/misc/mediatek/mt_logger/Kconfig"
-source "drivers/misc/mediatek/conn_md/Kconfig"
-source "drivers/misc/mediatek/lens/Kconfig"
-source "drivers/misc/mediatek/imgsensor/Kconfig"
+source "drivers/misc/mediatek/cqdma/Kconfig"
+source "drivers/misc/mediatek/ext_disp/Kconfig"
 source "drivers/misc/mediatek/flashlight/Kconfig"
-source "drivers/misc/mediatek/sysenv/Kconfig"
-source "drivers/misc/mediatek/smi/Kconfig"
-source "drivers/misc/mediatek/btcvsd/Kconfig"
-source "drivers/misc/mediatek/sound/Kconfig"
-source "drivers/misc/mediatek/power_gs/Kconfig"
+source "drivers/misc/mediatek/gpu/Kconfig"
+source "drivers/misc/mediatek/hdmi/Kconfig"
+source "drivers/misc/mediatek/imgsensor/Kconfig"
+source "drivers/misc/mediatek/jpeg/Kconfig"
+source "drivers/misc/mediatek/lcm/Kconfig"
+source "drivers/misc/mediatek/lens/Kconfig"
+source "drivers/misc/mediatek/mjc/Kconfig"
+source "drivers/misc/mediatek/mmp/Kconfig"
+source "drivers/misc/mediatek/multibridge/Kconfig"
+source "drivers/misc/mediatek/rrc/Kconfig"
+source "drivers/misc/mediatek/sync/Kconfig"
+source "drivers/misc/mediatek/videocodec/Kconfig"
 source "drivers/misc/mediatek/video/Kconfig"
-source "drivers/misc/mediatek/mrdump/Kconfig"
-source "drivers/misc/mediatek/wmt_ccci/Kconfig"
-source "drivers/misc/mediatek/vcorefs/Kconfig"
-source "drivers/misc/mediatek/emi_mpu/Kconfig"
+
+endmenu  # MM
+
+menu "Sensors"
+
+config MTK_SENSOR_SUPPORT
+	bool "MTK_SENSOR_SUPPORT"
+	help
+	  sensor config to sensor port sensor feature in project.
+
+config MTK_SENSORS_1_0
+	bool "MTK SENSORs driver 1.0 SUPPORT"
+	help
+	  This is an option for MTK SENSOR 1.0 driver.
+	  we use BIO architecture instead of linux input
+	  architecture, BIO means boost io transfer data
+	  between kernel space and user space.
+	  And we support loadble drivers
+
+source "drivers/misc/mediatek/sensors-1.0/Kconfig"
+
+endmenu  # Sensors
+
+
+menu "Modem & Connectivity related configs"
+
+source "drivers/misc/mediatek/btcvsd/Kconfig"
+source "drivers/misc/mediatek/btif/Kconfig"
+source "drivers/misc/mediatek/ccci_util/Kconfig"
+source "drivers/misc/mediatek/ccmni/Kconfig"
+source "drivers/misc/mediatek/connectivity/Kconfig"
+source "drivers/misc/mediatek/conn_md/Kconfig"
+source "drivers/misc/mediatek/dual_ccci/Kconfig"
+source "drivers/misc/mediatek/eccci/Kconfig"
+source "drivers/misc/mediatek/nfc/Kconfig"
+source "drivers/misc/mediatek/ssw/Kconfig"
+
+endmenu  # CONN
+
+menu "Other Peripherals"
+
+source "drivers/misc/mediatek/accdet/Kconfig"
+source "drivers/misc/mediatek/auxadc/Kconfig"
+source "drivers/misc/mediatek/cirq/Kconfig"
+source "drivers/misc/mediatek/debug_latch/Kconfig"
+source "drivers/misc/mediatek/debug_tracer/Kconfig"
+source "drivers/misc/mediatek/devapc/Kconfig"
+source "drivers/misc/mediatek/dramc/Kconfig"
 source "drivers/misc/mediatek/emi_bwl/Kconfig"
-source "drivers/misc/mediatek/dbg_dump/Kconfig"
+source "drivers/misc/mediatek/emi_mbw/Kconfig"
+source "drivers/misc/mediatek/emi_mpu/Kconfig"
+source "drivers/misc/mediatek/ext_gic/Kconfig"
+source "drivers/misc/mediatek/gpio/Kconfig"
+source "drivers/misc/mediatek/gpt/Kconfig"
+source "drivers/misc/mediatek/i2c/Kconfig"
+source "drivers/misc/mediatek/ir_learning/Kconfig"
+source "drivers/misc/mediatek/irq/Kconfig"
+source "drivers/misc/mediatek/irtx/Kconfig"
+source "drivers/misc/mediatek/leds/Kconfig"
+source "drivers/misc/mediatek/chargepump/Kconfig"
+source "drivers/misc/mediatek/m4u/Kconfig"
+source "drivers/misc/mediatek/md32/Kconfig"
+source "drivers/misc/mediatek/mu3d/Kconfig"
+source "drivers/misc/mediatek/mu3phy/Kconfig"
+source "drivers/misc/mediatek/pwm/Kconfig"
+source "drivers/misc/mediatek/rtc/Kconfig"
+source "drivers/misc/mediatek/scp/Kconfig"
+source "drivers/misc/mediatek/audio_ipi/Kconfig"
+source "drivers/misc/mediatek/smi/Kconfig"
+source "drivers/misc/mediatek/ssusb/Kconfig"
+source "drivers/misc/mediatek/systracker/Kconfig"
+source "drivers/misc/mediatek/uart/Kconfig"
+source "drivers/misc/mediatek/usb11/Kconfig"
+source "drivers/misc/mediatek/usb20/Kconfig"
+source "drivers/misc/mediatek/usb2jtag/Kconfig"
+source "drivers/misc/mediatek/usb_c/Kconfig"
+source "drivers/misc/mediatek/vibrator/Kconfig"
+source "drivers/misc/mediatek/xhci/Kconfig"
+
+endmenu  # Peripheral
+
+menu "Performance, Power, and Thermal"
+
+config GATOR
+	tristate "Gator module for ARM's Streamline Performance Analyzer"
+	default m if (ARM || ARM64)
+	depends on PROFILING
+	depends on HIGH_RES_TIMERS
+	depends on LOCAL_TIMERS || !(ARM && SMP)
+	depends on PERF_EVENTS
+	depends on HW_PERF_EVENTS || !(ARM || ARM64)
+	select TRACING
+	help
+	  Gator module for ARM's Streamline Performance Analyzer
+
+endmenu  # PPT
+
+menu "Misc configs"
+
+config MTK_MEM
+	bool "Support platform memory information"
+	default y
+	help
+	  MTK_MEM provides basic platform memory information
+	  for mediatek platform drivers. It also provides
+	  some debug features. Please see
+	  MTK_MEMCFG.
+
+config MTK_MEMCFG
+	bool "Support enhanced memory configurations"
+	depends on MTK_MEM
+	default n
+	help
+	  MTK_MEMCFG provides debug features such as
+	  platform memory layout information and
+	  fragmentation test tools. The features
+	  cost additional memory.
+
+config MTK_LOW_RAM_DEBUG
+	bool "Disable debug feature for low ram device"
+	default n
+	help
+	  Some debug feature such as SLAB_STORE_USER us lots of memory
+	  which increase huge memory pressure on low memory device.
+	  This option disable some debug feature for low ram devices.
+	  (ex. SLAB_STORE_USER)
+
+config MTK_CACHE_DUMP
+	bool "enable cache dump"
+	depends on MTK_MEM
+	default y
+	help
+	  Enable cache dump feature. When undef instrunction occurred,
+	  we need to check cache data is correct or not. This will use
+	  cpu op code to dump tag, data in current l1 cache. AEE will
+	  store this data in db file after reboot.
+
+config MTK_CACHE_FLUSH_RANGE_PARALLEL
+	bool "Enable cache flush by range in parallel"
+	depends on MTK_IRQ_NEW_DESIGN
+	help
+	  This mediatek feature is to accelerate the cache flush by range operation
+	  with parallel flushing support. Cache flush module issues smp_function_call
+	  to all the online CPUs except the one has largest affinity value, which
+	  services IRQs rather than participating cache flushing procesure.
+
+config MTK_SM100
+	bool "Software synchronization 64bits objects"
+	default n
+
+config MTK_MT6750TT
+	bool "MTK_MT6750TT"
+	default n
+	help
+	  This is for special chip use
+	  It will increase the big frequence when core4 or core5 enable
+	  Set the chip as MT6750TT
+	  If you are not sure about this, set n
+
+config MTK_SVP
+	bool "Support Mediatek Shareable Secure Video Playback technology"
+	depends on CMA && ZONE_MOVABLE_CMA
+	default n
+	help
+	  Mediatek Shareable SVP technology.
+	  It tries to save memory by switching
+	  different DRAM mode dynamically. It's a
+	  platform-dependent feature.
+
+config MTK_SVP_RAM_SIZE
+	int "MTK SVP RAM dram buffer size in MB"
+	depends on MTK_SVP
+	default 0
+
+config MTK_TUI_RAM_SIZE
+	int "MTK TUI SVP RAM dram buffer size in MB"
+	depends on MTK_SVP
+	default 0
+
+config MTK_AB_OTA_UPDATER
+	bool "Support Android A/B system updates"
+	default n
+
+source "drivers/misc/mediatek/aee/Kconfig"
+source "drivers/misc/mediatek/atf_log/Kconfig"
+source "drivers/misc/mediatek/boot/Kconfig"
+source "drivers/misc/mediatek/boot_reason/Kconfig"
+source "drivers/misc/mediatek/chip/Kconfig"
+source "drivers/misc/mediatek/devinfo/Kconfig"
+source "drivers/misc/mediatek/dynamic_boost/Kconfig"
+source "drivers/misc/mediatek/exm/Kconfig"
+source "drivers/misc/mediatek/gud/Kconfig"
+source "drivers/misc/mediatek/ice_debug/Kconfig"
+source "drivers/misc/mediatek/log_store/Kconfig"
+source "drivers/misc/mediatek/masp/Kconfig"
+
+source "drivers/misc/mediatek/mlog/Kconfig"
+source "drivers/misc/mediatek/mtprof/Kconfig"
+source "drivers/misc/mediatek/performance/Kconfig"
+source "drivers/misc/mediatek/ram_console/Kconfig"
+source "drivers/misc/mediatek/sched/Kconfig"
+source "drivers/misc/mediatek/secmem/Kconfig"
+source "drivers/misc/mediatek/selinux_warning/Kconfig"
+source "drivers/misc/mediatek/sysenv/Kconfig"
+source "drivers/misc/mediatek/teei/Kconfig"
+source "drivers/misc/mediatek/trustzone/Kconfig"
+source "drivers/misc/mediatek/vow/Kconfig"
+source "drivers/misc/mediatek/watchpoint/Kconfig"
+source "drivers/misc/mediatek/rt-regmap/Kconfig"
+source "drivers/misc/mediatek/pd/Kconfig"
+
+config MTK_DM_VERITY_OFF
+	bool "Disable dm-verity"
+	default n
+
+endmenu    # Misc
 
 endif

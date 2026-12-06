@@ -49,13 +49,24 @@
 #include <linux/usb/musb.h>
 #include <linux/wakelock.h>
 #include <linux/workqueue.h>
-#include <mach/battery_common.h>
-
+/*#include <mt-plat/battery_common.h>*/
+#include <mt-plat/charging.h>
 
 struct musb;
 struct musb_hw_ep;
 struct musb_ep;
 
+#ifdef CONFIG_MTK_KERNEL_POWER_OFF_CHARGING
+#include <mt-plat/mt_boot_common.h>
+#endif
+extern int fake_CDP;
+extern unsigned int musb_speed;
+
+extern struct musb *_mu3d_musb;
+#if defined(CONFIG_MTK_SMART_BATTERY) && !defined(FOR_BRING_UP)
+extern void BATTERY_SetUSBState(int usb_state_value);
+extern CHARGER_TYPE mt_get_charger_type(void);
+#endif
 /* Helper defines for struct musb->hwvers */
 #define MUSB_HWVERS_MAJOR(x)	((x >> 10) & 0x1f)
 #define MUSB_HWVERS_MINOR(x)	(x & 0x3ff)
@@ -70,12 +81,19 @@ struct musb_ep;
 #include "musb_dma.h"
 
 #include "musb_io.h"
-#include "musb_regs.h" //We don't want to use original musb registers any more.
+#include "musb_regs.h"		/* We don't want to use original musb registers any more. */
 
 #include "musb_gadget.h"
 #include <linux/usb/hcd.h>
 
+/* #define U3_COMPLIANCE */
+
+#if defined(CONFIG_USB_MU3D_ONLY_U2_MODE)
+#define USB_GADGET_DUALSPEED
+#else
 #define USB_GADGET_SUPERSPEED
+#endif
+
 #define EP_PROFILING
 
 #define MUSB_DRIVER_NAME "musb-hdrc"
@@ -97,6 +115,7 @@ struct musb_ep;
 #define clk_enable(clock)	do {} while (0)
 #define clk_disable(clock)	do {} while (0)
 #endif
+#define EP_FLAGS(num, dir) ((dir == USB_TX)?(1<<num):(1<<(num+16)))
 
 #ifdef CONFIG_PROC_FS
 #include <linux/fs.h>
@@ -105,12 +124,12 @@ struct musb_ep;
 
 static inline struct usb_hcd *musb_to_hcd(struct musb *musb)
 {
-	return container_of((void *) musb, struct usb_hcd, hcd_priv);
+	return container_of((void *)musb, struct usb_hcd, hcd_priv);
 }
 
 static inline struct musb *hcd_to_musb(struct usb_hcd *hcd)
 {
-	return (struct musb *) (hcd->hcd_priv);
+	return (struct musb *)(hcd->hcd_priv);
 }
 
 /****************************** PERIPHERAL ROLE *****************************/
@@ -125,7 +144,12 @@ extern void musb_g_suspend(struct musb *);
 extern void musb_g_resume(struct musb *);
 extern void musb_g_wakeup(struct musb *);
 extern void musb_g_disconnect(struct musb *);
-
+#ifdef CONFIG_DEBUG_FS
+#ifndef USB_ELBRUS
+extern unsigned musb_uart_debug;
+extern int usb20_phy_init_debugfs(void);
+#endif
+#endif
 /****************************** HOST ROLE ***********************************/
 
 #define	is_host_capable()	(1)
@@ -145,42 +169,47 @@ extern void musb_host_rx(struct musb *, u8);
 #endif
 
 /* USB working mode */
-typedef enum
-{
-    CABLE_MODE_CHRG_ONLY = 0,
-    CABLE_MODE_NORMAL,
-    CABLE_MODE_HOST_ONLY,
-    CABLE_MODE_MAX
+typedef enum {
+	CABLE_MODE_CHRG_ONLY = 0,
+	CABLE_MODE_NORMAL,
+	CABLE_MODE_HOST_ONLY,
+	CABLE_MODE_MAX
 } CABLE_MODE;
+
+typedef enum {
+	USB_SUSPEND = 0,
+	USB_UNCONFIGURED,
+	USB_CONFIGURED
+} usb_state_enum;
 
 /* host side ep0 states */
 enum musb_h_ep0_state {
 	MUSB_EP0_IDLE,
-	MUSB_EP0_START,			/* expect ack of setup */
-	MUSB_EP0_IN,			/* expect IN DATA */
-	MUSB_EP0_OUT,			/* expect ack of OUT DATA */
-	MUSB_EP0_STATUS,		/* expect ack of STATUS */
-} __attribute__ ((packed));
+	MUSB_EP0_START,		/* expect ack of setup */
+	MUSB_EP0_IN,		/* expect IN DATA */
+	MUSB_EP0_OUT,		/* expect ack of OUT DATA */
+	MUSB_EP0_STATUS,	/* expect ack of STATUS */
+} __packed;
 
 /* peripheral side ep0 states */
 enum musb_g_ep0_state {
-	MUSB_EP0_STAGE_IDLE,		/* idle, waiting for SETUP */
-	MUSB_EP0_STAGE_SETUP,		/* received SETUP */
-	MUSB_EP0_STAGE_TX,		/* IN data */
-	MUSB_EP0_STAGE_RX,		/* OUT data */
+	MUSB_EP0_STAGE_IDLE,	/* idle, waiting for SETUP */
+	MUSB_EP0_STAGE_SETUP,	/* received SETUP */
+	MUSB_EP0_STAGE_TX,	/* IN data */
+	MUSB_EP0_STAGE_RX,	/* OUT data */
 	MUSB_EP0_STAGE_STATUSIN,	/* (after OUT data) */
 	MUSB_EP0_STAGE_STATUSOUT,	/* (after IN data) */
-	MUSB_EP0_STAGE_ACKWAIT,		/* after zlp, before statusin */
-} __attribute__ ((packed));
+	MUSB_EP0_STAGE_ACKWAIT,	/* after zlp, before statusin */
+} __packed;
 
 /*
  * OTG protocol constants.  See USB OTG 1.3 spec,
  * sections 5.5 "Device Timings" and 6.6.5 "Timers".
  */
-#define OTG_TIME_A_WAIT_VRISE	100		/* msec (max) */
-#define OTG_TIME_A_WAIT_BCON	1100		/* min 1 second */
-#define OTG_TIME_A_AIDL_BDIS	200		/* min 200 msec */
-#define OTG_TIME_B_ASE0_BRST	100		/* min 3.125 ms */
+#define OTG_TIME_A_WAIT_VRISE	100	/* msec (max) */
+#define OTG_TIME_A_WAIT_BCON	1100	/* min 1 second */
+#define OTG_TIME_A_AIDL_BDIS	200	/* min 200 msec */
+#define OTG_TIME_B_ASE0_BRST	100	/* min 3.125 ms */
 
 
 /*************************** REGISTER ACCESS ********************************/
@@ -270,21 +299,20 @@ enum musb_g_ep0_state {
  * @adjust_channel_params: pre check for standard dma channel_program func
  */
 struct musb_platform_ops {
-	int	(*init)(struct musb *musb);
-	int	(*exit)(struct musb *musb);
+	int (*init)(struct musb *musb);
+	int (*exit)(struct musb *musb);
 
-	void	(*enable)(struct musb *musb);
-	void	(*disable)(struct musb *musb);
+	void (*enable)(struct musb *musb);
+	void (*disable)(struct musb *musb);
 
-	int	(*set_mode)(struct musb *musb, u8 mode);
-	void	(*try_idle)(struct musb *musb, unsigned long timeout);
+	int (*set_mode)(struct musb *musb, u8 mode);
+	void (*try_idle)(struct musb *musb, unsigned long timeout);
 
-	int	(*vbus_status)(struct musb *musb);
-	void	(*set_vbus)(struct musb *musb, int on);
+	int (*vbus_status)(struct musb *musb);
+	void (*set_vbus)(struct musb *musb, int on);
 
-	int	(*adjust_channel_params)(struct dma_channel *channel,
-				u16 packet_sz, u8 *mode,
-				dma_addr_t *dma_addr, u32 *len);
+	int (*adjust_channel_params)(struct dma_channel *channel,
+				      u16 packet_sz, u8 *mode, dma_addr_t *dma_addr, u32 *len);
 };
 
 /*
@@ -293,37 +321,37 @@ struct musb_platform_ops {
  * Ordered slightly for better cacheline locality.
  */
 struct musb_hw_ep {
-	struct musb		*musb;
-	void __iomem		*fifo;
-	void __iomem		*regs;
+	struct musb *musb;
+	void __iomem *fifo;
+	void __iomem *regs;
 
 	/* For ssusb+ */
-	void __iomem		*addr_txcsr0;
-	void __iomem		*addr_txcsr1;
-	void __iomem		*addr_txcsr2;
-	//void __iomem		*addr_txmaxpktsz;
+	void __iomem *addr_txcsr0;
+	void __iomem *addr_txcsr1;
+	void __iomem *addr_txcsr2;
+	/* void __iomem          *addr_txmaxpktsz; */
 
-	void __iomem		*addr_rxcsr0;
-	void __iomem		*addr_rxcsr1;
-	void __iomem		*addr_rxcsr2;
-	void __iomem		*addr_rxcsr3;
-	void __iomem		*addr_rxmaxpktsz;
+	void __iomem *addr_rxcsr0;
+	void __iomem *addr_rxcsr1;
+	void __iomem *addr_rxcsr2;
+	void __iomem *addr_rxcsr3;
+	void __iomem *addr_rxmaxpktsz;
 	/* For ssusb- */
 
 #if defined(CONFIG_USB_MUSB_TUSB6010) || \
 	defined(CONFIG_USB_MUSB_TUSB6010_MODULE)
-	void __iomem		*conf;
+	void __iomem *conf;
 #endif
 
 	/* index in musb->endpoints[]  */
-	u8			epnum;
+	u8 epnum;
 
 	/* hardware configuration, possibly dynamic */
-	bool			is_shared_fifo;
-	//bool			tx_double_buffered;
-	//bool			rx_double_buffered;
-	u16			max_packet_sz_tx;
-	u16			max_packet_sz_rx;
+	bool is_shared_fifo;
+	/* bool                  tx_double_buffered; */
+	/* bool                  rx_double_buffered; */
+	u16 max_packet_sz_tx;
+	u16 max_packet_sz_rx;
 
 	/* For ssusb+ */
 	u32 fifoaddr_tx;
@@ -336,29 +364,29 @@ struct musb_hw_ep {
 	u8 interval_rx;
 	/* For ssusb- */
 
-	struct dma_channel	*tx_channel;
-	struct dma_channel	*rx_channel;
+	struct dma_channel *tx_channel;
+	struct dma_channel *rx_channel;
 
 #if defined(CONFIG_USB_MUSB_TUSB6010) || \
 	defined(CONFIG_USB_MUSB_TUSB6010_MODULE)
 	/* TUSB has "asynchronous" and "synchronous" dma modes */
-	dma_addr_t		fifo_async;
-	dma_addr_t		fifo_sync;
-	void __iomem		*fifo_sync_va;
+	dma_addr_t fifo_async;
+	dma_addr_t fifo_sync;
+	void __iomem *fifo_sync_va;
 #endif
 
-	void __iomem		*target_regs;
+	void __iomem *target_regs;
 
 	/* currently scheduled peripheral endpoint */
-	struct musb_qh		*in_qh;
-	struct musb_qh		*out_qh;
+	struct musb_qh *in_qh;
+	struct musb_qh *out_qh;
 
-	u8			rx_reinit;
-	u8			tx_reinit;
+	u8 rx_reinit;
+	u8 tx_reinit;
 
 	/* peripheral side */
-	struct musb_ep		ep_in;			/* TX */
-	struct musb_ep		ep_out;			/* RX */
+	struct musb_ep ep_in;	/* TX */
+	struct musb_ep ep_out;	/* RX */
 };
 
 static inline struct musb_request *next_in_request(struct musb_hw_ep *hw_ep)
@@ -394,37 +422,37 @@ struct musb_context_registers {
 
 	struct musb_csr_regs index_regs[MUSB_C_NUM_EPS];
 };
-#endif /* NEVER */
+#endif				/* NEVER */
 
 #ifdef CONFIG_USB_MU3D_DRV
 struct musb_csr_regs {
 	/* FIFO registers */
-	//u32 txcsr0, txcsr1, txcsr2;
-	//u32 rxcsr0, rxcsr1, rxcsr2;
+	/* u32 txcsr0, txcsr1, txcsr2; */
+	/* u32 rxcsr0, rxcsr1, rxcsr2; */
 #ifdef USE_SSUSB_QMU
 	u32 txqmuaddr, rxqmuaddr;
 #endif
-	//u16 txmaxp, txcsr, rxmaxp, rxcsr;
-	//u16 rxfifoadd, txfifoadd;
-	//u8 txtype, txinterval, rxtype, rxinterval;
-	//u8 rxfifosz, txfifosz;
+	/* u16 txmaxp, txcsr, rxmaxp, rxcsr; */
+	/* u16 rxfifoadd, txfifoadd; */
+	/* u8 txtype, txinterval, rxtype, rxinterval; */
+	/* u8 rxfifosz, txfifosz; */
 
-	//u8 txfunaddr, txhubaddr, txhubport;
-	//u8 rxfunaddr, rxhubaddr, rxhubport;
+	/* u8 txfunaddr, txhubaddr, txhubport; */
+	/* u8 rxfunaddr, rxhubaddr, rxhubport; */
 };
 
 struct musb_context_registers {
 
-	//u8 power;
-	//u16 intrtxe, intrrxe;
-	//u8 intrusbe;
-	//u16 frame;
-	//u8 index, testmode;
+	/* u8 power; */
+	/* u16 intrtxe, intrrxe; */
+	/* u8 intrusbe; */
+	/* u16 frame; */
+	/* u8 index, testmode; */
 
-	//u8 devctl, busctl, misc;
-	//u32 intr_ep;
-	//u32 ep0_csr;
-	//u32 qmu_crs, intr_qmu_done;
+	/* u8 devctl, busctl, misc; */
+	/* u32 intr_ep; */
+	/* u32 ep0_csr; */
+	/* u32 qmu_crs, intr_qmu_done; */
 	struct musb_csr_regs index_regs[MUSB_C_NUM_EPS];
 };
 #endif
@@ -434,23 +462,24 @@ struct musb_context_registers {
  */
 struct musb {
 	/* device lock */
-	spinlock_t		lock;
+	spinlock_t lock;
+	struct semaphore musb_lock;
 
 	const struct musb_platform_ops *ops;
 	struct musb_context_registers context;
 
-	irqreturn_t		(*isr)(int, void *);
-	struct work_struct	irq_work;
-	u32			hwvers;
+	 irqreturn_t (*isr)(int, void *);
+	struct work_struct irq_work;
+	u32 hwvers;
 
 /* this hub status bit is reserved by USB 2.0 and not seen by usbcore */
 #define MUSB_PORT_STAT_RESUME	(1 << 31)
 
-	u32			port1_status;
+	u32 port1_status;
 
-	unsigned long		rh_timer;
+	unsigned long rh_timer;
 
-	enum musb_h_ep0_state	ep0_stage;
+	enum musb_h_ep0_state ep0_stage;
 
 	/* bulk traffic normally dedicates endpoint hardware, and each
 	 * direction has its own ring of host side endpoints.
@@ -458,96 +487,97 @@ struct musb {
 	 * queue until it completes or NAKs too much; then we try the next
 	 * endpoint.
 	 */
-	struct musb_hw_ep	*bulk_ep;
+	struct musb_hw_ep *bulk_ep;
 
-	struct list_head	control;	/* of musb_qh */
-	struct list_head	in_bulk;	/* of musb_qh */
-	struct list_head	out_bulk;	/* of musb_qh */
+	struct list_head control;	/* of musb_qh */
+	struct list_head in_bulk;	/* of musb_qh */
+	struct list_head out_bulk;	/* of musb_qh */
 
-	struct timer_list	otg_timer;
-	struct notifier_block	nb;
+	struct timer_list otg_timer;
+	struct notifier_block nb;
 
-	struct dma_controller	*dma_controller;
+	struct dma_controller *dma_controller;
 
-	struct device		*controller;
-	void __iomem		*ctrl_base;
-	void __iomem		*mregs;
+	struct device *controller;
+	void __iomem *ctrl_base;
+	void __iomem *mregs;
 
 #if defined(CONFIG_USB_MUSB_TUSB6010) || \
 	defined(CONFIG_USB_MUSB_TUSB6010_MODULE)
-	dma_addr_t		async;
-	dma_addr_t		sync;
-	void __iomem		*sync_va;
+	dma_addr_t async;
+	dma_addr_t sync;
+	void __iomem *sync_va;
 #endif
 
 	/* passed down from chip/board specific irq handlers */
-	u32			int_usb;
-	u16			int_rx;
-	u16			int_tx;
+	u32 int_usb;
+	u16 int_rx;
+	u16 int_tx;
 
-	struct usb_phy	*xceiv;
+	struct usb_phy *xceiv;
 
 	int nIrq;
-	unsigned		irq_wake:1;
+	unsigned irq_wake:1;
 
-	struct musb_hw_ep	 endpoints[MUSB_C_NUM_EPS];
+	struct musb_hw_ep endpoints[MUSB_C_NUM_EPS];
 #define control_ep		endpoints
 
 #define VBUSERR_RETRY_COUNT	3
-	u16			vbuserr_retry;
+	u16 vbuserr_retry;
 	u16 epmask;
 	u8 nr_endpoints;
 
 	u8 board_mode;		/* enum musb_mode */
-	int			(*board_set_power)(int state);
+	int (*board_set_power)(int state);
 
-	u8			min_power;	/* vbus for periph, in mA/2 */
+	u8 min_power;		/* vbus for periph, in mA/2 */
 
-	bool			is_host;
+	bool is_host;
 
-	int			a_wait_bcon;	/* VBUS timeout in msecs */
-	unsigned long		idle_timeout;	/* Next timeout in jiffies */
+	int a_wait_bcon;	/* VBUS timeout in msecs */
+	unsigned long idle_timeout;	/* Next timeout in jiffies */
 
 	/* active means connected and not suspended */
-	unsigned		is_active:1;
+	unsigned is_active:1;
 
 	unsigned is_multipoint:1;
 	unsigned ignore_disconnect:1;	/* during bus resets */
 
-	unsigned		hb_iso_rx:1;	/* high bandwidth iso rx? */
-	unsigned		hb_iso_tx:1;	/* high bandwidth iso tx? */
-	unsigned		dyn_fifo:1;	/* dynamic FIFO supported? */
+	unsigned hb_iso_rx:1;	/* high bandwidth iso rx? */
+	unsigned hb_iso_tx:1;	/* high bandwidth iso tx? */
+	unsigned dyn_fifo:1;	/* dynamic FIFO supported? */
 
-	unsigned		bulk_split:1;
-#define	can_bulk_split(musb,type) \
+	unsigned bulk_split:1;
+#define	can_bulk_split(musb, type) \
 	(((type) == USB_ENDPOINT_XFER_BULK) && (musb)->bulk_split)
 
-	unsigned		bulk_combine:1;
-#define	can_bulk_combine(musb,type) \
+	unsigned bulk_combine:1;
+#define	can_bulk_combine(musb, type) \
 	(((type) == USB_ENDPOINT_XFER_BULK) && (musb)->bulk_combine)
 
 	/* is_suspended means USB B_PERIPHERAL suspend */
-	unsigned		is_suspended:1;
+	unsigned is_suspended:1;
 
 	/* may_wakeup means remote wakeup is enabled */
-	unsigned		may_wakeup:1;
+	unsigned may_wakeup:1;
 
 	/* is_self_powered is reported in device status and the
 	 * config descriptor.  is_bus_powered means B_PERIPHERAL
 	 * draws some VBUS current; both can be true.
 	 */
-	unsigned		is_self_powered:1;
-	unsigned		is_bus_powered:1;
+	unsigned is_self_powered:1;
+	unsigned is_bus_powered:1;
 
-	unsigned		set_address:1;
-	unsigned		test_mode:1;
-	unsigned		softconnect:1;
+	unsigned set_address:1;
+	unsigned test_mode:1;
+	unsigned softconnect:1;
 
-	u8			address;
-	u8			test_mode_nr;
-	u32			ackpend;		/* ep0 */  //We don't maintain Max Packet size in it. */
-	enum musb_g_ep0_state	ep0_state;
-	struct usb_gadget	g;			/* the gadget */
+	u8 address;
+	u8 test_mode_nr;
+	bool in_ipo_off;
+	u32 ackpend;		/* ep0 *//*We don't maintain Max Packet size in it. */
+	enum musb_g_ep0_state ep0_state;
+	struct usb_gadget g;	/* the gadget */
 	struct usb_gadget_driver *gadget_driver;	/* its driver */
 
 	/*
@@ -561,9 +591,9 @@ struct musb {
 	 * We added this flag to forcefully disable double
 	 * buffering until we get it working.
 	 */
-	unsigned                double_buffer_not_ok:1;
+	unsigned double_buffer_not_ok:1;
 
-	struct musb_hdrc_config	*config;
+	struct musb_hdrc_config *config;
 
 #ifdef MUSB_CONFIG_PROC_FS
 	struct proc_dir_entry *proc_entry;
@@ -572,16 +602,20 @@ struct musb {
 	u32 txfifoadd_offset;
 	u32 rxfifoadd_offset;
 #ifdef CONFIG_DEBUG_FS
-	struct dentry		*debugfs_root;
+	struct dentry *debugfs_root;
 #endif
 
 	unsigned is_clk_on;
 	unsigned usb_mode;
 	unsigned active_ep;
-	struct work_struct	suspend_work;
+	CHARGER_TYPE charger_mode;
+	struct work_struct suspend_work;
 	struct wake_lock usb_wakelock;
 	struct delayed_work connection_work;
 	struct delayed_work check_ltssm_work;
+#ifndef CONFIG_USBIF_COMPLIANCE
+	struct delayed_work reconnect_work;
+#endif
 #ifdef EP_PROFILING
 	struct delayed_work ep_prof_work;
 #endif
@@ -602,8 +636,7 @@ static inline struct musb *gadget_to_musb(struct usb_gadget *g)
 }
 
 #ifdef CONFIG_BLACKFIN
-static inline int musb_read_fifosize(struct musb *musb,
-		struct musb_hw_ep *hw_ep, u8 epnum)
+static inline int musb_read_fifosize(struct musb *musb, struct musb_hw_ep *hw_ep, u8 epnum)
 {
 	musb->nr_endpoints++;
 	musb->epmask |= (1 << epnum);
@@ -629,8 +662,7 @@ static inline void musb_configure_ep0(struct musb *musb)
 
 #else
 
-static inline int musb_read_fifosize(struct musb *musb,
-		struct musb_hw_ep *hw_ep, u8 epnum)
+static inline int musb_read_fifosize(struct musb *musb, struct musb_hw_ep *hw_ep, u8 epnum)
 {
 	void __iomem *mbase = musb->mregs;
 	u8 reg = 0;
@@ -650,7 +682,6 @@ static inline int musb_read_fifosize(struct musb *musb,
 	if ((reg & 0xf0) == 0xf0) {
 		hw_ep->max_packet_sz_rx = hw_ep->max_packet_sz_tx;
 		hw_ep->is_shared_fifo = true;
-		return 0;
 	} else {
 		hw_ep->max_packet_sz_rx = 1 << ((reg & 0xf0) >> 4);
 		hw_ep->is_shared_fifo = false;
@@ -665,7 +696,7 @@ static inline void musb_configure_ep0(struct musb *musb)
 	musb->endpoints[0].max_packet_sz_rx = MUSB_EP0_FIFOSIZE;
 	musb->endpoints[0].is_shared_fifo = true;
 }
-#endif /* CONFIG_BLACKFIN */
+#endif				/* CONFIG_BLACKFIN */
 
 
 /***************************** Glue it together *****************************/
@@ -710,8 +741,7 @@ static inline int musb_platform_set_mode(struct musb *musb, u8 mode)
 	return musb->ops->set_mode(musb, mode);
 }
 
-static inline void musb_platform_try_idle(struct musb *musb,
-		unsigned long timeout)
+static inline void musb_platform_try_idle(struct musb *musb, unsigned long timeout)
 {
 	if (musb->ops->try_idle)
 		musb->ops->try_idle(musb, timeout);
@@ -747,5 +777,66 @@ extern void usb_phy_recover(unsigned int clk_on);
 extern void usb_fake_powerdown(unsigned int clk_on);
 extern void connection_work(struct work_struct *data);
 extern void check_ltssm_work(struct work_struct *data);
+
+#ifndef CONFIG_USBIF_COMPLIANCE
+extern void reconnect_work(struct work_struct *data);
+extern struct timespec get_connect_timestamp(void);
+#else				/*CONFIG_USBIF_COMPLIANCE */
+extern void init_connection_work(void);
+extern void init_check_ltssm_work(void);
+extern void Charger_Detect_En(bool enable);
+#endif				/*CONFIG_USBIF_COMPLIANCE */
+
+#ifdef CONFIG_MTK_SIB_USB_SWITCH
+extern ssize_t musb_sib_enable_show(struct device *dev,
+				struct device_attribute *attr, char *buf);
+extern ssize_t musb_sib_enable_store(struct device *dev,
+				struct device_attribute *attr, const char *buf, size_t count);
+#endif
+
 extern void musb_sync_with_bat(struct musb *musb, int usb_state);
+
+
+#ifdef CONFIG_MTK_UART_USB_SWITCH
+extern bool in_uart_mode;
+extern ssize_t musb_portmode_show(struct device *dev, struct device_attribute *attr, char *buf);
+extern ssize_t musb_portmode_store(struct device *dev, struct device_attribute *attr,
+				   const char *buf, size_t count);
+extern ssize_t musb_tx_show(struct device *dev, struct device_attribute *attr, char *buf);
+extern ssize_t musb_tx_store(struct device *dev, struct device_attribute *attr, const char *buf,
+			     size_t count);
+extern ssize_t musb_rx_show(struct device *dev, struct device_attribute *attr, char *buf);
+extern ssize_t musb_uart_path_show(struct device *dev, struct device_attribute *attr, char *buf);
+extern bool usb_phy_check_in_uart_mode(void);
+extern void usb_phy_switch_to_uart(void);
+#endif				/*CONFIG_MTK_UART_USB_SWITCH */
+
+
+extern ssize_t musb_cmode_show(struct device *dev, struct device_attribute *attr, char *buf);
+extern ssize_t musb_cmode_store(struct device *dev, struct device_attribute *attr, const char *buf,
+				size_t count);
+
+extern void usb20_pll_settings(bool host, bool forceOn);
+
+extern bool upmu_is_chr_det(void);
+extern u32 upmu_get_rgs_chrdet(void);
+
+#ifdef CONFIG_USB_MTK_DUALMODE
+extern bool mtk_is_host_mode(void);
+extern void mtk_unload_xhci_on_ipo(void);
+extern void switch_int_to_host_and_mask(void);
+extern void switch_int_to_host(void);
+#else
+static inline int mtk_is_host_mode(void)
+{
+	return 0;
+}
+#endif
+#ifdef CONFIG_USB_C_SWITCH
+extern int typec_switch_usb_disconnect(void *data);
+extern int typec_switch_usb_connect(void *data);
+#endif
+extern int mu3d_force_on;
+extern void mt_usb_connect(void);
+extern void mt_usb_connect_test(int start);
 #endif	/* __MUSB_CORE_H__ */

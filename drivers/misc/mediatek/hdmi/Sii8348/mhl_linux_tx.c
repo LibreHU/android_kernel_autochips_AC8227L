@@ -45,17 +45,24 @@ the GNU General Public License for more details at http://www.gnu.org/licenses/g
 
 #include <linux/kthread.h>
 #include <mach/irqs.h>
+
+#ifdef CONFIG_MTK_LEGACY
 #include "mach/eint.h"
 #include <mach/mt_gpio.h>
 #include <cust_gpio_usage.h>
 #include <cust_eint.h>
+#endif
+
 #include "hdmi_drv.h"
+
+#ifdef CONFIG_MTK_SMARTBOOK_SUPPORT
 #include "smartbook.h"
+#endif
 
 #define MHL_DRIVER_MINOR_MAX 1
-static wait_queue_head_t mhl_irq_wq;
+wait_queue_head_t mhl_irq_wq;
 static struct task_struct *mhl_irq_task = NULL;
-static atomic_t mhl_irq_event = ATOMIC_INIT(0);
+atomic_t mhl_irq_event = ATOMIC_INIT(0);
 
 
 /************************** MHL TX User Layer To HAL****************************************/
@@ -65,9 +72,7 @@ extern wait_queue_head_t smartbook_wq;
 static struct task_struct *smartbook_task = NULL;
 #endif
 
-void Notify_AP_MHL_TX_Event(unsigned int event, unsigned int event_param, void *param);
 /************************** ****************************************************/
-
 
 struct mhl_dev_context *si_dev_context;
 
@@ -155,7 +160,7 @@ ssize_t send_rcp(struct device *dev, struct device_attribute *attr, const char *
 	if (!(dev_context->mhl_flags & MHL_STATE_FLAG_CONNECTED))
 		goto err_exit;
 
-	if (strict_strtoul(buf, 0, &key_code)) {
+	if (kstrtoul(buf, 0, &key_code)) {
 		MHL_TX_DBG_ERR(dev_context, "Unable to convert key code string\n");
 		goto err_exit;
 	}
@@ -220,7 +225,7 @@ ssize_t send_rcp_ack(struct device *dev, struct device_attribute *attr, const ch
 
 	pStr = strstr(buf, "errorcode=");
 	if (pStr != NULL) {
-		if(strict_strtoul(pStr + 10, 0, &err_code)) {
+		if(kstrtoul(pStr + 10, 0, &err_code)) {
 			MHL_TX_DBG_ERR(dev_context, "Unable to convert errorcode string\n");
 			goto err_exit_2;
 		}
@@ -359,7 +364,7 @@ ssize_t send_ucp(struct device *dev, struct device_attribute *attr, const char *
 	if (!(dev_context->mhl_flags & MHL_STATE_FLAG_CONNECTED))
 		goto err_exit;
 
-	if (strict_strtoul(buf, 0, &key_code)) {
+	if (kstrtoul(buf, 0, &key_code)) {
 		MHL_TX_DBG_ERR(dev_context, "Unable to convert key code string\n");
 		goto err_exit;
 	}
@@ -423,7 +428,7 @@ ssize_t send_ucp_ack(struct device *dev, struct device_attribute *attr, const ch
 
 	pStr = strstr(buf, "errorcode=");
 	if (pStr != NULL) {
-		if(strict_strtoul(pStr + 10, 0, &err_code)) {
+		if(kstrtoul(pStr + 10, 0, &err_code)) {
 			MHL_TX_DBG_ERR(dev_context, "Unable to convert errorcode string\n");
 			goto err_exit_2;
 		}
@@ -701,7 +706,7 @@ ssize_t select_dev_cap(struct device *dev, struct device_attribute *attr, const 
 
 	MHL_TX_DBG_INFO(dev_context, "received string: ""%s""\n", buf);
 
-	if (strict_strtoul(buf, 0, &offset)) {
+	if (kstrtoul(buf, 0, &offset)) {
 		MHL_TX_DBG_ERR(dev_context, "Unable to convert register offset string\n");
 		goto err_exit;
 	}
@@ -1306,12 +1311,8 @@ err_exit:
 
 void mhl_event_notify(struct mhl_dev_context *dev_context, u32 event, u32 event_param, void *data)
 {
-	char	event_string[MAX_EVENT_STRING_LEN];
-	char	*envp[] = {event_string, NULL};
 	char	*buf;
 	u32	length;
-	u32	count;
-	int	idx;
 
 	MHL_TX_DBG_INFO(dev_context, "called, event: 0x%08x "\
 			 "event_param: 0x%08x\n", event, event_param);
@@ -1594,20 +1595,13 @@ struct device_attribute driver_attribs[] = {
 	__ATTR_NULL
 };
 
-static void mhl8338_irq_handler(void)
-{
- 	atomic_set(&mhl_irq_event, 1);
-    wake_up_interruptible(&mhl_irq_wq); 
-	//mt65xx_eint_unmask(CUST_EINT_HDMI_HPD_NUM);   
-}
-
+extern void Unmask_MHL_Intr(void);
 static void mhl_irq_handler(int irq, void *data);
-
 static int irq_cnt = 0;
+
 static int mhl_irq_kthread(void *data)
 {
-    int i=0;
-	struct sched_param param = { .sched_priority = RTPM_PRIO_SCRN_UPDATE };
+	struct sched_param param = { .sched_priority = 94 }; /*RTPM_PRIO_SCRN_UPDATE*/
 	sched_setscheduler(current, SCHED_RR, &param);
     
     for( ;; ) {
@@ -1615,17 +1609,14 @@ static int mhl_irq_kthread(void *data)
         wait_event_interruptible(mhl_irq_wq, atomic_read(&mhl_irq_event));
         set_current_state(TASK_RUNNING);
         irq_cnt++;
-        //hdmi_update_impl();
 
 		atomic_set(&mhl_irq_event, 0);
 		//for( i=0;i<30; i++)
-            mhl_irq_handler(0, si_dev_context);
-        
+        mhl_irq_handler(0, si_dev_context);
+
+        Unmask_MHL_Intr();
         if (kthread_should_stop())
             break;
-#ifdef CUST_EINT_MHL_NUM
-		mt_eint_unmask(CUST_EINT_MHL_NUM);
-#endif
     }
 
     return 0;
@@ -1728,8 +1719,9 @@ irq_done:
 int mhl_tx_init(struct mhl_drv_info const *drv_info, struct i2c_client *client)
 {
 	///struct mhl_dev_context *dev_context;
-	int ret,dummy;
+	int ret =0,dummy =0;
 
+	pr_err("mhl_tx_init start %d\n", ret);
 
 	if (drv_info == NULL || client == NULL) {
 		pr_err("Null parameter passed to %s\n",__FUNCTION__);
@@ -1748,7 +1740,7 @@ int mhl_tx_init(struct mhl_drv_info const *drv_info, struct i2c_client *client)
 
 	si_dev_context = kzalloc(sizeof(*si_dev_context) + drv_info->drv_context_size, GFP_KERNEL);
 	if (!si_dev_context) {
-		dev_err(&client->dev, "failed to allocate driver data\n");
+		dev_err(&client->dev, "mhl failed to allocate driver data\n");
 		return -ENOMEM;
 	}
 
@@ -1761,6 +1753,7 @@ int mhl_tx_init(struct mhl_drv_info const *drv_info, struct i2c_client *client)
 	si_dev_context->timer_work_queue = create_workqueue(MHL_DRIVER_NAME);
 	if (si_dev_context->timer_work_queue == NULL) {
 		ret = -ENOMEM;
+		pr_err("mhl create_workqueue failed %d\n", ret);
 		goto free_mem;
 	}
     
@@ -1768,18 +1761,18 @@ int mhl_tx_init(struct mhl_drv_info const *drv_info, struct i2c_client *client)
 		mhl_class = class_create(THIS_MODULE, "mhl");
 		if(IS_ERR(mhl_class)) {
 			ret = PTR_ERR(mhl_class);
-			pr_info("class_create failed %d\n", ret);
+			pr_err("mhl class_create failed %d\n", ret);
 			goto err_exit;
 		}
 
-		mhl_class->dev_attrs = driver_attribs;
+		/*mhl_class->dev_attrs = driver_attribs;*/
 
 		ret = alloc_chrdev_region(&dev_num,
 				0, MHL_DRIVER_MINOR_MAX,
 				MHL_DRIVER_NAME);
 
 		if (ret) {
-			pr_info("register_chrdev %s failed, error code: %d\n", MHL_DRIVER_NAME, ret);
+			pr_err("mhl register_chrdev %s failed, error code: %d\n", MHL_DRIVER_NAME, ret);
 			goto free_class;
 		}
 
@@ -1787,7 +1780,7 @@ int mhl_tx_init(struct mhl_drv_info const *drv_info, struct i2c_client *client)
 		si_dev_context->mhl_cdev.owner = THIS_MODULE;
 		ret = cdev_add(&si_dev_context->mhl_cdev, MINOR(dev_num), MHL_DRIVER_MINOR_MAX);
 		if (ret) {
-			pr_info("cdev_add %s failed %d\n", MHL_DRIVER_NAME, ret);
+			pr_err("cdev_add %s failed %d\n", MHL_DRIVER_NAME, ret);
 			goto free_chrdev;
 		}
 	}
@@ -1797,16 +1790,12 @@ int mhl_tx_init(struct mhl_drv_info const *drv_info, struct i2c_client *client)
 			"%s", MHL_DEVICE_NAME);
 	if (IS_ERR(si_dev_context->mhl_dev)) {
 		ret = PTR_ERR(si_dev_context->mhl_dev);
-		pr_info("device_create failed %s %d\n", MHL_DEVICE_NAME, ret);
+		pr_err("mhl device_create failed %s %d\n", MHL_DEVICE_NAME, ret);
 		goto free_cdev;
 	}
 
-#ifdef CUST_EINT_MHL_NUM
-        mt_eint_registration(CUST_EINT_MHL_NUM, CUST_EINT_MHL_TYPE, &mhl8338_irq_handler, 0);
-        mt_eint_mask(CUST_EINT_MHL_NUM);
-#else
-        printk("%s,%d Error: CUST_EINT_MHL_NUM is not defined\n", __func__, __LINE__);
-#endif
+    register_mhl_eint();
+    
 	/* Initialize the MHL transmitter hardware. */
 	ret = down_interruptible(&si_dev_context->isr_lock);
 	if (ret) {
@@ -1845,8 +1834,10 @@ free_irq_handler:
 
 	free_irq(si_dev_context->client->irq, si_dev_context);
 
+/*
 free_device:
 	device_destroy(mhl_class, dev_num);
+*/
 
 free_cdev:
 	cdev_del(&si_dev_context->mhl_cdev);

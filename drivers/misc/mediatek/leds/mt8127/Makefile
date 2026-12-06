@@ -1,7 +1,5 @@
-include $(srctree)/drivers/misc/mediatek/Makefile.custom
-
-ifeq ($(CONFIG_MTK_PMIC_MT6397),y)
-  ccflags-y += -DMTK_PMIC_MT6397
-endif
+#include $(srctree)/drivers/misc/mediatek/Makefile.custom
 
 obj-$(CONFIG_MTK_LEDS) := leds.o
+ccflags-y += -I$(srctree)/drivers/misc/mediatek/video/include
+ccflags-y += -I$(srctree)/drivers/misc/mediatek/video/mt8127/dispsys/

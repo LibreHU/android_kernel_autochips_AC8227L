@@ -5,6 +5,14 @@
  * Copyright (C) 2005-2006 by Texas Instruments
  * Copyright (C) 2006-2007 Nokia Corporation
  *
+ * Copyright 2015 Mediatek Inc.
+ *	Marvin Lin <marvin.lin@mediatek.com>
+ *	Arvin Wang <arvin.wang@mediatek.com>
+ *	Vincent Fan <vincent.fan@mediatek.com>
+ *	Bryant Lu <bryant.lu@mediatek.com>
+ *	Yu-Chang Wang <yu-chang.wang@mediatek.com>
+ *	Macpaul Lin <macpaul.lin@mediatek.com>
+ *
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
  * version 2 as published by the Free Software Foundation.
@@ -15,9 +23,7 @@
  * General Public License for more details.
  *
  * You should have received a copy of the GNU General Public License
- * along with this program; if not, write to the Free Software
- * Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA
- * 02110-1301 USA
+ * along with this program.
  *
  * THIS SOFTWARE IS PROVIDED "AS IS" AND ANY EXPRESS OR IMPLIED
  * WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF
@@ -68,29 +74,6 @@ struct musbfsh_hw_ep;
 #define	is_dma_capable()	(0)
 #endif
 
-#ifdef CONFIG_USB_TI_CPPI_DMA
-#define	is_cppi_enabled()	1
-#else
-#define	is_cppi_enabled()	0
-#endif
-
-#ifdef CONFIG_USB_TUSB_OMAP_DMA
-#define tusb_dma_omap()			1
-#else
-#define tusb_dma_omap()			0
-#endif
-
-/* Anomaly 05000456 - USB Receive Interrupt Is Not Generated in DMA Mode 1
- *	Only allow DMA mode 1 to be used when the USB will actually generate the
- *	interrupts we expect.
- */
-#ifdef CONFIG_BLACKFIN
-# undef USE_MODE1
-# if !ANOMALY_05000456
-#  define USE_MODE1
-# endif
-#endif
-
 /*
  * DMA channel status ... updated by the dma controller driver whenever that
  * status changes, and protected by the overall controller spinlock.
@@ -123,12 +106,12 @@ struct dma_controller;
  * one usb transfer.
  */
 struct dma_channel {
-	void			*private_data;
+	void *private_data;
 	/* FIXME not void* private_data, but a dma_controller * */
-	size_t			max_len;
-	size_t			actual_len;
-	enum dma_channel_status	status;
-	bool			desired_mode;
+	size_t max_len;
+	size_t actual_len;
+	enum dma_channel_status status;
+	bool desired_mode;
 };
 
 /*
@@ -139,8 +122,7 @@ struct dma_channel {
  * then it's possible that the hardware has completed (or aborted) a transfer,
  * so the driver needs to update that status.
  */
-static inline enum dma_channel_status
-dma_channel_status(struct dma_channel *c)
+static inline enum dma_channel_status dma_channel_status(struct dma_channel *c)
 {
 	return (is_dma_capable() && c) ? c->status : MUSBFSH_DMA_STATUS_UNKNOWN;
 }
@@ -159,19 +141,15 @@ dma_channel_status(struct dma_channel *c)
  * Controllers manage dma channels.
  */
 struct dma_controller {
-	int			(*start)(struct dma_controller *);
-	int			(*stop)(struct dma_controller *);
-	struct dma_channel	*(*channel_alloc)(struct dma_controller *,
-					struct musbfsh_hw_ep *, u8 is_tx);
-	void			(*channel_release)(struct dma_channel *);
-	int			(*channel_program)(struct dma_channel *channel,
-							u16 maxpacket, u8 mode,
-							dma_addr_t dma_addr,
-							u32 length);
-	int			(*channel_abort)(struct dma_channel *);
-	int			(*is_compatible)(struct dma_channel *channel,
-							u16 maxpacket,
-							void *buf, u32 length);
+	int (*start)(struct dma_controller *);
+	int (*stop)(struct dma_controller *);
+	struct dma_channel *(*channel_alloc)(struct dma_controller *,
+					      struct musbfsh_hw_ep *, u8 is_tx);
+	void (*channel_release)(struct dma_channel *);
+	int (*channel_program)(struct dma_channel *channel,
+				u16 maxpacket, u8 mode, dma_addr_t dma_addr,
+				u32 length);
+	int (*channel_abort)(struct dma_channel *);
 };
 
 /* called after channel_program(), may indicate a fault */
@@ -183,4 +161,4 @@ musbfsh_dma_controller_create(struct musbfsh *, void __iomem *);
 
 extern void musbfsh_dma_controller_destroy(struct dma_controller *);
 
-#endif	/* __MUSBFSH_DMA_H__ */
+#endif				/* __MUSBFSH_DMA_H__ */

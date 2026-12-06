@@ -101,7 +101,7 @@ int ubifs_leb_read(const struct ubifs_info *c, int lnum, void *buf, int offs,
 {
 	int err;
 
-	err = ubi_leb_read(c->ubi, lnum, buf, offs, len, 0);
+	err = ubi_read(c->ubi, lnum, buf, offs, len);
 	/*
 	 * In case of %-EBADMSG print the error message only if the
 	 * @even_ebadmsg is true.
@@ -115,10 +115,8 @@ int ubifs_leb_read(const struct ubifs_info *c, int lnum, void *buf, int offs,
 }
 
 #if defined(FEATURE_UBIFS_PERF_INDEX)
-extern void ubifs_perf_lwcount(unsigned long long usage, unsigned int len);
-extern void ubifs_perf_lrcount(unsigned long long usage, unsigned int len);
 int ubifs_leb_write_log(struct ubifs_info *c, int lnum, const void *buf, int offs,
-		    int len)
+		int len)
 {
 	int err;
 	unsigned long long time1 = sched_clock();
@@ -447,7 +445,7 @@ void ubifs_prep_grp_node(struct ubifs_info *c, void *node, int len, int last)
 
 /**
  * wbuf_timer_callback - write-buffer timer callback function.
- * @data: timer data (write-buffer descriptor)
+ * @timer: timer data (write-buffer descriptor)
  *
  * This function is called when the write-buffer timer expires.
  */
@@ -539,14 +537,14 @@ int ubifs_wbuf_sync_nolock(struct ubifs_wbuf *wbuf)
 	if (dirt)
 		ubifs_pad(c, wbuf->buf + wbuf->used, dirt);
 #if defined(FEATURE_UBIFS_PERF_INDEX)
-	if(wbuf->jhead == DATAHD)
+	if (wbuf->jhead == DATAHD)
 		err = ubifs_leb_write_log(c, wbuf->lnum, wbuf->buf, wbuf->offs, sync_len);
 	else
 #endif
 	err = ubifs_leb_write(c, wbuf->lnum, wbuf->buf, wbuf->offs, sync_len);
 	if (err)
 		return err;
-	wbuf->w_count += sync_len; //MTK
+	wbuf->w_count += sync_len; /*MTK*/
 
 	spin_lock(&wbuf->lock);
 	wbuf->offs += sync_len;
@@ -736,8 +734,8 @@ int ubifs_wbuf_write_nolock(struct ubifs_wbuf *wbuf, void *buf, int len)
 			dbg_io("flush jhead %s wbuf to LEB %d:%d",
 			       dbg_jhead(wbuf->jhead), wbuf->lnum, wbuf->offs);
 #if defined(FEATURE_UBIFS_PERF_INDEX)
-			if(wbuf->jhead == DATAHD)
-				err = ubifs_leb_write_log(c, wbuf->lnum, wbuf->buf, 
+			if (wbuf->jhead == DATAHD)
+				err = ubifs_leb_write_log(c, wbuf->lnum, wbuf->buf,
 						wbuf->offs, wbuf->size);
 			else
 #endif
@@ -745,7 +743,7 @@ int ubifs_wbuf_write_nolock(struct ubifs_wbuf *wbuf, void *buf, int len)
 					      wbuf->offs, wbuf->size);
 			if (err)
 				goto out;
-			wbuf->w_count += wbuf->size; //MTK
+			wbuf->w_count += wbuf->size; /*MTK*/
 
 			spin_lock(&wbuf->lock);
 			wbuf->offs += wbuf->size;
@@ -779,16 +777,16 @@ int ubifs_wbuf_write_nolock(struct ubifs_wbuf *wbuf, void *buf, int len)
 		       dbg_jhead(wbuf->jhead), wbuf->lnum, wbuf->offs);
 		memcpy(wbuf->buf + wbuf->used, buf, wbuf->avail);
 #if defined(FEATURE_UBIFS_PERF_INDEX)
-	if(wbuf->jhead == DATAHD)
-		err = ubifs_leb_write_log(c, wbuf->lnum, wbuf->buf, wbuf->offs, 
-			                  wbuf->size);
-	else
+		if (wbuf->jhead == DATAHD)
+			err = ubifs_leb_write_log(c, wbuf->lnum, wbuf->buf, wbuf->offs,
+					wbuf->size);
+		else
 #endif
 		err = ubifs_leb_write(c, wbuf->lnum, wbuf->buf, wbuf->offs,
 				      wbuf->size);
 		if (err)
 			goto out;
-		wbuf->w_count += wbuf->size; //MTK
+		wbuf->w_count += wbuf->size; /*MTK*/
 
 		wbuf->offs += wbuf->size;
 		len -= wbuf->avail;
@@ -805,16 +803,16 @@ int ubifs_wbuf_write_nolock(struct ubifs_wbuf *wbuf, void *buf, int len)
 		dbg_io("write %d bytes to LEB %d:%d",
 		       wbuf->size, wbuf->lnum, wbuf->offs);
 #if defined(FEATURE_UBIFS_PERF_INDEX)
-	if(wbuf->jhead == DATAHD)
-		err = ubifs_leb_write_log(c, wbuf->lnum, wbuf->buf, wbuf->offs, 
-			                  wbuf->size);
-	else
+		if (wbuf->jhead == DATAHD)
+			err = ubifs_leb_write_log(c, wbuf->lnum, wbuf->buf, wbuf->offs,
+					wbuf->size);
+		else
 #endif
 		err = ubifs_leb_write(c, wbuf->lnum, buf, wbuf->offs,
 				      wbuf->size);
 		if (err)
 			goto out;
-		wbuf->w_count += wbuf->size; //MTK
+		wbuf->w_count += wbuf->size; /*MTK*/
 
 		wbuf->offs += wbuf->size;
 		len -= wbuf->size;
@@ -834,16 +832,16 @@ int ubifs_wbuf_write_nolock(struct ubifs_wbuf *wbuf, void *buf, int len)
 		dbg_io("write %d bytes to LEB %d:%d", n, wbuf->lnum,
 		       wbuf->offs);
 #if defined(FEATURE_UBIFS_PERF_INDEX)
-	if(wbuf->jhead == DATAHD)
-		err = ubifs_leb_write_log(c, wbuf->lnum, buf + written,
-				          wbuf->offs, n);
-	else
+		if (wbuf->jhead == DATAHD)
+			err = ubifs_leb_write_log(c, wbuf->lnum, buf + written,
+					wbuf->offs, n);
+		else
 #endif
 		err = ubifs_leb_write(c, wbuf->lnum, buf + written,
 				      wbuf->offs, n);
 		if (err)
 			goto out;
-		wbuf->w_count += n; //MTK
+		wbuf->w_count += n; /*MTK*/
 		wbuf->offs += n;
 		aligned_len -= n;
 		len -= n;
@@ -1004,9 +1002,8 @@ int ubifs_read_node_wbuf(struct ubifs_wbuf *wbuf, void *buf, int type, int len,
 	}
 
 #if defined(FEATURE_UBIFS_PERF_INDEX)
-	if(log_len > 0) {
+	if (log_len > 0)
 		ubifs_perf_lrcount(sched_clock() - time1, log_len);
-	}
 #endif
 	return 0;
 
@@ -1050,35 +1047,36 @@ int ubifs_read_node(const struct ubifs_info *c, void *buf, int type, int len,
 		return err;
 
 	if (type != ch->node_type) {
-		ubifs_err("bad node type (%d but expected %d)",
-			  ch->node_type, type);
+		ubifs_errc(c, "bad node type (%d but expected %d)",
+			   ch->node_type, type);
 		goto out;
 	}
 
 	err = ubifs_check_node(c, buf, lnum, offs, 0, 0);
 	if (err) {
-		ubifs_err("expected node type %d", type);
+		ubifs_errc(c, "expected node type %d", type);
 		return err;
 	}
 
 	l = le32_to_cpu(ch->len);
 	if (l != len) {
-		ubifs_err("bad node length %d, expected %d", l, len);
+		ubifs_errc(c, "bad node length %d, expected %d", l, len);
 		goto out;
 	}
 
 #if defined(FEATURE_UBIFS_PERF_INDEX)
-	if(type == UBIFS_DATA_NODE) {
+	if (type == UBIFS_DATA_NODE)
 		ubifs_perf_lrcount(sched_clock() - time1, len);
-	}
 #endif
 	return 0;
 
 out:
-	ubifs_err("bad node at LEB %d:%d, LEB mapping status %d", lnum, offs,
-		  ubi_is_mapped(c->ubi, lnum));
-	ubifs_dump_node(c, buf);
-	dump_stack();
+	ubifs_errc(c, "bad node at LEB %d:%d, LEB mapping status %d", lnum,
+		   offs, ubi_is_mapped(c->ubi, lnum));
+	if (!c->probing) {
+		ubifs_dump_node(c, buf);
+		dump_stack();
+	}
 	return -EINVAL;
 }
 
@@ -1129,7 +1127,7 @@ int ubifs_wbuf_init(struct ubifs_info *c, struct ubifs_wbuf *wbuf)
 	wbuf->delta *= 1000000000ULL;
 	ubifs_assert(wbuf->delta <= ULONG_MAX);
 
-	wbuf->w_count = 0; //MTK
+	wbuf->w_count = 0; /*MTK*/
 	return 0;
 }
 

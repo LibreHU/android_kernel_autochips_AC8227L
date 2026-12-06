@@ -1,7 +1,20 @@
+/*
+ * Copyright (C) 2015 MediaTek Inc.
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License version 2 as
+ * published by the Free Software Foundation.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ */
+
 
 #ifndef __mt8193hdmictrl_h__
 #define __mt8193hdmictrl_h__
-#ifdef CONFIG_MTK_MT8193_HDMI_SUPPORT
+#ifdef HDMI_MT8193_SUPPORT
 
 #include <linux/interrupt.h>
 #include <linux/i2c.h>
@@ -13,7 +26,9 @@
 #include <linux/input.h>
 #include <linux/workqueue.h>
 #include <linux/kobject.h>
+#ifdef CONFIG_HAS_EARLYSUSPEND
 #include <linux/earlysuspend.h>
+#endif
 #include <linux/platform_device.h>
 #include <asm/atomic.h>
 #include <linux/init.h>
@@ -25,7 +40,6 @@
 #include <linux/byteorder/generic.h>
 #include <linux/interrupt.h>
 #include <linux/time.h>
-#include <linux/rtpm_prio.h>
 #include <linux/dma-mapping.h>
 #include <linux/syscalls.h>
 #include <linux/reboot.h>
@@ -83,8 +97,8 @@
 #define SPD_LEN             0x19
 
 
-#define SV_ON        (u16)(1)
-#define SV_OFF       (u16)(0)
+#define SV_ON        (unsigned short)(1)
+#define SV_OFF       (unsigned short)(0)
 
 #define TMDS_CLK_X1 1
 #define TMDS_CLK_X1_25  2
@@ -314,14 +328,14 @@
 #define HDMI_TST           (0x01 << 3)
 #define SYS_KEYMASK1       (0xff<<8)
 #define SYS_KEYMASK2       (0xff<<16)
-#define AUD_OUTSYNC_EN     (((UINT32)1)<<24)
-#define AUD_OUTSYNC_PRE_EN (((UINT32)1)<<25)
-#define I2CM_ON            (((UINT32)1)<<26)
-#define E2PROM_TYPE_8BIT   (((UINT32)1)<<27)
-#define MCM_E2PROM_ON      (((UINT32)1)<<28)
-#define EXT_E2PROM_ON      (((UINT32)1)<<29)
-#define HTPLG_PIN_SEL_OFF  (((UINT32)1)<<30)
-#define AES_EFUSE_ENABLE   (((UINT32)1)<<31)
+#define AUD_OUTSYNC_EN     (((unsigned int)1)<<24)
+#define AUD_OUTSYNC_PRE_EN (((unsigned int)1)<<25)
+#define I2CM_ON            (((unsigned int)1)<<26)
+#define E2PROM_TYPE_8BIT   (((unsigned int)1)<<27)
+#define MCM_E2PROM_ON      (((unsigned int)1)<<28)
+#define EXT_E2PROM_ON      (((unsigned int)1)<<29)
+#define HTPLG_PIN_SEL_OFF  (((unsigned int)1)<<30)
+#define AES_EFUSE_ENABLE   (((unsigned int)1)<<31)
 
 #define HDMI_SYS_CFG20   0x20
 #define DEEP_COLOR_MODE_MASK (3 << 1)
@@ -421,7 +435,7 @@
 #define TX_DRV_ENABLE_MSK (0xFF<<16)
 
 
-/* ////*******************DGI************************////// */
+/*******DGI******/
 #define dgi0_anaif_ctrl2 0x448
 #define dgi1_del_d2_d4_sel             (1<<17)
 #define dgi1_del_d1_sel                (1<<16)
@@ -619,24 +633,24 @@
 
 
 /* //////////////////////////////////////////////////////// */
-typedef struct _HDMI_AV_INFO_T {
-	HDMI_VIDEO_RESOLUTION e_resolution;
-	u8 fgHdmiOutEnable;
-	u8 u2VerFreq;
-	u8 b_hotplug_state;
+struct _HDMI_AV_INFO_T {
+	enum HDMI_VIDEO_RESOLUTION e_resolution;
+	unsigned char fgHdmiOutEnable;
+	unsigned char u2VerFreq;
+	unsigned char b_hotplug_state;
 	HDMI_OUT_COLOR_SPACE_T e_video_color_space;
 	HDMI_DEEP_COLOR_T e_deep_color_bit;
-	u8 ui1_aud_out_ch_number;
+	unsigned char ui1_aud_out_ch_number;
 	HDMI_AUDIO_SAMPLING_T e_hdmi_fs;
-	u8 bhdmiRChstatus[6];
-	u8 bhdmiLChstatus[6];
-	u8 bMuteHdmiAudio;
-	u8 u1HdmiI2sMclk;
-	u8 u1hdcponoff;
-	u8 u1audiosoft;
-	u8 fgHdmiTmdsEnable;
-} HDMI_AV_INFO_T;
-
+	unsigned char bhdmiRChstatus[6];
+	unsigned char bhdmiLChstatus[6];
+	unsigned char bMuteHdmiAudio;
+	unsigned char u1HdmiI2sMclk;
+	unsigned char u1hdcponoff;
+	unsigned char u1audiosoft;
+	unsigned char fgHdmiTmdsEnable;
+};
+#define HDMI_AV_INFO_T struct _HDMI_AV_INFO_T
 /* ///////////////////////////////////////////////////////// */
 #define HDMIDRV_BASE  (0x0)
 #define HDMISYS_BASE  (0x1000)
@@ -644,45 +658,53 @@ typedef struct _HDMI_AV_INFO_T {
 #define HDMIPAD_BASE  (0x1200)
 
 extern HDMI_AV_INFO_T _stAvdAVInfo;
-extern u32 mt8193_hdmidrv_read(u16 u2Reg);
-extern void mt8193_hdmidrv_write(u16 u2Reg, u32 u4Data);
-extern u32 mt8193_hdmisys_read(u16 u2Reg);
-extern void mt8193_hdmisys_write(u16 u2Reg, u32 u4Data);
-extern u32 mt8193_hdmidgi_read(u16 u2Reg);
-extern void mt8193_hdmidgi_write(u16 u2Reg, u32 u4Data);
-extern u32 mt8193_pad_read(u16 u2Reg);
-extern void mt8193_pad_write(u16 u2Reg, u32 u4Data);
+extern unsigned int mt8193_hdmidrv_read(unsigned short u2Reg);
+extern void mt8193_hdmidrv_write(unsigned short u2Reg, unsigned int u4Data);
+extern unsigned int mt8193_hdmisys_read(unsigned short u2Reg);
+extern void mt8193_hdmisys_write(unsigned short u2Reg, unsigned int u4Data);
+extern unsigned int mt8193_hdmidgi_read(unsigned short u2Reg);
+extern void mt8193_hdmidgi_write(unsigned short u2Reg, unsigned int u4Data);
+extern unsigned int mt8193_pad_read(unsigned short u2Reg);
+extern void mt8193_pad_write(unsigned short u2Reg, unsigned int u4Data);
 
 
 #define vWriteByteHdmiGRL(dAddr, dVal)  (mt8193_hdmidrv_write(dAddr, dVal))
 #define bReadByteHdmiGRL(bAddr)         (mt8193_hdmidrv_read(bAddr))
-#define vWriteHdmiGRLMsk(dAddr, dVal, dMsk) (vWriteByteHdmiGRL((dAddr), (bReadByteHdmiGRL(dAddr) & (~(dMsk))) | ((dVal) & (dMsk))))
+#define vWriteHdmiGRLMsk(dAddr, dVal, dMsk) (vWriteByteHdmiGRL((dAddr),\
+	(bReadByteHdmiGRL(dAddr) & (~(dMsk))) | ((dVal) & (dMsk))))
 
 #define vWriteHdmiSYS(dAddr, dVal)  (mt8193_hdmisys_write(dAddr, dVal))
 #define dReadHdmiSYS(dAddr)         (mt8193_hdmisys_read(dAddr))
-#define vWriteHdmiSYSMsk(dAddr, dVal, dMsk) (vWriteHdmiSYS((dAddr), (dReadHdmiSYS(dAddr) & (~(dMsk))) | ((dVal) & (dMsk))))
+#define vWriteHdmiSYSMsk(dAddr, dVal, dMsk) (vWriteHdmiSYS((dAddr),\
+	(dReadHdmiSYS(dAddr) & (~(dMsk))) | ((dVal) & (dMsk))))
 
 #define vWriteHdmiDGI(dAddr, dVal)  (mt8193_hdmidgi_write(dAddr, dVal))
 #define dReadHdmiDGI(dAddr)         (mt8193_hdmidgi_read(dAddr))
-#define vWriteHdmiDGIMsk(dAddr, dVal, dMsk) (vWriteHdmiDGI((dAddr), (dReadHdmiDGI(dAddr) & (~(dMsk))) | ((dVal) & (dMsk))))
+#define vWriteHdmiDGIMsk(dAddr, dVal, dMsk) (vWriteHdmiDGI((dAddr),\
+	(dReadHdmiDGI(dAddr) & (~(dMsk))) | ((dVal) & (dMsk))))
 
 #define vWriteIoPad(dAddr, dVal)  (mt8193_pad_write(dAddr, dVal))
 #define dReadIoPad(dAddr)         (mt8193_pad_read(dAddr))
-#define vWriteIoPadMsk(dAddr, dVal, dMsk) vWriteIoPad((dAddr), (dReadIoPad(dAddr) & (~(dMsk))) | ((dVal) & (dMsk)))
+#define vWriteIoPadMsk(dAddr, dVal, dMsk) vWriteIoPad((dAddr),\
+	(dReadIoPad(dAddr) & (~(dMsk))) | ((dVal) & (dMsk)))
 
-extern void vSetCTL0BeZero(u8 fgBeZero);
-extern void vWriteHdmiIntMask(u8 bMask);
+extern void vSetCTL0BeZero(unsigned char fgBeZero);
+extern void vWriteHdmiIntMask(unsigned char bMask);
 extern void vHDMIAVUnMute(void);
 extern void vHDMIAVMute(void);
-extern void vTmdsOnOffAndResetHdcp(u8 fgHdmiTmdsEnable);
-extern void vChangeVpll(u8 bRes, u8 bdeepmode);
-extern void vChgHDMIVideoResolution(u8 ui1resindex, u8 ui1colorspace, u8 ui1hdmifs, u8 bdeepmode);
-extern void vChgHDMIAudioOutput(u8 ui1hdmifs, u8 ui1resindex, u8 bdeepmode);
-extern void vChgtoSoftNCTS(u8 ui1resindex, u8 ui1audiosoft, u8 ui1hdmifs, u8 bdeepmode);
-extern void vSendAVIInfoFrame(u8 ui1resindex, u8 ui1colorspace);
+extern void vTmdsOnOffAndResetHdcp(unsigned char fgHdmiTmdsEnable);
+extern void vChangeVpll(unsigned char bRes, unsigned char bdeepmode);
+extern void vChgHDMIVideoResolution(unsigned char ui1resindex,
+	unsigned char ui1colorspace, unsigned char ui1hdmifs, unsigned char bdeepmode);
+extern void vChgHDMIAudioOutput(unsigned char ui1hdmifs, unsigned char ui1resindex,
+	unsigned char bdeepmode);
+extern void vChgtoSoftNCTS(unsigned char ui1resindex, unsigned char ui1audiosoft,
+	unsigned char ui1hdmifs, unsigned char bdeepmode);
+extern void vSendAVIInfoFrame(unsigned char ui1resindex, unsigned char ui1colorspace);
 extern void mt8193_hdmistatus(void);
-extern void vTxSignalOnOff(u8 bOn);
-extern u8 bCheckPordHotPlug(u8 bMode);
+extern void vTxSignalOnOff(unsigned char bOn);
+extern unsigned char bCheckPordHotPlug(unsigned char bMode);
+extern unsigned char hdmi_port_status(void);
 extern void vSetHDMITxPLLTrigger(void);
 extern void vResetHDMIPLL(void);
 extern void vHotPlugPinInit(void);
@@ -690,5 +712,8 @@ extern void vBlackHDMIOnly(void);
 extern void vUnBlackHDMIOnly(void);
 extern void UnMuteHDMIAudio(void);
 extern void MuteHDMIAudio(void);
+extern unsigned char vIsDviMode(void);
+extern unsigned char is_user_mute_hdmi_audio;
+extern void hdmi_user_mute_audio(unsigned char mute);
 #endif
 #endif

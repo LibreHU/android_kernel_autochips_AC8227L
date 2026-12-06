@@ -180,7 +180,7 @@ retry:
 			 * enabled. A corresponding message will be printed
 			 * later, when it is has been scrubbed.
 			 */
-			ubi_msg("fixable bit-flip detected at PEB %d", pnum);
+			dbg_io("fixable bit-flip detected at PEB %d", pnum);
 			ubi_assert(len == read);
 			return UBI_IO_BITFLIPS;
 		}
@@ -356,7 +356,12 @@ retry:
 	ei.priv     = (unsigned long)&wq;
 
 	err = mtd_erase(ubi->mtd, &ei);
-	atomic_inc(&ubi->ec_count); //MTK
+#ifdef CONFIG_MTK_SLC_BUFFER_SUPPORT
+	if (ubi_peb_istlc(ubi, pnum))
+		atomic_inc(&ubi->tlc_ec_count);
+	else
+#endif
+	atomic_inc(&ubi->ec_count); /*MTK*/
 	if (err) {
 		if (retries++ < UBI_IO_RETRIES) {
 			ubi_warn("error %d while erasing PEB %d, retry",
@@ -415,11 +420,15 @@ static int torture_peb(struct ubi_device *ubi, int pnum)
 {
 	int err, i, patt_count;
 
-	ubi_msg("run torture test for PEB %d", pnum);
+	dbg_io("run torture test for PEB %d", pnum);
 	patt_count = ARRAY_SIZE(patterns);
 	ubi_assert(patt_count > 0);
 
+#ifdef CONFIG_UBI_SHARE_BUFFER
+	mutex_lock(&ubi_buf_mutex);
+#else
 	mutex_lock(&ubi->buf_mutex);
+#endif
 	for (i = 0; i < patt_count; i++) {
 		err = do_sync_erase(ubi, pnum);
 		if (err)
@@ -460,10 +469,14 @@ static int torture_peb(struct ubi_device *ubi, int pnum)
 	}
 
 	err = patt_count;
-	ubi_msg("PEB %d passed torture test, do not mark it as bad", pnum);
+	dbg_io("PEB %d passed torture test, do not mark it as bad", pnum);
 
 out:
+#ifdef CONFIG_UBI_SHARE_BUFFER
+	mutex_unlock(&ubi_buf_mutex);
+#else
 	mutex_unlock(&ubi->buf_mutex);
+#endif
 	if (err == UBI_IO_BITFLIPS || mtd_is_eccerr(err)) {
 		/*
 		 * If a bit-flip or data integrity error was detected, the test
@@ -499,10 +512,12 @@ out:
  */
 static int nor_erase_prepare(struct ubi_device *ubi, int pnum)
 {
-	int err, err1;
+	int err;
 	size_t written;
 	loff_t addr;
 	uint32_t data = 0;
+	struct ubi_ec_hdr ec_hdr;
+
 	/*
 	 * Note, we cannot generally define VID header buffers on stack,
 	 * because of the way we deal with these buffers (see the header
@@ -513,50 +528,38 @@ static int nor_erase_prepare(struct ubi_device *ubi, int pnum)
 	struct ubi_vid_hdr vid_hdr;
 
 	/*
+	 * If VID or EC is valid, we have to corrupt them before erasing.
 	 * It is important to first invalidate the EC header, and then the VID
 	 * header. Otherwise a power cut may lead to valid EC header and
 	 * invalid VID header, in which case UBI will treat this PEB as
 	 * corrupted and will try to preserve it, and print scary warnings.
 	 */
 	addr = (loff_t)pnum * ubi->peb_size;
-	err = mtd_write(ubi->mtd, addr, 4, &written, (void *)&data);
-	if (!err) {
+	err = ubi_io_read_ec_hdr(ubi, pnum, &ec_hdr, 0);
+	if (err != UBI_IO_BAD_HDR_EBADMSG && err != UBI_IO_BAD_HDR &&
+	    err != UBI_IO_FF){
+		err = mtd_write(ubi->mtd, addr, 4, &written, (void *)&data);
+		if (err)
+			goto error;
+	}
+
+	err = ubi_io_read_vid_hdr(ubi, pnum, &vid_hdr, 0);
+	if (err != UBI_IO_BAD_HDR_EBADMSG && err != UBI_IO_BAD_HDR &&
+	    err != UBI_IO_FF){
 		addr += ubi->vid_hdr_aloffset;
 		err = mtd_write(ubi->mtd, addr, 4, &written, (void *)&data);
-		if (!err)
-			return 0;
+		if (err)
+			goto error;
 	}
+	return 0;
 
+error:
 	/*
-	 * We failed to write to the media. This was observed with Spansion
-	 * S29GL512N NOR flash. Most probably the previously eraseblock erasure
-	 * was interrupted at a very inappropriate moment, so it became
-	 * unwritable. In this case we probably anyway have garbage in this
-	 * PEB.
+	 * The PEB contains a valid VID or EC header, but we cannot invalidate
+	 * it. Supposedly the flash media or the driver is screwed up, so
+	 * return an error.
 	 */
-	err1 = ubi_io_read_vid_hdr(ubi, pnum, &vid_hdr, 0);
-	if (err1 == UBI_IO_BAD_HDR_EBADMSG || err1 == UBI_IO_BAD_HDR ||
-	    err1 == UBI_IO_FF) {
-		struct ubi_ec_hdr ec_hdr;
-
-		err1 = ubi_io_read_ec_hdr(ubi, pnum, &ec_hdr, 0);
-		if (err1 == UBI_IO_BAD_HDR_EBADMSG || err1 == UBI_IO_BAD_HDR ||
-		    err1 == UBI_IO_FF)
-			/*
-			 * Both VID and EC headers are corrupted, so we can
-			 * safely erase this PEB and not afraid that it will be
-			 * treated as a valid PEB in case of an unclean reboot.
-			 */
-			return 0;
-	}
-
-	/*
-	 * The PEB contains a valid VID header, but we cannot invalidate it.
-	 * Supposedly the flash media or the driver is screwed up, so return an
-	 * error.
-	 */
-	ubi_err("cannot invalidate PEB %d, write returned %d read returned %d",
-		pnum, err, err1);
+	ubi_err("cannot invalidate PEB %d, write returned %d", pnum, err);
 	ubi_dump_flash(ubi, pnum, 0, ubi->peb_size);
 	return -EIO;
 }
@@ -872,7 +875,7 @@ int ubi_io_write_ec_hdr(struct ubi_device *ubi, int pnum,
 		return err;
 
 #ifdef CONFIG_PWR_LOSS_MTK_SPOH
-    PL_RESET_ON_CASE("NAND", "WRITE_EC_Header");
+	PL_RESET_ON_CASE("NAND", "WRITE_EC_Header");
 #endif
 	err = ubi_io_write(ubi, ec_hdr, pnum, 0, ubi->ec_hdr_alsize);
 	return err;
@@ -924,7 +927,7 @@ static int validate_vid_hdr(const struct ubi_device *ubi,
 	if (vol_id >= UBI_INTERNAL_VOL_START && compat != UBI_COMPAT_DELETE &&
 	    compat != UBI_COMPAT_RO && compat != UBI_COMPAT_PRESERVE &&
 	    compat != UBI_COMPAT_REJECT) {
-#ifndef CONFIG_BLB
+#ifndef CONFIG_MTD_UBI_LOWPAGE_BACKUP
 		ubi_err("bad compat");
 		goto bad;
 #else
@@ -1133,12 +1136,11 @@ int ubi_io_write_vid_hdr(struct ubi_device *ubi, int pnum,
 	if (err)
 		return err;
 
-#ifdef CONFIG_BLB
+#ifdef CONFIG_MTD_UBI_LOWPAGE_BACKUP
 	{
-	extern int blb_record_page1(struct ubi_device *ubi, int pnum,
-			 struct ubi_vid_hdr *vid_hdr, int);
 		int vol_id =  be32_to_cpu(vid_hdr->vol_id);
-		if(vol_id < UBI_INTERNAL_VOL_START) {
+
+		if (vol_id < UBI_INTERNAL_VOL_START) {
 			lockdep_off();
 			blb_record_page1(ubi, pnum, vid_hdr, 0);
 			lockdep_on();
@@ -1151,7 +1153,7 @@ int ubi_io_write_vid_hdr(struct ubi_device *ubi, int pnum,
 	return err;
 }
 
-#ifdef CONFIG_BLB
+#ifdef CONFIG_MTD_UBI_LOWPAGE_BACKUP
 int ubi_io_write_vid_hdr_blb(struct ubi_device *ubi, int pnum,
 			 struct ubi_vid_hdr *vid_hdr)
 {
@@ -1176,14 +1178,14 @@ int ubi_io_write_vid_hdr_blb(struct ubi_device *ubi, int pnum,
 		return err;
 
 	{
-	extern int blb_record_page1(struct ubi_device *ubi, int pnum,
-			 struct ubi_vid_hdr *vid_hdr, int);
 		int vol_id =  be32_to_cpu(vid_hdr->vol_id);
-		if(vol_id < UBI_INTERNAL_VOL_START) {
+
+		if (vol_id < UBI_INTERNAL_VOL_START) {
 			lockdep_off();
 			err = blb_record_page1(ubi, pnum, vid_hdr, 1);
 			lockdep_on();
-			if(err) return err;
+			if (err)
+				return err;
 		}
 	}
 	p = (char *)vid_hdr - ubi->vid_hdr_shift;
@@ -1410,7 +1412,7 @@ static int self_check_write(struct ubi_device *ubi, const void *buf, int pnum,
 	if (!ubi_dbg_chk_io(ubi))
 		return 0;
 
-	buf1 = kmalloc(len, GFP_KERNEL);
+	buf1 = __vmalloc(len, GFP_NOFS, PAGE_KERNEL);
 	if (!buf1) {
 		ubi_err("cannot allocate memory to check writes");
 		return 0;
@@ -1430,13 +1432,13 @@ static int self_check_write(struct ubi_device *ubi, const void *buf, int pnum,
 
 		ubi_err("self-check failed for PEB %d:%d, len %d",
 			pnum, offset, len);
-		ubi_msg("data differ at position %d", i);
+		dbg_io("data differ at position %d", i);
 		dump_len = max_t(int, 128, len - i);
-		ubi_msg("hex dump of the original buffer from %d to %d",
+		dbg_io("hex dump of the original buffer from %d to %d",
 			i, i + dump_len);
 		print_hex_dump(KERN_DEBUG, "", DUMP_PREFIX_OFFSET, 32, 1,
 			       buf + i, dump_len, 1);
-		ubi_msg("hex dump of the read buffer from %d to %d",
+		dbg_io("hex dump of the read buffer from %d to %d",
 			i, i + dump_len);
 		print_hex_dump(KERN_DEBUG, "", DUMP_PREFIX_OFFSET, 32, 1,
 			       buf1 + i, dump_len, 1);
@@ -1445,11 +1447,11 @@ static int self_check_write(struct ubi_device *ubi, const void *buf, int pnum,
 		goto out_free;
 	}
 
-	kfree(buf1);
+	vfree(buf1);
 	return 0;
 
 out_free:
-	kfree(buf1);
+	vfree(buf1);
 	return err;
 }
 
@@ -1474,7 +1476,7 @@ int ubi_self_check_all_ff(struct ubi_device *ubi, int pnum, int offset, int len)
 	if (!ubi_dbg_chk_io(ubi))
 		return 0;
 
-	buf = kmalloc(len, GFP_KERNEL);
+	buf = __vmalloc(len, GFP_NOFS, PAGE_KERNEL);
 	if (!buf) {
 		ubi_err("cannot allocate memory to check for 0xFFs");
 		return 0;
@@ -1494,12 +1496,12 @@ int ubi_self_check_all_ff(struct ubi_device *ubi, int pnum, int offset, int len)
 		goto fail;
 	}
 
-	kfree(buf);
+	vfree(buf);
 	return 0;
 
 fail:
 	ubi_err("self-check failed for PEB %d", pnum);
-	ubi_msg("hex dump of the %d-%d region", offset, offset + len);
+	dbg_io("hex dump of the %d-%d region", offset, offset + len);
 	print_hex_dump(KERN_DEBUG, "", DUMP_PREFIX_OFFSET, 32, 1, buf, len, 1);
 	err = -EINVAL;
 error:
@@ -1508,88 +1510,117 @@ error:
 	return err;
 }
 
-#ifdef CONFIG_BLB
+#ifdef CONFIG_MTD_UBI_LOWPAGE_BACKUP
 /* Read one page with oob one time */
 int ubi_io_read_oob(const struct ubi_device *ubi, void *databuf, void *oobbuf,
-                int pnum, int offset)
-{
-        int err;
-        loff_t addr;
-        struct mtd_oob_ops ops;
+		int pnum, int offset) {
+	int err;
+	loff_t addr;
+	struct mtd_oob_ops ops;
 
-        dbg_io("read from PEB %d:%d", pnum, offset);
+	dbg_io("read from PEB %d:%d", pnum, offset);
 
-        ubi_assert(pnum >= 0 && pnum < ubi->peb_count);
-        ubi_assert(offset >= 0 && offset + ubi->mtd->writesize <= ubi->peb_size);
+	ubi_assert(pnum >= 0 && pnum < ubi->peb_count);
+	ubi_assert(offset >= 0 && offset + ubi->mtd->writesize <= ubi->peb_size);
 
-        addr = (loff_t)pnum * ubi->peb_size + offset;
+	addr = (loff_t)pnum * ubi->peb_size + offset;
 
-        ops.mode = MTD_OPS_AUTO_OOB;
-        ops.ooblen = ubi->mtd->oobavail;
-        ops.oobbuf = oobbuf;
-        ops.ooboffs = 0;
-        ops.len = ubi->mtd->writesize;
-        ops.datbuf = databuf;
-        ops.retlen = ops.oobretlen = 0;
+	ops.mode = MTD_OPS_AUTO_OOB;
+	ops.ooblen = ubi->mtd->oobavail;
+	ops.oobbuf = oobbuf;
+	ops.ooboffs = 0;
+	ops.len = ubi->mtd->writesize;
+	ops.datbuf = databuf;
+	ops.retlen = ops.oobretlen = 0;
 
-        err = mtd_read_oob(ubi->mtd, addr, &ops);
-        if (err) {
-                if (err == -EUCLEAN) {
-                        /*
-                         * -EUCLEAN is reported if there was a bit-flip which
-                         * was corrected, so this is harmless.
-                         *
-                         * We do not report about it here unless debugging is
-                         * enabled. A corresponding message will be printed
-                         * later, when it is has been scrubbed.
-                         */
-                        ubi_msg("fixable bit-flip detected at addr %lld", addr);
-                        if(oobbuf)
-                                ubi_assert(ops.oobretlen == ops.ooblen);
-                        return UBI_IO_BITFLIPS;
-                }
-                if (ops.retlen != ops.len && err == -EBADMSG) {
-                        ubi_err("err(%d), retlen(%d), len(%d)", err, ops.retlen, ops.len);
+	err = mtd_read_oob(ubi->mtd, addr, &ops);
+	if (err) {
+		if (err == -EUCLEAN) {
+			/*
+			 * -EUCLEAN is reported if there was a bit-flip which
+			 * was corrected, so this is harmless.
+			 *
+			 * We do not report about it here unless debugging is
+			 * enabled. A corresponding message will be printed
+			 * later, when it is has been scrubbed.
+			 */
+			dbg_io("fixable bit-flip detected at addr %lld", addr);
+			if (oobbuf)
+				ubi_assert(ops.oobretlen == ops.ooblen);
+			return UBI_IO_BITFLIPS;
+		}
+		if (ops.retlen != ops.len && err == -EBADMSG) {
+			ubi_err("err(%d), retlen(%zu), len(%zu)", err, ops.retlen, ops.len);
 			dump_stack();
-                        err = -EIO;
-                }
-		ubi_msg("mtd_read_oob err %d\n", err);
-        }
+			err = -EIO;
+		}
+		dbg_io("mtd_read_oob err %d\n", err);
+	}
 
-        return err;
+	return err;
 }
 
 /* Write one page with oob one time */
 int ubi_io_write_oob(const struct ubi_device *ubi, void *databuf, void *oobbuf,
-                int pnum, int offset)
+		int pnum, int offset)
 {
-        int err;
-        loff_t addr;
-        struct mtd_oob_ops ops;
+	int err;
+	loff_t addr;
+	struct mtd_oob_ops ops;
 
-        dbg_io("read from PEB %d:%d", pnum, offset);
+	dbg_io("read from PEB %d:%d", pnum, offset);
 
-        ubi_assert(pnum >= 0 && pnum < ubi->peb_count);
-        ubi_assert(offset >= 0 && offset + ubi->mtd->writesize <= ubi->peb_size);
+	ubi_assert(pnum >= 0 && pnum < ubi->peb_count);
+	ubi_assert(offset >= 0 && offset + ubi->mtd->writesize <= ubi->peb_size);
 
-        addr = (loff_t)pnum * ubi->peb_size + offset;
+	addr = (loff_t)pnum * ubi->peb_size + offset;
 
-        ops.mode = MTD_OPS_AUTO_OOB;
-        ops.ooblen = ubi->mtd->oobavail;
-        ops.oobbuf = oobbuf;
-        ops.ooboffs = 0;
-        ops.len = ubi->mtd->writesize;
-        ops.datbuf = databuf;
-        ops.retlen = ops.oobretlen = 0;
+	ops.mode = MTD_OPS_AUTO_OOB;
+	ops.ooblen = ubi->mtd->oobavail;
+	ops.oobbuf = oobbuf;
+	ops.ooboffs = 0;
+	ops.len = ubi->mtd->writesize;
+	ops.datbuf = databuf;
+	ops.retlen = ops.oobretlen = 0;
 
-        err = mtd_write_oob(ubi->mtd, addr, &ops);
-        if (err) {
-                ubi_err("error %d while writing to addr %lld peb%d:0x%x, written ",
-                        err, addr, pnum, offset);
-                dump_stack();
-        } else
-                ubi_assert(ops.retlen == ops.len);
+	err = mtd_write_oob(ubi->mtd, addr, &ops);
+	if (err) {
+		ubi_err("error %d while writing to addr %lld peb%d:0x%x, written ",
+				err, addr, pnum, offset);
+		dump_stack();
+	} else
+		ubi_assert(ops.retlen == ops.len);
 
-        return err;
+	return err;
 }
+#endif
+
+#ifdef CONFIG_MTK_SLC_BUFFER_SUPPORT
+int ubi_io_fill_ec_hdr(struct ubi_device *ubi, int pnum, struct ubi_ec_hdr *ec_hdr, int ec)
+{
+	uint32_t crc;
+
+	ec_hdr->magic = cpu_to_be32(UBI_EC_HDR_MAGIC);
+	ec_hdr->version = UBI_VERSION;
+	ec_hdr->ec = cpu_to_be64((unsigned long long)ec);
+	ec_hdr->vid_hdr_offset = cpu_to_be32(ubi->vid_hdr_offset);
+	ec_hdr->data_offset = cpu_to_be32(ubi->leb_start);
+	ec_hdr->image_seq = cpu_to_be32(ubi->image_seq);
+	crc = crc32(UBI_CRC32_INIT, ec_hdr, UBI_EC_HDR_SIZE_CRC);
+	ec_hdr->hdr_crc = cpu_to_be32(crc);
+	return self_check_ec_hdr(ubi, pnum, ec_hdr);
+}
+
+int ubi_io_fill_vid_hdr(struct ubi_device *ubi, int pnum, struct ubi_vid_hdr *vid_hdr)
+{
+	uint32_t crc;
+
+	vid_hdr->magic = cpu_to_be32(UBI_VID_HDR_MAGIC);
+	vid_hdr->version = UBI_VERSION;
+	vid_hdr->sqnum = cpu_to_be64(ubi_next_sqnum(ubi));
+	crc = crc32(UBI_CRC32_INIT, vid_hdr, UBI_VID_HDR_SIZE_CRC);
+	vid_hdr->hdr_crc = cpu_to_be32(crc);
+	return self_check_vid_hdr(ubi, pnum, vid_hdr);
+}
+
 #endif

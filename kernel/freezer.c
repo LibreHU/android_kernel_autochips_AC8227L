@@ -39,7 +39,7 @@ static DEFINE_SPINLOCK(freezer_lock);
  */
 bool freezing_slow_path(struct task_struct *p)
 {
-	if (p->flags & PF_NOFREEZE)
+	if (p->flags & (PF_NOFREEZE | PF_SUSPEND_TASK))
 		return false;
 
 	if (test_thread_flag(TIF_MEMDIE))
@@ -150,17 +150,29 @@ void __thaw_task(struct task_struct *p)
 {
 	unsigned long flags;
 
-	/*
-	 * Clear freezing and kick @p if FROZEN.  Clearing is guaranteed to
-	 * be visible to @p as waking up implies wmb.  Waking up inside
-	 * freezer_lock also prevents wakeups from leaking outside
-	 * refrigerator.
-	 */
 	spin_lock_irqsave(&freezer_lock, flags);
 	if (frozen(p))
 		wake_up_process(p);
 	spin_unlock_irqrestore(&freezer_lock, flags);
 }
+
+#if defined(CONFIG_MICROTRUST_TEE_SUPPORT)
+/**
+ * set_nofreezable - make current process NON_freezable
+ *
+ */
+bool set_nofreezable(void)
+{
+        might_sleep();
+
+        spin_lock_irq(&freezer_lock);
+        current->flags |= PF_NOFREEZE;
+        spin_unlock_irq(&freezer_lock);
+
+        return true;
+}
+EXPORT_SYMBOL(set_nofreezable);
+#endif
 
 /**
  * set_freezable - make %current freezable

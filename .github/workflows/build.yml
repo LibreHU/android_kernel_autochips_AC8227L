@@ -1,7 +1,8 @@
 name: Build AC8227L kernel
 
-# Builds the MT8127 3.10 base of main (mt8127_defconfig + ford.config) with the AOSP GCC 4.9 ARM toolchain.
-# Output: zImage, .config, System.map and the build log, as artifacts and in the latest-<branch> prerelease.
+# Builds main (MediaTek ALPS 3.18.79 + MT8127 platform) with ac8227l_defconfig and the AOSP GCC 4.9 ARM
+# toolchain, the compiler MediaTek ALPS O1 uses for 32-bit kernels.
+# Output: zImage-dtb, .config, System.map and the build log, as artifacts and in the latest-<branch> prerelease.
 # No boot image is packed: the kernel does not boot on AC8227L units yet (README.md).
 
 on:
@@ -16,13 +17,10 @@ env:
   # LineageOS mirror of AOSP prebuilts/gcc/linux-x86/arm/arm-linux-androideabi-4.9 (branch lineage-17.1)
   TOOLCHAIN_REPO: https://github.com/LineageOS/android_prebuilts_gcc_linux-x86_arm_arm-linux-androideabi-4.9
   TOOLCHAIN_SHA: 0e7d16580dd5fb78734174d56887f1e681d0ee4a
-  DEFCONFIG: mt8127_defconfig
-  # Project fragment merged on top: sets CONFIG_ARCH_MTK_PROJECT (board files in arch/arm/mach-mt8127/ford/).
-  # ford = Amazon Fire 7 (2015), MT8127 with a 1024x600 LVDS panel, the closest board of this tree.
-  PROJECT_CONFIG: ford.config
-  # make arguments. Each make also gets HOSTCC="gcc -fcommon": scripts/dtc of 3.10 defines yylloc twice, which host
-  # GCC >= 10 refuses at link time.
-  KMAKE: ARCH=arm CROSS_COMPILE=arm-linux-androideabi-
+  DEFCONFIG: ac8227l_defconfig
+  # make arguments. TARGET_ARCH is read by some MediaTek makefiles. Each make also gets HOSTCC="gcc -fcommon":
+  # scripts/dtc of 3.18 defines yylloc twice, which host GCC >= 10 refuses at link time.
+  KMAKE: ARCH=arm SUBARCH=arm TARGET_ARCH=arm CROSS_COMPILE=arm-linux-androideabi-
   # Author shown by /proc/version: "Linux version ... (dokt@librehu)" instead of the CI runner's
   KBUILD_BUILD_USER: dokt
   KBUILD_BUILD_HOST: librehu
@@ -47,7 +45,7 @@ jobs:
       - name: Host packages
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends bc bison flex libssl-dev cpio
+          sudo apt-get install -y --no-install-recommends bc bison flex libssl-dev cpio device-tree-compiler
 
       - name: Toolchain (AOSP GCC 4.9 ARM)
         run: |
@@ -61,16 +59,20 @@ jobs:
       - name: Configure
         run: |
           arm-linux-androideabi-gcc --version | head -1
-          # The 3.10 Makefile does not create the O= directory
           mkdir -p out
-          ARCH=arm CROSS_COMPILE=arm-linux-androideabi- scripts/kconfig/merge_config.sh -O out \
-            "arch/arm/configs/$DEFCONFIG" "arch/arm/configs/$PROJECT_CONFIG"
-          grep '^CONFIG_ARCH_MTK_PROJECT=' out/.config
+          make O=out $KMAKE HOSTCC="gcc -fcommon" "$DEFCONFIG"
+          grep -E '^CONFIG_(ARCH_MT8127|MTK_PLATFORM|ARCH_MTK_PROJECT|BUILD_ARM_APPENDED_DTB_IMAGE_NAMES)=' out/.config
 
       - name: Build
         run: |
           set -o pipefail
-          make O=out $KMAKE HOSTCC="gcc -fcommon" -j"$(nproc)" 2>&1 | tee build.log
+          # -k: keep going after the first error, so one run lists every file that fails
+          if ! make -k O=out $KMAKE HOSTCC="gcc -fcommon" -j"$(nproc)" 2>&1 | tee build.log; then
+            grep -E '(error|Error [0-9]+|undefined reference|No such file)' build.log | sort -u | head -300 > errors.txt || true
+            echo "::error::build failed, $(grep -c 'error:' build.log || true) error lines (errors.txt in the build-log artifact)"
+            head -100 errors.txt
+            exit 1
+          fi
 
       - name: Collect
         run: |
@@ -106,7 +108,7 @@ jobs:
             echo
             echo "Build check only: this kernel does not boot on AC8227L units yet. Do not flash it."
             echo
-            echo "- \`zImage\`: kernel (mt8127_defconfig + ford.config)"
+            echo "- \`zImage-dtb\`: kernel with the device tree appended ($DEFCONFIG)"
             echo "- \`config\`, \`System.map\`, \`build.log\`, \`BUILD_INFO.txt\`"
           } > notes.md
           git tag -f "$TAG" "$GITHUB_SHA"
@@ -122,5 +124,8 @@ jobs:
         if: failure()
         with:
           name: build-log-${{ github.sha }}
-          path: build.log
+          path: |
+            build.log
+            errors.txt
+            out/.config
           retention-days: 7

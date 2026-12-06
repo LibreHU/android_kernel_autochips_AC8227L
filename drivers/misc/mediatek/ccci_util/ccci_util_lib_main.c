@@ -1,3 +1,16 @@
+/*
+ * Copyright (C) 2015 MediaTek Inc.
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License version 2 as
+ * published by the Free Software Foundation.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ */
+
 #include <linux/module.h>
 #include <linux/device.h>
 #include <linux/fs.h>
@@ -19,28 +32,17 @@
 #include <linux/of_fdt.h>
 #endif
 #include <asm/setup.h>
-#include <asm/atomic.h>
-#include <mach/mt_typedefs.h>
-#include <mach/mt_boot_common.h>
+#include <linux/atomic.h>
 
-#include <mach/mt_ccci_common.h>
-
-extern int ccci_common_sysfs_init(void);
-extern void ccci_log_init(void);
-
-
-//===================================================
-// Dummy function part
-//===================================================
-int ccci_parse_meta_md_setting(unsigned char args[])
-{
-	return 0;
-}
+#include "ccci_util_lib_main.h"
 
 static int __init ccci_util_init(void)
 {
 	ccci_log_init();
+	ccci_util_fo_init();
 	ccci_common_sysfs_init();
+	ccci_timer_for_md_init();
+	ccci_util_broadcast_init();
 
 	return 0;
 }

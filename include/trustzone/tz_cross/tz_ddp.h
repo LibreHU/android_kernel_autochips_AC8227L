@@ -1,6 +1,19 @@
+/*
+ * Copyright (C) 2015 MediaTek Inc.
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License version 2 as
+ * published by the Free Software Foundation.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ */
+
 #ifndef __TRUSTZONE_TZ_DDP__
 #define __TRUSTZONE_TZ_DDP__
- 
+
 #define TZ_TA_DDP_NAME "DDP TA"
 #define TZ_TA_DDP_UUID "dd7b73bc-0244-4072-b541-c9a53d8fbf5b"
 
@@ -39,21 +52,14 @@
 #define TZCMD_DDP_DUMP_REG          30
 #define TZCMD_DDP_SET_SECURE_MODE   31
 
-#define TZCMD_DDP_SET_DEBUG_LOG		40
-#define TZCMD_DDP_SET_DEBUG_HDCP	41
+#define TZCMD_DDP_SET_DEBUG_LOG      40
 
 #define TZCMD_DDP_SET_DAPC_MODE     50
 
 #define TZCMD_DDP_WDMA_CONFIG       60
-#define TZCMD_DDP_WDMA_INTEN		61
-#define TZCMD_DDP_WDMA_INTSTA		62
-#define TZCMD_DDP_WDMA_START		63
-#define TZCMD_DDP_WDMA_STOP			64
-#define TZCMD_DDP_WDMA_RST			65
-#define TZCMD_DDP_WDMA1_CONFIG_UV	66
-
 
 #define TZCMD_DDP_RDMA_ADDR_CONFIG  70
 
 #define TZCMD_DDP_RDMA1_ADDR_CONFIG  71
-#endif /* __TRUSTZONE_TZ_DDP__ */
+
+#endif				/* __TRUSTZONE_TZ_DDP__ */

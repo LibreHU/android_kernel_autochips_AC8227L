@@ -36,8 +36,8 @@
  * @last_time: Monotonic clock when the wakeup source's was touched last time.
  * @prevent_sleep_time: Total time this source has been preventing autosleep.
  * @event_count: Number of signaled wakeup events.
- * @active_count: Number of times the wakeup sorce was activated.
- * @relax_count: Number of times the wakeup sorce was deactivated.
+ * @active_count: Number of times the wakeup source was activated.
+ * @relax_count: Number of times the wakeup source was deactivated.
  * @expire_count: Number of times the wakeup source's timeout has expired.
  * @wakeup_count: Number of times the wakeup source might abort suspend.
  * @active: Status of the wakeup source.
@@ -61,41 +61,6 @@ struct wakeup_source {
 	unsigned long		wakeup_count;
 	bool			active:1;
 	bool			autosleep_enabled:1;
-};
-
-/* Ordered from most occurences to least */
-typedef enum {
-	WEV_NONE = -1,
-	WEV_RTC,
-	WEV_WIFI,
-	WEV_WAN,
-	WEV_USB,
-	WEV_PWR,
-	WEV_HALL,
-	WEV_BT,
-	WEV_CHARGER,
-	WEV_MAX,
-	WEV_TOTAL = 20
-} wakeup_event_t;
-
-/**
- * struct wakeup_event - Representation of a resume event
- *
- * @ev: Event responsible for pm_resume
- * @irq: Irq responsible for pm_resume.
- * @ev_count: Total number of times the event cause pm_resume.
- * @last_time: Last time the event was reported
- * @total_time: Total time between pm_resume triggered by this event to
- *		the following successful pm_suspend
- */
-
-struct wakeup_event {
-	const char *name;
-	wakeup_event_t event;
-	int irq;
-	unsigned long count;
-	ktime_t last_time;
-	ktime_t	total_time;
 };
 
 #ifdef CONFIG_PM_SLEEP
@@ -134,10 +99,6 @@ extern void __pm_relax(struct wakeup_source *ws);
 extern void pm_relax(struct device *dev);
 extern void __pm_wakeup_event(struct wakeup_source *ws, unsigned int msec);
 extern void pm_wakeup_event(struct device *dev, unsigned int msec);
-
-extern void pm_report_resume_irq(int irq);
-extern void pm_report_resume_ev(wakeup_event_t ev, int irq);
-extern wakeup_event_t pm_get_resume_ev(ktime_t *ts);
 
 #else /* !CONFIG_PM_SLEEP */
 
@@ -215,10 +176,6 @@ static inline void pm_relax(struct device *dev) {}
 static inline void __pm_wakeup_event(struct wakeup_source *ws, unsigned int msec) {}
 
 static inline void pm_wakeup_event(struct device *dev, unsigned int msec) {}
-
-static inline void pm_report_resume_irq(int irq) {}
-static inline void pm_report_resume_ev(wakeup_event_t ev, int irq) {}
-static inline wakeup_event_t pm_get_resume_ev(void) { return WEV_NONE; }
 
 #endif /* !CONFIG_PM_SLEEP */
 

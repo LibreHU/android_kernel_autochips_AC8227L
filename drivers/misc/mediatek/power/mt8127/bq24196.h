@@ -20,7 +20,7 @@
 #ifndef _bq24196_SW_H_
 #define _bq24196_SW_H_
 
-//#define HIGH_BATTERY_VOLTAGE_SUPPORT
+/*#define HIGH_BATTERY_VOLTAGE_SUPPORT*/
 
 #define bq24196_CON0      0x00
 #define bq24196_CON1      0x01
@@ -36,10 +36,10 @@
 
 /**********************************************************
   *
-  *   [MASK/SHIFT] 
+  *   [MASK/SHIFT]
   *
   *********************************************************/
-//CON0
+/*CON0*/
 #define CON0_EN_HIZ_MASK   0x01
 #define CON0_EN_HIZ_SHIFT  7
 
@@ -49,7 +49,7 @@
 #define CON0_IINLIM_MASK   0x07
 #define CON0_IINLIM_SHIFT  0
 
-//CON1
+/*CON1*/
 #define CON1_REG_RST_MASK     0x01
 #define CON1_REG_RST_SHIFT    7
 
@@ -65,21 +65,21 @@
 #define CON1_BOOST_LIM_MASK   0x01
 #define CON1_BOOST_LIM_SHIFT  0
 
-//CON2
+/*CON2*/
 #define CON2_ICHG_MASK    0x3F
 #define CON2_ICHG_SHIFT   2
 
 #define CON2_FORCE_20PCT_MASK    0x1
 #define CON2_FORCE_20PCT_SHIFT   0
 
-//CON3
+/*CON3*/
 #define CON3_IPRECHG_MASK   0x0F
 #define CON3_IPRECHG_SHIFT  4
 
 #define CON3_ITERM_MASK           0x0F
 #define CON3_ITERM_SHIFT          0
 
-//CON4
+/*CON4*/
 #define CON4_VREG_MASK     0x3F
 #define CON4_VREG_SHIFT    2
 
@@ -89,7 +89,7 @@
 #define CON4_VRECHG_MASK    0x01
 #define CON4_VRECHG_SHIFT   0
 
-//CON5
+/*CON5*/
 #define CON5_EN_TERM_MASK      0x01
 #define CON5_EN_TERM_SHIFT     7
 
@@ -105,11 +105,11 @@
 #define CON5_CHG_TIMER_MASK           0x03
 #define CON5_CHG_TIMER_SHIFT          1
 
-//CON6
+/*CON6*/
 #define CON6_TREG_MASK     0x03
 #define CON6_TREG_SHIFT    0
 
-//CON7
+/*CON7*/
 #define CON7_TMR2X_EN_MASK      0x01
 #define CON7_TMR2X_EN_SHIFT     6
 
@@ -119,7 +119,7 @@
 #define CON7_INT_MASK_MASK     0x03
 #define CON7_INT_MASK_SHIFT    0
 
-//CON8
+/*CON8*/
 #define CON8_VBUS_STAT_MASK      0x03
 #define CON8_VBUS_STAT_SHIFT     6
 
@@ -138,7 +138,7 @@
 #define CON8_VSYS_STAT_MASK           0x01
 #define CON8_VSYS_STAT_SHIFT          0
 
-//CON9
+/*CON9*/
 #define CON9_WATCHDOG_FAULT_MASK      0x01
 #define CON9_WATCHDOG_FAULT_SHIFT     7
 
@@ -154,7 +154,7 @@
 #define CON9_NTC_FAULT_MASK           0x07
 #define CON9_NTC_FAULT_SHIFT          0
 
-//CON10
+/*CON10*/
 #define CON10_PN_MASK      0x07
 #define CON10_PN_SHIFT     3
 
@@ -163,49 +163,50 @@
 
 /**********************************************************
   *
-  *   [Extern Function] 
+  *[Extern Function]
   *
   *********************************************************/
-//CON0----------------------------------------------------
-extern void bq24196_set_en_hiz(kal_uint32 val);
-extern void bq24196_set_vindpm(kal_uint32 val);
-extern void bq24196_set_iinlim(kal_uint32 val);
-//CON1----------------------------------------------------
-extern void bq24196_set_reg_rst(kal_uint32 val);
-extern void bq24196_set_wdt_rst(kal_uint32 val);
-extern void bq24196_set_chg_config(kal_uint32 val);
-extern void bq24196_set_sys_min(kal_uint32 val);
-extern void bq24196_set_boost_lim(kal_uint32 val);
-//CON2----------------------------------------------------
-extern void bq24196_set_ichg(kal_uint32 val);
-extern void bq24196_set_force_20pct(kal_uint32 val);
-//CON3----------------------------------------------------
-extern void bq24196_set_iprechg(kal_uint32 val);
-extern void bq24196_set_iterm(kal_uint32 val);
-//CON4----------------------------------------------------
-extern void bq24196_set_vreg(kal_uint32 val);
-extern void bq24196_set_batlowv(kal_uint32 val);
-extern void bq24196_set_vrechg(kal_uint32 val);
-//CON5----------------------------------------------------
-extern void bq24196_set_en_term(kal_uint32 val);
-extern void bq24196_set_term_stat(kal_uint32 val);
-extern void bq24196_set_watchdog(kal_uint32 val);
-extern void bq24196_set_en_timer(kal_uint32 val);
-extern void bq24196_set_chg_timer(kal_uint32 val);
-//CON6----------------------------------------------------
-extern void bq24196_set_treg(kal_uint32 val);
-//CON7----------------------------------------------------
-extern void bq24196_set_tmr2x_en(kal_uint32 val);
-extern void bq24196_set_batfet_disable(kal_uint32 val);
-extern void bq24196_set_int_mask(kal_uint32 val);
-//CON8----------------------------------------------------
-extern kal_uint32 bq24196_get_system_status(void);
-extern kal_uint32 bq24196_get_vbus_stat(void);
-extern kal_uint32 bq24196_get_chrg_stat(void);
-extern kal_uint32 bq24196_get_vsys_stat(void);
-//---------------------------------------------------------
+/*CON0----------------------------------------------------*/
+extern void bq24196_set_en_hiz(unsigned int val);
+extern void bq24196_set_vindpm(unsigned int val);
+extern void bq24196_set_iinlim(unsigned int val);
+/*CON1----------------------------------------------------*/
+extern void bq24196_set_reg_rst(unsigned int val);
+extern void bq24196_set_wdt_rst(unsigned int val);
+extern void bq24196_set_chg_config(unsigned int val);
+extern void bq24196_set_sys_min(unsigned int val);
+extern void bq24196_set_boost_lim(unsigned int val);
+/*CON2----------------------------------------------------*/
+extern void bq24196_set_ichg(unsigned int val);
+extern void bq24196_set_force_20pct(unsigned int val);
+/*CON3----------------------------------------------------*/
+extern void bq24196_set_iprechg(unsigned int val);
+extern void bq24196_set_iterm(unsigned int val);
+/*CON4----------------------------------------------------*/
+extern void bq24196_set_vreg(unsigned int val);
+extern void bq24196_set_batlowv(unsigned int val);
+extern void bq24196_set_vrechg(unsigned int val);
+/*CON5----------------------------------------------------*/
+extern void bq24196_set_en_term(unsigned int val);
+extern void bq24196_set_term_stat(unsigned int val);
+extern void bq24196_set_watchdog(unsigned int val);
+extern void bq24196_set_en_timer(unsigned int val);
+extern void bq24196_set_chg_timer(unsigned int val);
+/*CON6----------------------------------------------------*/
+extern void bq24196_set_treg(unsigned int val);
+/*CON7----------------------------------------------------*/
+extern void bq24196_set_tmr2x_en(unsigned int val);
+extern void bq24196_set_batfet_disable(unsigned int val);
+extern void bq24196_set_int_mask(unsigned int val);
+/*CON8----------------------------------------------------*/
+extern unsigned int bq24196_get_system_status(void);
+extern unsigned int bq24196_get_vbus_stat(void);
+extern unsigned int bq24196_get_chrg_stat(void);
+extern unsigned int bq24196_get_vsys_stat(void);
+/*---------------------------------------------------------*/
 extern void bq24196_dump_register(void);
-extern kal_uint32 bq24196_read_interface (kal_uint8 RegNum, kal_uint8 *val, kal_uint8 MASK, kal_uint8 SHIFT);
+extern unsigned int bq24196_read_interface(unsigned char RegNum, unsigned char *val,
+	unsigned char MASK, unsigned char SHIFT);
 
-#endif // _bq24196_SW_H_
+#endif /* _bq24196_SW_H_*/
 

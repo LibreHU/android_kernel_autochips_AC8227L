@@ -1,7 +1,20 @@
+/*
+ * Copyright (C) 2015 MediaTek Inc.
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License version 2 as
+ * published by the Free Software Foundation.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ */
+
 #include <linux/bug.h>
 #include <linux/module.h>
 #include <linux/slab.h>
-#include <linux/aee.h>
+#include <mt-plat/aee.h>
 #include <linux/kgdb.h>
 #include <linux/kdb.h>
 #include <linux/utsname.h>
@@ -11,19 +24,15 @@
 #include <linux/smp.h>
 #include <linux/io.h>
 #include <linux/delay.h>
+#include <linux/reboot.h>
 #include <mach/wd_api.h>
 #include "aee-common.h"
 #include <linux/uaccess.h>
 #include <linux/fs.h>
 #include <linux/vmalloc.h>
 
-
-#ifdef CONFIG_SCHED_DEBUG
-extern int sysrq_sched_debug_show(void);
-#endif
-
 static struct aee_kernel_api *g_aee_api;
-#define KERNEL_REPORT_LENGTH 512
+#define KERNEL_REPORT_LENGTH 344
 
 #ifdef CONFIG_KGDB_KDB
 /* Press key to enter kdb */
@@ -31,38 +40,34 @@ void aee_trigger_kdb(void)
 {
 	int res = 0;
 	struct wd_api *wd_api = NULL;
+
 	res = get_wd_api(&wd_api);
 	/* disable Watchdog HW, note it will not enable WDT again when kdb return */
-	if (res) {
+	if (res)
 		LOGE("aee_trigger_kdb, get wd api error\n");
-	} else {
+	else
 		wd_api->wd_disable_all();
-	}
 
 #ifdef CONFIG_SCHED_DEBUG
 	sysrq_sched_debug_show();
 #endif
 
 	LOGI("User trigger KDB\n");
-	mtk_set_kgdboc_var();
+	/* mtk_set_kgdboc_var(); */
 	kgdb_breakpoint();
 
 	LOGI("Exit KDB\n");
 #ifdef CONFIG_LOCAL_WDT
 	/* enable local WDT */
-	if (res) {
+	if (res)
 		LOGD("aee_trigger_kdb, get wd api error\n");
-	} else {
+	else
 		wd_api->wd_restart(WD_TYPE_NOLOCK);
-	}
 
 #endif
 
 }
 #else
-#ifdef CONFIG_MTK_AEE_IPANIC
-extern void aee_dumpnative(void);
-#endif
 /* For user mode or the case KDB is not enabled, print basic debug messages */
 void aee_dumpbasic(void)
 {
@@ -101,19 +106,19 @@ void aee_trigger_kdb(void)
 struct aee_oops *aee_oops_create(AE_DEFECT_ATTR attr, AE_EXP_CLASS clazz, const char *module)
 {
 	struct aee_oops *oops = kzalloc(sizeof(struct aee_oops), GFP_ATOMIC);
+
 	if (NULL == oops) {
 		LOGE("%s : kzalloc() fail\n", __func__);
 		return NULL;
 	}
 	oops->attr = attr;
 	oops->clazz = clazz;
-	if (module != NULL) {
+	if (module != NULL)
 		strlcpy(oops->module, module, sizeof(oops->module));
-	} else {
-		strcpy(oops->module, "N/A");
-	}
-	strcpy(oops->backtrace, "N/A");
-	strcpy(oops->process_path, "N/A");
+	else
+		strlcpy(oops->module, "N/A", sizeof(oops->module));
+	strlcpy(oops->backtrace, "N/A", sizeof(oops->backtrace));
+	strlcpy(oops->process_path, "N/A", sizeof(oops->process_path));
 
 	return oops;
 }
@@ -121,43 +126,26 @@ EXPORT_SYMBOL(aee_oops_create);
 
 void aee_oops_set_process_path(struct aee_oops *oops, const char *process_path)
 {
-	if (process_path != NULL) {
+	if (process_path != NULL)
 		strlcpy(oops->process_path, process_path, sizeof(oops->process_path));
-	}
 }
 
 void aee_oops_set_backtrace(struct aee_oops *oops, const char *backtrace)
 {
-	if (backtrace != NULL) {
+	if (backtrace != NULL)
 		strlcpy(oops->backtrace, backtrace, sizeof(oops->backtrace));
-	}
 }
 
 void aee_oops_free(struct aee_oops *oops)
 {
-	if (oops->console) {
-		kfree(oops->console);
-	}
-	if (oops->android_main) {
-		kfree(oops->android_main);
-	}
-	if (oops->android_radio) {
-		kfree(oops->android_radio);
-	}
-	if (oops->android_system) {
-		kfree(oops->android_system);
-	}
-	if (oops->userspace_info) {
-		kfree(oops->userspace_info);
-	}
-	if (oops->mmprofile) {
-		kfree(oops->mmprofile);
-	}
-	if (oops->mini_rdump) {
-		kfree(oops->mini_rdump);
-	}
-	if(oops->userthread_stack.Userthread_Stack)
-		vfree(oops->userthread_stack.Userthread_Stack);
+	kfree(oops->console);
+	kfree(oops->android_main);
+	kfree(oops->android_radio);
+	kfree(oops->android_system);
+	kfree(oops->userspace_info);
+	kfree(oops->mmprofile);
+	kfree(oops->mini_rdump);
+	vfree(oops->userthread_stack.Userthread_Stack);
 	kfree(oops);
 	LOGE("aee_oops_free\n");
 }
@@ -165,9 +153,8 @@ EXPORT_SYMBOL(aee_oops_free);
 
 void aee_register_api(struct aee_kernel_api *aee_api)
 {
-	if (!aee_api) {
+	if (!aee_api)
 		BUG();
-	}
 	g_aee_api = aee_api;
 }
 EXPORT_SYMBOL(aee_register_api);
@@ -191,11 +178,10 @@ void aee_kernel_exception_api(const char *file, const int line, const int db_opt
 	va_start(args, msg);
 	offset += snprintf(msgbuf, KERNEL_REPORT_LENGTH, "<%s:%d> ", file, line);
 	offset += vsnprintf(msgbuf + offset, KERNEL_REPORT_LENGTH - offset, msg, args);
-	if (g_aee_api && g_aee_api->kernel_reportAPI) {
+	if (g_aee_api && g_aee_api->kernel_reportAPI)
 		g_aee_api->kernel_reportAPI(AE_DEFECT_EXCEPTION, db_opt, module, msgbuf);
-	} else {
+	else
 		LOGE("AEE kernel exception: %s", msgbuf);
-	}
 	va_end(args);
 }
 EXPORT_SYMBOL(aee_kernel_exception_api);
@@ -211,7 +197,10 @@ void aee_kernel_warning_api(const char *file, const int line, const int db_opt, 
 	offset += snprintf(msgbuf, KERNEL_REPORT_LENGTH, "<%s:%d> ", file, line);
 	offset += vsnprintf(msgbuf + offset, KERNEL_REPORT_LENGTH - offset, msg, args);
 	if (g_aee_api && g_aee_api->kernel_reportAPI) {
-		g_aee_api->kernel_reportAPI(AE_DEFECT_WARNING, db_opt, module, msgbuf);
+		if (strstr(module, "maybe have other hang_detect KE DB"))
+			g_aee_api->kernel_reportAPI(AE_DEFECT_FATAL, db_opt, module, msgbuf);
+		else
+			g_aee_api->kernel_reportAPI(AE_DEFECT_WARNING, db_opt, module, msgbuf);
 	} else {
 		LOGE("AEE kernel warning: %s", msgbuf);
 	}
@@ -229,11 +218,10 @@ void aee_kernel_reminding_api(const char *file, const int line, const int db_opt
 	va_start(args, msg);
 	offset += snprintf(msgbuf, KERNEL_REPORT_LENGTH, "<%s:%d> ", file, line);
 	offset += vsnprintf(msgbuf + offset, KERNEL_REPORT_LENGTH - offset, msg, args);
-	if (g_aee_api && g_aee_api->kernel_reportAPI) {
+	if (g_aee_api && g_aee_api->kernel_reportAPI)
 		g_aee_api->kernel_reportAPI(AE_DEFECT_REMINDING, db_opt, module, msgbuf);
-	} else {
+	else
 		LOGE("AEE kernel reminding: %s", msgbuf);
-	}
 	va_end(args);
 }
 EXPORT_SYMBOL(aee_kernel_reminding_api);
@@ -278,6 +266,27 @@ void aed_md32_exception_api(const int *log, int log_size, const int *phy, int ph
 }
 EXPORT_SYMBOL(aed_md32_exception_api);
 
+void aed_scp_exception_api(const int *log, int log_size, const int *phy, int phy_size,
+			    const char *detail, const int db_opt)
+{
+#ifdef CONFIG_MTK_AEE_AED
+	LOGD("%s\n", __func__);
+	if (g_aee_api) {
+		if (g_aee_api->md_exception) {
+			g_aee_api->md_exception("scp", log, log_size, phy, phy_size, detail,
+						db_opt);
+		} else {
+			LOGD("g_aee_api->scp_exception = 0x%p\n", g_aee_api->scp_exception);
+		}
+	} else {
+		LOGD("g_aee_api is null\n");
+	}
+	LOGD("%s out\n", __func__);
+#endif
+}
+EXPORT_SYMBOL(aed_scp_exception_api);
+
+
 void aed_combo_exception_api(const int *log, int log_size, const int *phy, int phy_size,
 			     const char *detail, const int db_opt)
 {
@@ -299,8 +308,6 @@ void aed_combo_exception_api(const int *log, int log_size, const int *phy, int p
 EXPORT_SYMBOL(aed_combo_exception_api);
 
 char sram_printk_buf[256];
-
-void ram_console_write(struct console *console, const char *s, unsigned int count);
 
 void aee_sram_printk(const char *fmt, ...)
 {
@@ -326,6 +333,31 @@ void aee_sram_printk(const char *fmt, ...)
 }
 EXPORT_SYMBOL(aee_sram_printk);
 
+/* no export symbol to aee_exception_reboot, only used in exception flow */
+void aee_exception_reboot(void)
+{
+#ifdef CONFIG_MTK_WATCHDOG
+	int res;
+	struct wd_api *wd_api = NULL;
+
+	/* config reset mode */
+	int mode = WD_SW_RESET_BYPASS_PWR_KEY;
+
+	res = get_wd_api(&wd_api);
+	if (res < 0) {
+		pr_info("arch_reset, get wd api error %d\n", res);
+		while (1)
+			cpu_relax();
+	} else {
+		pr_info("exception reboot\n");
+		mode += WD_SW_RESET_KEEP_DDR_RESERVE;
+		wd_api->wd_sw_reset(mode);
+	}
+#else
+	emergency_restart();
+#endif
+}
+
 static int __init aee_common_init(void)
 {
 	int ret = 0;
@@ -335,5 +367,6 @@ static int __init aee_common_init(void)
 static void __exit aee_common_exit(void)
 {
 }
+
 module_init(aee_common_init);
 module_exit(aee_common_exit);

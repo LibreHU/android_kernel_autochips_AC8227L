@@ -6,21 +6,51 @@
 #include <linux/uaccess.h>
 #include <linux/fs.h>
 #include <asm/atomic.h>
-#include <linux/proc_fs.h>   //proc file use
+#include <linux/proc_fs.h>
 #include <linux/dma-mapping.h>
-#include <linux/xlog.h>
+#include <linux/module.h>
 #include <linux/slab.h>
 
-#include "../camera/kd_camera_hw.h"
-#include <asm/system.h>
-
-
+#include "kd_camera_hw.h"
+#include "kd_camera_typedef.h"
 #include "kd_imgsensor.h"
 #include "kd_imgsensor_define.h"
 #include "kd_camera_feature.h"
 #include "kd_imgsensor_errcode.h"
-
 #include "kd_sensorlist.h"
+
+#ifdef CONFIG_OF /* device tree */
+#include <linux/of.h>
+#include <linux/of_address.h>
+#include <linux/of_irq.h>
+#endif
+/* DTS2016121315044 ywx429347 20161213 begin */
+#ifdef CONFIG_GET_HARDWARE_INFO
+#include <asm/hardware_info.h>
+#endif
+/* DTS2016121315044 ywx429347 20161213 end */
+/*< DTS2016122308780 yangyale ywx429347 20161222 begin */
+#ifdef CONFIG_HUAWEI_DSM
+#include "mtk_camera_dsm.h"
+#endif
+/* DTS2016122308780 yangyale ywx429347 20161222 end >*/
+/* Camera Power Regulator Framework */
+#define MTKCAM_USING_PWRREG
+#ifdef MTKCAM_USING_PWRREG
+
+#include <linux/regulator/consumer.h>
+
+struct cam_power{
+	struct regulator *vcama;
+	struct regulator *vcamd;
+	struct regulator *vcamio;
+	struct regulator *vcamaf;
+};
+struct cam_power g_cam[2];
+
+#endif
+
+
 
 static DEFINE_SPINLOCK(kdsensor_drv_lock);
 
@@ -32,9 +62,7 @@ static DEFINE_SPINLOCK(kdsensor_drv_lock);
 
 static struct i2c_board_info __initdata i2c_devs1={I2C_BOARD_INFO(CAMERA_HW_DRVNAME1, 0xfe>>1)};
 
-//add for hq camera debug log open/close
-static kal_bool debugFlag = KAL_TRUE;
-#define SENSORDB(fmt, arg...) if (debugFlag) {printk("[HQ_CAM][kd_sensorlist]"  fmt, ##arg);}
+
 
 
 /******************************************************************************
@@ -42,29 +70,26 @@ static kal_bool debugFlag = KAL_TRUE;
 ******************************************************************************/
 #define PFX "[kd_sensorlist]"
 #define PK_DBG_NONE(fmt, arg...)    do {} while (0)
-#define PK_DBG_FUNC(fmt, arg...)    xlog_printk(ANDROID_LOG_DEBUG , PFX, fmt, ##arg)
+#define PK_DBG_FUNC(fmt, arg...)    pr_debug(PFX "[%s] " fmt "\n", __func__, ##arg)
+#define PK_INFO(fmt, arg...)    pr_info(PFX " [%s] " fmt "\n", __func__, ##arg)
 
+#define PK_DBG_IF(enable, fmt, arg...)   if(enable) pr_debug(PFX "[%s] " fmt "\n", __func__, ##arg)
 
-#define DEBUG_CAMERA_HW_K
+/*#define DEBUG_CAMERA_HW_K*/
 #ifdef DEBUG_CAMERA_HW_K
 #define PK_DBG PK_DBG_FUNC
-#define PK_ERR(fmt, arg...)         xlog_printk(ANDROID_LOG_ERROR , PFX , fmt, ##arg)
+#define PK_ERR(fmt, arg...)         pr_err(PFX "[%s] " fmt "\n", __func__, ##arg)
 #define PK_XLOG_INFO(fmt, args...) \
-                do {    \
-                    xlog_printk(ANDROID_LOG_DEBUG, PFX, fmt, ##args); \
-                } while(0)
+		do {	\
+			pr_debug(fmt, ##args); \
+		} while (0)
 #else
-#define PK_DBG(a,...)
-#define PK_ERR(a,...)
-#define PK_XLOG_INFO(a...)
-
+#define PK_DBG(a, ...)
+#define PK_ERR(fmt, arg...)             pr_err(PFX "[%s] " fmt "\n", __func__, ##arg)
+#define PK_XLOG_INFO(fmt, args...)
+	
 #endif
 
-#define CAM_NAME_LEN    32
-static char mainCameraName[CAM_NAME_LEN + 1] = {0};
-static char subCameraName[CAM_NAME_LEN + 1] = {0};
-char *g_main_camera = NULL;
-char *g_sub_camera = NULL;
 
 /*******************************************************************************
 * Proifling
@@ -105,7 +130,9 @@ inline static void KD_IMGSENSOR_PROFILE(char *tag) {}
 *
 ********************************************************************************/
 extern int kdCISModulePowerOn(CAMERA_DUAL_CAMERA_SENSOR_ENUM SensorIdx, char *currSensorName,BOOL On, char* mode_name);
+#ifdef CONFIG_MTK_FLASHLIGHT
 extern ssize_t strobe_VDIrq(void);  //cotta : add for high current solution
+#endif
 
 /*******************************************************************************
 *
@@ -142,6 +169,14 @@ static CAMERA_DUAL_CAMERA_SENSOR_ENUM g_invokeSocketIdx[KDIMGSENSOR_MAX_INVOKE_D
 static char g_invokeSensorNameStr[KDIMGSENSOR_MAX_INVOKE_DRIVERS][32] = {KDIMGSENSOR_NOSENSOR,KDIMGSENSOR_NOSENSOR};
 static wait_queue_head_t kd_sensor_wait_queue;
 bool setExpGainDoneFlag = 0;
+/*< DTS2016122308780 yangyale ywx429347 20161222 begin */
+#ifdef CONFIG_HUAWEI_DSM
+static unsigned int g_IsSearchSensor;
+void camera_report_dsm_err_imgsensor(int type, int err_num , char* sensorName);
+//move camera_dsm_log_buff and Macro of BUFFER_SIZE to head file
+void camera_report_dsm_err_i2c(u16 i2cId, u16 reg_addr, char* description);
+#endif
+/* DTS2016122308780 yangyale ywx429347 20161222 end >*/
 /*=============================================================================
 
 =============================================================================*/
@@ -150,103 +185,6 @@ bool setExpGainDoneFlag = 0;
 * migrate new style i2c driver interfaces required by Kirby 20100827
 ********************************************************************************/
 static const struct i2c_device_id CAMERA_HW_i2c_id[] = {{CAMERA_HW_DRVNAME1,0},{}};
-
-
-/*******************************************************************************/
-/*HQ camera sys debug begin */
-/*******************************************************************************/
-#define HQ_CAM_SYSFS_SUPPORT
-#ifdef HQ_CAM_SYSFS_SUPPORT
-UINT32 kdGetSensorInitFuncList(ACDK_KD_SENSOR_INIT_FUNCTION_STRUCT **ppSensorList);
-
-
-static ssize_t sensor_module_show(struct kobject * kobj,struct kobj_attribute * attr,char * buf)
-{
-	ACDK_KD_SENSOR_INIT_FUNCTION_STRUCT *pSensorList_mid = NULL;
-	SENSOR_FUNCTION_STRUCT *g_pInvokeSensorFunc_mid[2] = {NULL,NULL};
-	char *s = buf;
-	int vaule = 0;
-	int num = 0;
-	ssize_t ret;
-	kal_uint8 i;
-	UINT32 leght=1;
-
-	if (0 != kdGetSensorInitFuncList(&pSensorList_mid)) {
-		PK_ERR("[HQ_CAM]ERROR:kdGetSensorInitFuncList()\n");
-		return  -EIO;
-	}
-
-	for (num=0; num < MAX_NUM_OF_SUPPORT_SENSOR; num++) {
-		if (NULL == pSensorList_mid[num].SensorInit) {
-			SENSORDB("[HQ_CAM][kd_sensorlist]sensorlist end\n");
-			break;
-		}
-		SENSORDB("[HQ_CAM][kd_sensorlist]sensorname=%s\n", pSensorList_mid[num].drvname);
-		pSensorList_mid[num].SensorInit(&g_pInvokeSensorFunc_mid[0]);
-		if ( g_pInvokeSensorFunc_mid[0] ) {
-			ret = g_pInvokeSensorFunc_mid[i]->SensorFeatureControl(SENSOR_FEATURE_GET_SENSOR_CURRENT_MID, &vaule, &leght);
-			//s += sprintf(s, "i is :%d,current MID: 0x%x\n", i, vaule);
-			if (vaule == 0x01) {
-				s += sprintf(s, "vaule is 0x%x, Rear Camera SP2509 BLX module\n",vaule);
-			} else if (vaule == 0x02) {
-				s += sprintf(s, "vaule is 0x%x, Rear Camera GC2355 HuaQuan module\n",vaule);
-			} else if (vaule == 0x03) {
-				s += sprintf(s, "vaule is 0x%x, Front Camera SP0A19 QunHui module\n",vaule);
-			} else if (vaule == 0x04) {
-				s += sprintf(s, "vaule is 0x%x, Front Camera GC0312 BLX module\n",vaule);
-			} else if (vaule == 0x05) {
-				s += sprintf(s, "vaule is 0x%x, Rear Camera SP2509 HuaQuan module\n",vaule);
-			}
-			else {
-				s += sprintf(s, "vaule is 0x%x, NULL module\n",vaule);
-			}
-		}
-		else {
-			SENSORDB("[HQ_CAM][kd_sensorlist] sensorlist is NULL");
-		}
-	}
-
-	return (s - buf);
-}
-
-static ssize_t sensor_module_store(struct kobject *kobj, struct kobj_attribute *attr,const char *buf, size_t n)
-{
-	return n;
-}
-
-static DEVICE_ATTR(sensor_module, 0644,  sensor_module_show, sensor_module_store);
-
-static struct attribute *CAM_sysfs_attrs[] = {
-	&dev_attr_sensor_module.attr,
-	NULL,
-	};
-static struct attribute_group CAM_attr_group = {
-	.attrs = CAM_sysfs_attrs,
-	};
-
-struct kobject *HQ_CAM_debug_kobj;
-static int CAM_sysfs_init(void)
-{
-	HQ_CAM_debug_kobj = kobject_create_and_add("hq_cam", NULL);
-	if (HQ_CAM_debug_kobj == NULL) {
-	SENSORDB("[HQ_CAM][kd_sensorlist] falied to creat hq_cam\n");
-	return -ENOMEM;
-	}
-
-	return sysfs_create_group(HQ_CAM_debug_kobj, &CAM_attr_group);
-}
-static void CAM_sysfs_exit(void)
-{
-	sysfs_remove_group(HQ_CAM_debug_kobj, &CAM_attr_group);
-	kobject_put(HQ_CAM_debug_kobj);
-}
-
-#endif
-/*******************************************************************************/
-/*HQ camera sys debug end */
-/*******************************************************************************/
-
-
 
 /*******************************************************************************
 * general camera image sensor kernel driver
@@ -280,19 +218,31 @@ int iReadReg(u16 a_u2Addr , u8 * a_puBuff , u16 i2cId)
 		spin_lock(&kdsensor_drv_lock);
 
 	    g_pstI2Cclient->addr = (i2cId >> 1);
-	    g_pstI2Cclient->ext_flag = (g_pstI2Cclient->ext_flag)&(~I2C_DMA_FLAG);
+	    /*g_pstI2Cclient->ext_flag = (g_pstI2Cclient->ext_flag)&(~I2C_DMA_FLAG);*/
 
 		spin_unlock(&kdsensor_drv_lock);
 
 	    //
 	    i4RetValue = i2c_master_send(g_pstI2Cclient, puReadCmd, 2);
 	    if (i4RetValue != 2) {
+	        /*< DTS2016122308780 yangyale ywx429347 20161222 begin */
+	        #ifdef CONFIG_HUAWEI_DSM
+	        if(g_IsSearchSensor !=1)
+	               camera_report_dsm_err_i2c(i2cId,a_u2Addr,"iReadReg I2C send failed!");
+	        #endif
+	        /* DTS2016122308780 yangyale ywx429347 20161222 end >*/
 	        PK_DBG("[CAMERA SENSOR] I2C send failed, addr = 0x%x, data = 0x%x !! \n", a_u2Addr,  *a_puBuff );
 	        return -1;
 	    }
 	    //
 	    i4RetValue = i2c_master_recv(g_pstI2Cclient, (char *)a_puBuff, 1);
 	    if (i4RetValue != 1) {
+	        /*< DTS2016122308780 yangyale ywx429347 20161222 begin */
+	        #ifdef CONFIG_HUAWEI_DSM
+	        if(g_IsSearchSensor !=1)
+	               camera_report_dsm_err_i2c(i2cId,a_u2Addr,"iReadReg I2C read failed!");
+	        #endif
+	        /* DTS2016122308780 yangyale ywx429347 20161222 end >*/
 	        PK_DBG("[CAMERA SENSOR] I2C read failed!! \n");
 	        return -1;
 	    }
@@ -308,17 +258,29 @@ int iReadRegI2C(u8 *a_pSendData , u16 a_sizeSendData, u8 * a_pRecvData, u16 a_si
 
 		spin_lock(&kdsensor_drv_lock);
 	    g_pstI2Cclient->addr = (i2cId >> 1);
-	    g_pstI2Cclient->ext_flag = (g_pstI2Cclient->ext_flag)&(~I2C_DMA_FLAG);
+	    /*g_pstI2Cclient->ext_flag = (g_pstI2Cclient->ext_flag)&(~I2C_DMA_FLAG);*/
 		spin_unlock(&kdsensor_drv_lock);
 	    //
 	    i4RetValue = i2c_master_send(g_pstI2Cclient, a_pSendData, a_sizeSendData);
 	    if (i4RetValue != a_sizeSendData) {
+	        /* DTS2016122308780 yangyale ywx429347 20161222 begin >*/
+	        #ifdef CONFIG_HUAWEI_DSM
+	        if(g_IsSearchSensor !=1)
+			camera_report_dsm_err_i2c(i2cId,a_pSendData[0],"iReadReg I2C send failed!");
+	        #endif
+	        /* DTS2016122308780 yangyale ywx429347 20161222 end >*/
 	        PK_DBG("[CAMERA SENSOR] I2C send failed!!, Addr = 0x%x\n", a_pSendData[0]);
 	        return -1;
 	    }
 
 	    i4RetValue = i2c_master_recv(g_pstI2Cclient, (char *)a_pRecvData, a_sizeRecvData);
 	    if (i4RetValue != a_sizeRecvData) {
+	        /*< DTS2016122308780 yangyale ywx429347 20161222 begin */
+	        #ifdef CONFIG_HUAWEI_DSM
+	        if(g_IsSearchSensor !=1)
+			camera_report_dsm_err_i2c(i2cId,a_pSendData[0],"iReadReg I2C read failed!");
+	        #endif
+	        /* DTS2016122308780 yangyale ywx429347 20161222 end >*/
 	        PK_DBG("[CAMERA SENSOR] I2C read failed!! \n");
 	        return -1;
 	    }
@@ -346,7 +308,7 @@ int iWriteReg(u16 a_u2Addr , u32 a_u4Data , u32 a_u4Bytes , u16 i2cId)
 
 
     g_pstI2Cclient->addr = (i2cId >> 1);
-    g_pstI2Cclient->ext_flag = (g_pstI2Cclient->ext_flag)&(~I2C_DMA_FLAG);
+    /*g_pstI2Cclient->ext_flag = (g_pstI2Cclient->ext_flag)&(~I2C_DMA_FLAG);*/
  
 	spin_unlock(&kdsensor_drv_lock);
 
@@ -372,6 +334,12 @@ int iWriteReg(u16 a_u2Addr , u32 a_u4Data , u32 a_u4Bytes , u16 i2cId)
         i4RetValue = i2c_master_send(g_pstI2Cclient, puSendCmd, (a_u4Bytes + 2));
  
         if (i4RetValue != (a_u4Bytes + 2)) {
+        /*< DTS2016122308780 yangyale ywx429347 20161222 begin */
+        #ifdef CONFIG_HUAWEI_DSM
+        if(g_IsSearchSensor !=1)
+            camera_report_dsm_err_i2c(i2cId,a_u2Addr,"iReadReg I2C send failed!");
+        #endif
+        /* DTS2016122308780 yangyale ywx429347 20161222 end >*/
         PK_DBG("[CAMERA SENSOR] I2C send failed addr = 0x%x, data = 0x%x !! \n", a_u2Addr, a_u4Data);
         }
         else {
@@ -417,7 +385,7 @@ int iBurstWriteReg(u8 *pData, u32 bytes, u16 i2cId)
 
 	    old_addr = g_pstI2Cclient->addr;
 		spin_lock(&kdsensor_drv_lock);
-	    g_pstI2Cclient->addr = ( ((g_pstI2Cclient->addr >> 1) &  I2C_MASK_FLAG) | I2C_DMA_FLAG );
+	    /*g_pstI2Cclient->addr = ( ((g_pstI2Cclient->addr >> 1) &  I2C_MASK_FLAG) | I2C_DMA_FLAG );*/
 		spin_unlock(&kdsensor_drv_lock);
 
 	    ret = 0;
@@ -448,7 +416,7 @@ int iMultiWriteReg(u8 *pData, u16 lens, u16 i2cId)
 	int ret = 0;
 
     g_pstI2Cclient->addr =(i2cId >> 1);
-	g_pstI2Cclient->ext_flag = (g_pstI2Cclient->ext_flag)|(I2C_DMA_FLAG) ;
+	/*g_pstI2Cclient->ext_flag = (g_pstI2Cclient->ext_flag)|(I2C_DMA_FLAG) ;*/
 	ret = i2c_master_send(g_pstI2Cclient, pData, lens);
 
 	if(ret != lens) {
@@ -471,13 +439,19 @@ int iWriteRegI2C(u8 *a_pSendData , u16 a_sizeSendData, u16 i2cId)
     //KD_IMGSENSOR_PROFILE_INIT();
     spin_lock(&kdsensor_drv_lock);
     g_pstI2Cclient->addr = (i2cId >> 1);
-    g_pstI2Cclient->ext_flag = (g_pstI2Cclient->ext_flag)&(~I2C_DMA_FLAG);
+    /*g_pstI2Cclient->ext_flag = (g_pstI2Cclient->ext_flag)&(~I2C_DMA_FLAG);*/
 	spin_unlock(&kdsensor_drv_lock);
     //
 
     do {
 	        i4RetValue = i2c_master_send(g_pstI2Cclient, a_pSendData, a_sizeSendData);
         if (i4RetValue != a_sizeSendData) {
+            /*< DTS2016122308780 yangyale ywx429347 20161222 begin */
+            #ifdef CONFIG_HUAWEI_DSM
+            if(g_IsSearchSensor !=1)
+                   camera_report_dsm_err_i2c(i2cId,a_pSendData[0],"iReadReg I2C send failed!");
+            #endif
+            /* DTS2016122308780 yangyale ywx429347 20161222 end >*/
             PK_DBG("[CAMERA SENSOR] I2C send failed!!, Addr = 0x%x, Data = 0x%x \n", a_pSendData[0], a_pSendData[1] );
         }
         else {
@@ -488,7 +462,66 @@ int iWriteRegI2C(u8 *a_pSendData , u16 a_sizeSendData, u16 i2cId)
     //KD_IMGSENSOR_PROFILE("iWriteRegI2C");
     return 0;
 }
+/*< DTS2016122308780 yangyale ywx429347 20161222 begin */
+#ifdef CONFIG_HUAWEI_DSM
+void camera_report_dsm_err_imgsensor(int type, int err_num , char* sensorName)
+{
+	ssize_t len = 0;
+	int rc = 0;
 
+	memset(camera_dsm_log_buff, 0, MTK_CAMERA_DSM_BUFFER_SIZE);
+
+	/* camera record error info according to err type */
+	switch(type)
+	{
+
+		case DSM_CAMERA_CHIP_ID_NOT_MATCH:
+			/* report read id error infomation */
+			len += snprintf(camera_dsm_log_buff+len, MTK_CAMERA_DSM_BUFFER_SIZE-len, "[imgsensor:%s]Chip ID DON'T MATCH.\n",sensorName);
+			if (len >= MTK_CAMERA_DSM_BUFFER_SIZE -1)
+			{
+				pr_err("write camera_dsm_log_buff overflow.\n");
+				return ;
+			}
+			break;
+
+		default:
+			break;
+	}
+
+	rc = camera_report_dsm_err( type, err_num, camera_dsm_log_buff);
+	if (rc < 0)
+	{
+	     pr_err("%s. report dsm err fail.\n", __func__);
+	     return ;
+	}
+	return ;
+}
+
+void camera_report_dsm_err_i2c(u16 i2cId, u16 reg_addr, char* description)
+{
+	ssize_t len = 0;
+	int rc = 0;
+
+	memset(camera_dsm_log_buff, 0, MTK_CAMERA_DSM_BUFFER_SIZE);
+
+	len += snprintf(camera_dsm_log_buff+len, MTK_CAMERA_DSM_BUFFER_SIZE-len, "[SlaveId:%x,RegAddr:%x]%s\n",i2cId,reg_addr,description);
+	if (len >= MTK_CAMERA_DSM_BUFFER_SIZE -1)
+	{
+		pr_err("write camera_dsm_log_buff overflow.\n");
+		return ;
+	}
+
+	rc = camera_report_dsm_err( DSM_CAMERA_I2C_ERR, -1, camera_dsm_log_buff);
+	if (rc < 0)
+	{
+	     pr_err("%s. report dsm err fail.\n", __func__);
+	     return ;
+	}
+	return ;
+}
+#endif
+/* DTS2016122308780 yangyale ywx429347 20161222 end >*/
 /*******************************************************************************
 * sensor function adapter
 ********************************************************************************/
@@ -533,6 +566,11 @@ MINT32 i = 0;
             //
             ret = g_pInvokeSensorFunc[i]->SensorOpen();
             if ( ERROR_NONE != ret ) {
+				/*< DTS2016052708980 zhangyumin zwx354019 20160527 begin */
+				#ifdef CONFIG_HUAWEI_DSM
+				camera_report_dsm_err_imgsensor(DSM_CAMERA_CHIP_ID_NOT_MATCH,ret,g_invokeSensorNameStr[i]);
+				#endif
+				/* DTS2016052708980 zhangyumin zwx354019 20160527 end >*/
 				kdCISModulePowerOn((CAMERA_DUAL_CAMERA_SENSOR_ENUM)g_invokeSocketIdx[i],(char*)g_invokeSensorNameStr[i],false,CAMERA_HW_DRVNAME1);
                 PK_ERR("SensorOpen");
                 return ret;
@@ -783,8 +821,8 @@ int kdSetDriver(unsigned int* pDrvIndex)
 
 
 		//ToDo: remove print information
-		PK_XLOG_INFO("[kdSetDriver] i,g_invokeSocketIdx[%d] = %d :\n",i,i,drvIdx[i]);
-		PK_XLOG_INFO("[kdSetDriver] i,drvIdx[%d] = %d :\n",i,i,drvIdx[i]);
+		PK_XLOG_INFO("[kdSetDriver] i,g_invokeSocketIdx[%d] = %d :\n",i ,drvIdx[i]);
+		PK_XLOG_INFO("[kdSetDriver] i,drvIdx[%d] = %d :\n",i ,drvIdx[i]);
         //
         if ( MAX_NUM_OF_SUPPORT_SENSOR > drvIdx[i] ) {
             if (NULL == pSensorList[drvIdx[i]].SensorInit) {
@@ -842,9 +880,9 @@ int kdSetSensorSyncFlag(BOOL bSensorSync)
     bSesnorVsyncFlag = bSensorSync;
 	spin_unlock(&kdsensor_drv_lock);
 //    PK_DBG("[Sensor] kdSetSensorSyncFlag:%d\n", bSesnorVsyncFlag);
-
+#ifdef CONFIG_MTK_FLASHLIGHT
     strobe_VDIrq(); //cotta : added for high current solution
-
+#endif
     return 0;
 }
 
@@ -1011,27 +1049,6 @@ inline static int adopt_CAMERA_HW_Open(void)
                 PK_DBG(" ERROR:SensorOpen(), turn off power \n");
                 kdModulePowerOn((CAMERA_DUAL_CAMERA_SENSOR_ENUM*) g_invokeSocketIdx, g_invokeSensorNameStr, false, CAMERA_HW_DRVNAME1);
             }
-			#if defined(HQ_HARDWAREINFO)
-			else{ // Add for sensor provider HW info module
-				int i = 0;
-				for(i = 0;i < KDIMGSENSOR_MAX_INVOKE_DRIVERS;i++){
-
-					if(g_bEnableDriver[i]){
-				
-		                if ((DUAL_CAMERA_MAIN_SENSOR == g_invokeSocketIdx[i])&& (g_main_camera != mainCameraName)){
-		                    memcpy(mainCameraName,g_invokeSensorNameStr[i],CAM_NAME_LEN);
-		                    g_main_camera = mainCameraName;
-		                }
-		                else if ((DUAL_CAMERA_SUB_SENSOR == g_invokeSocketIdx[i]) && (g_sub_camera != subCameraName)) {
-		                    memcpy(subCameraName,g_invokeSensorNameStr[i],CAM_NAME_LEN);
-		                    g_sub_camera = subCameraName;
-		                }
-						break;
-	                }
-
-                }
-            }
-			#endif
         }
         else {
             PK_DBG(" ERROR:NULL g_pSensorFunc\n");
@@ -1063,6 +1080,11 @@ inline static int adopt_CAMERA_HW_CheckIsAlive(void)
 
 
     KD_IMGSENSOR_PROFILE_INIT();
+    /*< DTS2016122308780 yangyale ywx429347 20161222 begin */
+    #ifdef CONFIG_HUAWEI_DSM
+    g_IsSearchSensor = 1;
+    #endif
+    /* DTS2016122308780 yangyale ywx429347 20161222 end > */
     //power on sensor
     kdModulePowerOn((CAMERA_DUAL_CAMERA_SENSOR_ENUM*)g_invokeSocketIdx, g_invokeSensorNameStr,true, CAMERA_HW_DRVNAME1);
     //wait for power stable
@@ -1103,7 +1125,12 @@ inline static int adopt_CAMERA_HW_CheckIsAlive(void)
         PK_DBG("SensorClose \n");
     }
     //
-    kdModulePowerOn((CAMERA_DUAL_CAMERA_SENSOR_ENUM*)g_invokeSocketIdx, g_invokeSensorNameStr, false, CAMERA_HW_DRVNAME1);    
+    kdModulePowerOn((CAMERA_DUAL_CAMERA_SENSOR_ENUM*)g_invokeSocketIdx, g_invokeSensorNameStr, false, CAMERA_HW_DRVNAME1);
+    /*< DTS2016122308780 yangyale ywx429347 20161222 begin */
+    #ifdef CONFIG_HUAWEI_DSM
+    g_IsSearchSensor = 0;
+    #endif
+    /* DTS2016122308780 yangyale ywx429347 20161222 end > */
     //
     KD_IMGSENSOR_PROFILE("CheckIsAlive");
 
@@ -1320,8 +1347,7 @@ inline static int  adopt_CAMERA_HW_FeatureControl(void *pBuf)
  		case SENSOR_FEATURE_SET_TEST_PATTERN:
 		case SENSOR_FEATURE_GET_TEST_PATTERN_CHECKSUM_VALUE:	
 		case SENSOR_FEATURE_GET_SENSOR_CURRENT_TEMPERATURE:
-		case SENSOR_FEATURE_GET_SENSOR_CURRENT_MID:
-		case SENSOR_FEATURE_SET_YUV_3A_CMD:
+        case SENSOR_FEATURE_SET_YUV_3A_CMD:
             //
             if(copy_from_user((void*)pFeaturePara , (void *) pFeatureCtrl->pFeaturePara, FeatureParaLen)) {
                 kfree(pFeaturePara);
@@ -1471,7 +1497,6 @@ inline static int  adopt_CAMERA_HW_FeatureControl(void *pBuf)
 		case SENSOR_FEATURE_SET_TEST_PATTERN:
 		case SENSOR_FEATURE_GET_TEST_PATTERN_CHECKSUM_VALUE:	
 		case SENSOR_FEATURE_GET_SENSOR_CURRENT_TEMPERATURE:
-		case SENSOR_FEATURE_GET_SENSOR_CURRENT_MID:
             //
             if(copy_to_user((void __user *) pFeatureCtrl->pFeaturePara, (void*)pFeaturePara , FeatureParaLen)) {
                 kfree(pFeaturePara);
@@ -1538,7 +1563,30 @@ inline static int adopt_CAMERA_HW_Close(void)
 
     return 0;
 }	/* adopt_CAMERA_HW_Close() */
-
+/* DTS2016121315044 ywx429347 20161213 begin */
+static  int kdSensorSetHardwareInfo(sensor_version *pbuf)
+{
+    int ret  = 0;
+    sensor_version *cfg_version = (sensor_version *)pbuf;
+    if(cfg_version->InvokeCamera == DUAL_CAMERA_MAIN_SENSOR){
+        printk("%s resister main sensor  hardware info success\n ",cfg_version->name);
+        /* DTS2016121315044 ywx429347 20161213 begin */
+        #ifdef CONFIG_GET_HARDWARE_INFO
+        register_hardware_info(MAIN_CAM,cfg_version->name);
+        #endif
+        /* DTS2016121315044 ywx429347 20161213 end */
+     }
+    if(cfg_version->InvokeCamera == DUAL_CAMERA_SUB_SENSOR){
+        printk("%s resister sub sensor  hardware info success\n ",cfg_version->name);
+        /* DTS2016121315044 ywx429347 20161213 begin */
+        #ifdef CONFIG_GET_HARDWARE_INFO
+        register_hardware_info(SUB_CAM,cfg_version->name);
+        #endif
+        /* DTS2016121315044 ywx429347 20161213 end */
+     }
+    return ret;
+}
+/* DTS2016121315044 ywx429347 20161213 end */
 
 
 /*******************************************************************************
@@ -1621,10 +1669,14 @@ static long CAMERA_HW_Ioctl(
         case KDIMGSENSORIOC_X_RELEASE_I2C_TRIGGER_LOCK:
             //i4RetValue = kdReleaseI2CTriggerLock();
             break;
-            
-		case KDIMGSENSORIOC_X_SET_SHUTTER_GAIN_WAIT_DONE:
-			i4RetValue = kdSensorSetExpGainWaitDone((int*)pBuff);			
-			break;			
+/* DTS2016121315044 ywx429347 20161213 begin*/
+        case KDIMGSENSORIOC_X_SET_SHUTTER_GAIN_WAIT_DONE:
+            i4RetValue = kdSensorSetExpGainWaitDone((int*)pBuff);
+            break;
+        case KDIMGSENSORIOC_X_SET_HARDWARE_INFO:
+            i4RetValue = kdSensorSetHardwareInfo((sensor_version*)pBuff);
+            break;
+/* DTS2016121315044 ywx429347 20161213 end*/
 		    
     	default :
     		PK_DBG("No such command \n");
@@ -1655,6 +1707,213 @@ CAMERA_HW_Ioctl_EXIT:
 //below is for linux driver system call
 //change prefix or suffix only
 //
+
+/*******************************************************************************
+* Camera Regulator Power Control
+* vol = VOL_1800 = 1800
+********************************************************************************/
+#ifdef MTKCAM_USING_PWRREG
+int cam_power_init(struct platform_device *pdev, int PinIdx)
+{
+	PK_DBG(" == MTKCAM_USING_PWRREG : cam_power_init(%d) ==", PinIdx);
+
+	g_cam[PinIdx].vcama = devm_regulator_get(&pdev->dev, "reg-vcama");
+	g_cam[PinIdx].vcamd = devm_regulator_get(&pdev->dev, "reg-vcamd");
+	g_cam[PinIdx].vcamio = devm_regulator_get(&pdev->dev, "reg-vcamio");
+	g_cam[PinIdx].vcamaf = devm_regulator_get(&pdev->dev, "reg-vcamaf");
+
+	if (IS_ERR(g_cam[PinIdx].vcama)) {
+		PK_ERR("Get regulator fail,[vcama] is null, errno:%ld", PTR_ERR(g_cam[PinIdx].vcama));
+		return PTR_ERR(g_cam[PinIdx].vcama);
+	}
+
+	if (IS_ERR(g_cam[PinIdx].vcamd)) {
+		PK_ERR("Get regulator fail,[vcamd] is null, errno:%ld", PTR_ERR(g_cam[PinIdx].vcamd));
+		return PTR_ERR(g_cam[PinIdx].vcamd);
+	}
+
+	if (IS_ERR(g_cam[PinIdx].vcamio)) {
+		PK_ERR("Get regulator fail,[vcamio] is null, errno:%ld", PTR_ERR(g_cam[PinIdx].vcamio));
+		return PTR_ERR(g_cam[PinIdx].vcamio);
+	}
+
+	if (IS_ERR(g_cam[PinIdx].vcamaf)) {
+		PK_ERR("Get regulator fail,[vcamaf] is null, errno:%ld", PTR_ERR(g_cam[PinIdx].vcamaf));
+		return PTR_ERR(g_cam[PinIdx].vcamaf);
+	}
+	return 0;
+}
+
+bool CAMERA_Regulator_PowerOnOFF(struct regulator *pwrreg, BOOL IsOn, int vol)
+{
+	int ret = 0;
+	int voltage_count = 0, high_bound_voltage = 0, low_bound_voltage = 0;
+
+	PK_DBG_IF(0, "IsOn:%d , vol:%d", IsOn, vol);
+
+	if (IS_ERR(pwrreg)) {
+		PK_ERR("camera power regulator is null, ret:%ld", PTR_ERR(pwrreg));
+		return FALSE;
+	}
+
+	if (IsOn) {		/* Power ON */
+		/*
+			Need to reset Highest Voltage, if the power is used by multi-user,
+			otherwise, it would be bounding at last time settings/Highest vol
+		*/
+		voltage_count = regulator_count_voltages(pwrreg);
+		if (voltage_count <= 0) {
+			PK_ERR("Fails to count, voltage_count = %d", voltage_count);
+			return FALSE;
+		}
+
+		high_bound_voltage = regulator_list_voltage(pwrreg, voltage_count - 1);
+		PK_DBG_IF(0, "high_bound_voltage = %d", high_bound_voltage);
+
+		if (high_bound_voltage <= 0) {
+			PK_ERR("Fails to list, high_bound_voltage = %d", high_bound_voltage);
+			return FALSE;
+		}
+
+		ret = regulator_set_voltage(pwrreg, vol, high_bound_voltage);
+		if (ret != 0) {
+			PK_ERR("Fails to set vol = %d , ret = 0x%x", vol, ret);
+			return FALSE;
+		}
+
+		ret = regulator_enable(pwrreg);
+		if (ret != 0) {
+			PK_ERR("Fails to enabled, ret = 0x%x", ret);
+			return FALSE;
+		}
+
+	} else {		/* Power OFF */
+
+		ret = regulator_disable(pwrreg);
+		if (ret != 0) {
+			PK_ERR("Fails to disable, ret = 0x%x", ret);
+			return FALSE;
+		}
+
+		voltage_count = regulator_count_voltages(pwrreg);
+		if (voltage_count <= 0) {
+			PK_ERR("Fails to count, voltage_count = %d", voltage_count);
+			return FALSE;
+		}
+		/*
+			Need to reset Lowest/Highest Voltage, if the power is used by multi-user,
+			otherwise, it would be bounding at last time settings
+		*/
+		high_bound_voltage = regulator_list_voltage(pwrreg, voltage_count - 1);
+		PK_DBG_IF(0, "high_bound_voltage = %d", high_bound_voltage);
+
+		if (high_bound_voltage <= 0) {
+			PK_ERR("Fails to list, high_bound_voltage = %d", high_bound_voltage);
+			return FALSE;
+		}
+
+		low_bound_voltage = regulator_list_voltage(pwrreg, 0);
+		PK_DBG_IF(0, "low_bound_voltage = %d", low_bound_voltage);
+
+		if (low_bound_voltage <= 0) {
+			PK_ERR("Fails to list, low_bound_voltage = %d", low_bound_voltage);
+			return FALSE;
+		}
+		ret = regulator_set_voltage(pwrreg, low_bound_voltage, high_bound_voltage);
+		if (ret != 0) {
+			PK_ERR("Fails to set High(%d) ~ Low(%d) voltage", high_bound_voltage, low_bound_voltage);
+			return FALSE;
+		}
+	}
+
+	return TRUE;
+}
+
+bool _hwPowerOn(int PinIdx, KD_REGULATOR_TYPE_T PwrType, int Voltage)
+{
+	struct regulator *pwr;
+
+	PK_DBG("PinIndex=%d , PowerType = %d , Voltage = %d", PinIdx, PwrType, Voltage);
+
+	/*
+		Not like 8173/8163, 8127 doesn't support PIP function,
+		Therefore Main & sub share the same device node, so it MUST be idx: 0,
+	*/
+	PinIdx = 0;
+
+	if ((PinIdx != 0) && (PinIdx != 1)) {
+		PK_ERR("PinIndex=%d is invalid\n", PinIdx);
+		return FALSE;
+	}
+
+	switch (PwrType) {
+	case VCAMA:
+		pwr = g_cam[PinIdx].vcama;
+		break;
+	case VCAMD:
+		pwr = g_cam[PinIdx].vcamd;
+		break;
+	case VCAMIO:
+		pwr = g_cam[PinIdx].vcamio;
+		break;
+	case VCAMAF:
+		pwr = g_cam[PinIdx].vcamaf;
+		break;
+	default:
+		PK_ERR("PwrType=%d is invalid\n", PwrType);
+		pwr = NULL;
+		break;
+	}
+
+	return CAMERA_Regulator_PowerOnOFF(pwr, 1, Voltage);
+}
+
+EXPORT_SYMBOL(_hwPowerOn);
+
+
+bool _hwPowerDown(int PinIdx, KD_REGULATOR_TYPE_T PwrType)
+{
+	struct regulator *pwr;
+
+	PK_DBG("PinIndex=%d , PowerType = %d",PinIdx, PwrType);
+
+	/*
+		Not like 8173/8163, 8127 doesn't support PIP function,
+		Therefore Main & sub share the same device node, so it MUST be idx: 0,
+	*/
+	PinIdx = 0;
+
+	if ((PinIdx != 0) && (PinIdx != 1)) {
+		PK_ERR("PinIndex=%d is invalid\n", PinIdx);
+		return FALSE;
+	}
+
+	switch (PwrType) {
+	case VCAMA:
+		pwr = g_cam[PinIdx].vcama;
+		break;
+	case VCAMD:
+		pwr = g_cam[PinIdx].vcamd;
+		break;
+	case VCAMIO:
+		pwr = g_cam[PinIdx].vcamio;
+		break;
+	case VCAMAF:
+		pwr = g_cam[PinIdx].vcamaf;
+		break;
+	default:
+		PK_ERR("PwrType=%d is invalid\n", PwrType);
+		pwr = NULL;
+		break;
+	}
+
+	return CAMERA_Regulator_PowerOnOFF(pwr, 0, 0);
+}
+
+EXPORT_SYMBOL(_hwPowerDown);
+
+#endif
+
 
 /*******************************************************************************
  * RegisterCAMERA_HWCharDrv
@@ -1799,7 +2058,7 @@ static int CAMERA_HW_i2c_probe(struct i2c_client *client, const struct i2c_devic
     spin_lock(&kdsensor_drv_lock);
     g_pstI2Cclient = client;
     //set I2C clock rate
-    g_pstI2Cclient->timing = 200;//200k
+    /*g_pstI2Cclient->timing = 200;*/
     spin_unlock(&kdsensor_drv_lock);
 
     //Register char driver
@@ -1810,7 +2069,6 @@ static int CAMERA_HW_i2c_probe(struct i2c_client *client, const struct i2c_devic
         return i4RetValue;
     }
 
-	CAM_sysfs_init();//add by cuirui for camera debug
     //spin_lock_init(&g_CamHWLock);
 
     PK_DBG("[CAMERA_HW] Attached!! \n");
@@ -1823,18 +2081,31 @@ static int CAMERA_HW_i2c_probe(struct i2c_client *client, const struct i2c_devic
 ********************************************************************************/
 static int CAMERA_HW_i2c_remove(struct i2c_client *client)
 {
-	CAM_sysfs_exit();//add by cuirui for camera debug
-	return 0;
+    return 0;
 }
 
 /*******************************************************************************
 * I2C Driver structure
 ********************************************************************************/
+#ifdef CONFIG_OF
+static const struct of_device_id CAMERA_HW_i2c_of_ids[] = {
+	{ .compatible = "mediatek,camera_main", },
+	{}
+};
+#endif
+
 struct i2c_driver CAMERA_HW_i2c_driver = {
-    .probe = CAMERA_HW_i2c_probe,
-    .remove = CAMERA_HW_i2c_remove,
-    .driver.name = CAMERA_HW_DRVNAME1,
-    .id_table = CAMERA_HW_i2c_id,
+	.probe = CAMERA_HW_i2c_probe,
+	.remove = CAMERA_HW_i2c_remove,
+	.driver = {
+		   .name = CAMERA_HW_DRVNAME1,
+		   .owner = THIS_MODULE,
+
+#ifdef CONFIG_OF
+		   .of_match_table = CAMERA_HW_i2c_of_ids,
+#endif
+		   },
+	.id_table = CAMERA_HW_i2c_id,
 };
 
 
@@ -1848,6 +2119,23 @@ struct i2c_driver CAMERA_HW_i2c_driver = {
 ********************************************************************************/
 static int CAMERA_HW_probe(struct platform_device *pdev)
 {
+#ifdef MTKCAM_USING_PWRREG	/* Camera Power Regulator Framework base on Device Tree */
+
+	int ret = 0;
+	ret = cam_power_init(pdev, 0);
+
+	if (ret < 0) {
+		if (ret == (-EPROBE_DEFER))
+			PK_ERR("Camera HW driver is probed earlier than PMIC, let's deferring probe");
+		return ret;
+	}
+
+#endif
+
+#ifndef	CONFIG_MTK_GPIO
+	mtkcam_gpio_init(pdev);
+#endif
+
     return i2c_add_driver(&CAMERA_HW_i2c_driver);
 }
 
@@ -1922,34 +2210,6 @@ static ssize_t CAMERA_HW_Reg_Debug(struct file *pFile, const char __user *buffer
     return count;
 }
 
-static ssize_t CAMERA_HW_Reg_Debug_2(struct file *pFile, const char __user *buffer, size_t count,
-				   loff_t *ppos)
-{
-    char regBuf[64] = {'\0'};
-    u32 u4CopyBufSize = (count < (sizeof(regBuf) - 1)) ? (count) : (sizeof(regBuf) - 1);
-
-    MSDK_SENSOR_REG_INFO_STRUCT sensorReg;
-    memset(&sensorReg, 0, sizeof(MSDK_SENSOR_REG_INFO_STRUCT));
-
-    if (copy_from_user(regBuf, buffer, u4CopyBufSize))
-        return -EFAULT;
-
-    if (sscanf(regBuf, "%x %x",  &sensorReg.RegAddr, &sensorReg.RegData) == 2) {
-        if (g_pSensorFunc != NULL) {
-            g_pSensorFunc->SensorFeatureControl(DUAL_CAMERA_SUB_SENSOR, SENSOR_FEATURE_SET_REGISTER, (MUINT8*)&sensorReg, (MUINT32*)sizeof(MSDK_SENSOR_REG_INFO_STRUCT));
-            g_pSensorFunc->SensorFeatureControl(DUAL_CAMERA_SUB_SENSOR, SENSOR_FEATURE_GET_REGISTER, (MUINT8*)&sensorReg, (MUINT32*)sizeof(MSDK_SENSOR_REG_INFO_STRUCT));
-            PK_DBG("write addr = 0x%08x, data = 0x%08x\n", sensorReg.RegAddr, sensorReg.RegData);
-        }
-    }
-    else if (sscanf(regBuf, "%x", &sensorReg.RegAddr) == 1) {
-        if (g_pSensorFunc != NULL) {
-            g_pSensorFunc->SensorFeatureControl(DUAL_CAMERA_SUB_SENSOR, SENSOR_FEATURE_GET_REGISTER, (MUINT8*)&sensorReg, (MUINT32*)sizeof(MSDK_SENSOR_REG_INFO_STRUCT));
-            PK_DBG("read addr = 0x%08x, data = 0x%08x\n", sensorReg.RegAddr, sensorReg.RegData);
-        }
-    }
-
-    return count;
-}
 
 
 
@@ -1957,6 +2217,12 @@ static ssize_t CAMERA_HW_Reg_Debug_2(struct file *pFile, const char __user *buff
 /*=======================================================================
   * platform driver
   *=======================================================================*/
+#ifdef CONFIG_OF
+static const struct of_device_id CAMERA_HW_of_ids[] = {
+	{.compatible = "mediatek,mt8127-camera_hw",},
+	{}
+};
+#endif
 static struct platform_driver g_stCAMERA_HW_Driver = {
     .probe		= CAMERA_HW_probe,
     .remove	    = CAMERA_HW_remove,
@@ -1965,6 +2231,9 @@ static struct platform_driver g_stCAMERA_HW_Driver = {
     .driver		= {
         .name	= "image_sensor",
         .owner	= THIS_MODULE,
+#ifdef CONFIG_OF
+	   .of_match_table = CAMERA_HW_of_ids,
+#endif
     }
 };
 
@@ -1972,12 +2241,6 @@ static const struct file_operations g_stCAMERA_camsensor_fops = {
 	.owner = THIS_MODULE,
 	.read = CAMERA_HW_DumpReg_To_Proc,
 	.write = CAMERA_HW_Reg_Debug
-};
-
-static const struct file_operations g_stCAMERA_camsensor2_fops = {
-	.owner = THIS_MODULE,
-	.read = CAMERA_HW_DumpReg_To_Proc,
-	.write = CAMERA_HW_Reg_Debug_2
 };
 
 /*=======================================================================
@@ -1990,29 +2253,23 @@ static int __init CAMERA_HW_i2C_init(void)
 	//i2c_register_board_info(CAMERA_I2C_BUSNUM, &kd_camera_dev, 1);
     i2c_register_board_info(SUPPORT_I2C_BUS_NUM1, &i2c_devs1, 1);
 
-
-
     if(platform_driver_register(&g_stCAMERA_HW_Driver)){
         PK_ERR("failed to register CAMERA_HW driver\n");
         return -ENODEV;
     }
-
-
+    /*< DTS2016122308780 yangyale ywx429347 20161222 begin */
+    #ifdef CONFIG_HUAWEI_DSM
+    camera_dsm_client = camera_dsm_get_client();
+    #endif
+    /* DTS2016122308780 yangyale ywx429347 20161222 end >*/
     //Register proc file for main sensor register debug
     prEntry = proc_create("driver/camsensor", 0, NULL, &g_stCAMERA_camsensor_fops);
 	if (!prEntry) {
 		PK_ERR("add /proc/driver/camsensor entry fail\n");
 	}
 
-    prEntry = proc_create("driver/camsensor2", 0, NULL, &g_stCAMERA_camsensor2_fops);
-	if (!prEntry) {
-		PK_ERR("add /proc/driver/camsensor2 entry fail\n");
-	}
-
-    atomic_set(&g_CamHWOpend, 0); 
-
+    atomic_set(&g_CamHWOpend, 0);
     atomic_set(&g_CamDrvOpenCnt, 0);
-
     atomic_set(&g_CamHWOpening, 0);
     return 0;
 }

@@ -1,15 +1,29 @@
+/*
+ * Copyright (C) 2015 MediaTek Inc.
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License version 2 as
+ * published by the Free Software Foundation.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ */
+
 #ifndef __mt8193cec_h__
 #define __mt8193cec_h__
 
-#ifdef CONFIG_MTK_MT8193_HDMI_SUPPORT
+#ifdef HDMI_MT8193_SUPPORT
 
-typedef enum {
+enum _HDMI_CEC_RX_MODE {
 	CEC_NORMAL_MODE = 0,
 	CEC_CTS_MODE,
 	CEC_SLT_MODE
-} HDMI_CEC_RX_MODE;
+};
+#define HDMI_CEC_RX_MODE enum _HDMI_CEC_RX_MODE
 
-typedef enum {
+enum _CEC_TX_FAIL {
 	FAIL_NONE = 0x00,
 	FAIL_DIR = 0x01,
 	FAIL_MODE = 0x02,
@@ -19,9 +33,10 @@ typedef enum {
 	FAIL_CMD = 0x20,
 	FAIL_DATA = 0x40,
 	FAIL_MAX = 0x80
-} CEC_TX_FAIL;
+};
+#define CEC_TX_FAIL  enum _CEC_TX_FAIL
 
-typedef enum {
+enum _CEC_SW_STATE {
 	STATE_WAIT_TX_DATA_TAKEN = 0x0001,
 	STATE_TX_NOACK = 0x0002,	/* CYJ.NOTE */
 	STATE_TXING_FRAME = 0x0004,
@@ -32,18 +47,20 @@ typedef enum {
 	STATE_RX_COMPLETE_NEW_FRAME = 0x0200,
 	STATE_HW_RX_OVERFLOW = 0x0400,
 	STATE_RX_GET_NEW_HEADER = 0x0800
-} CEC_SW_STATE;
+};
+#define CEC_SW_STATE enum _CEC_SW_STATE
 
-typedef enum {
+enum _CEC_ERR_STATUS {
 	ERR_TX_BUFFER_LOW = 0x0001,
 	ERR_TX_UNDERRUN = 0x0002,
 	ERR_TX_MISALARM = 0x0004,
 	ERR_RX_LOST_EOM = 0x0100,
 	ERR_RXQ_OVERFLOW = 0x0200,
 	ERR_RX_LOST_HEADER = 0x0400
-} CEC_ERR_STATUS;
+};
+#define CEC_ERR_STATUS enum _CEC_ERR_STATUS
 
-typedef enum {
+enum _CEC_OPCODE {
 	OPCODE_FEATURE_ABORT = 0x00,	/* 4 */
 	OPCODE_IMAGE_VIEW_ON = 0x04,	/* 2 */
 	OPCODE_TUNER_STEP_INCREMENT = 0x05,	/* 2 */
@@ -107,7 +124,8 @@ typedef enum {
 	OPCODE_SET_EXTERNAL_TIMER = 0xA2,	/* 10 ~ 11 */
 	OPCODE_ABORT = 0xFF,	/* 2 */
 	OPCODE_NONE = 0xFFF
-} CEC_OPCODE;
+};
+#define CEC_OPCODE enum _CEC_OPCODE
 
 #define RX_Q_SIZE 32
 #define TX_Q_SIZE 32
@@ -120,14 +138,14 @@ typedef enum {
 
 /* --------FLD help macros, mask32 to mask8,mask16,maskalign ----------*/
 	/* mask32 -> mask8 */
-#define MSKB0(msk)	(u8)((msk)&0xff)
-#define MSKB1(msk)	(u8)(((msk)>>8)&0xff)
-#define MSKB2(msk)	(u8)(((msk)>>16)&0xff)
-#define MSKB3(msk)	(u8)(((msk)>>24)&0xff)
+#define MSKB0(msk)	(unsigned char)((msk)&0xff)
+#define MSKB1(msk)	(unsigned char)(((msk)>>8)&0xff)
+#define MSKB2(msk)	(unsigned char)(((msk)>>16)&0xff)
+#define MSKB3(msk)	(unsigned char)(((msk)>>24)&0xff)
 /* mask32 -> mask16 */
-#define MSKW0(msk)	(u16)((msk)&0xffff)
-#define MSKW1(msk)	(u16)(((msk)>>8)&0xffff)
-#define MSKW2(msk)	(u16)(((msk)>>16)&0xffff)
+#define MSKW0(msk)	(unsigned short)((msk)&0xffff)
+#define MSKW1(msk)	(unsigned short)(((msk)>>8)&0xffff)
+#define MSKW2(msk)	(unsigned short)(((msk)>>16)&0xffff)
 						/* mask32 -> maskalign */
 #define MSKAlignB(msk)	(((msk)&0xff)?(msk):(\
 			((msk)&0xff00)?((msk)>>8):(\
@@ -135,18 +153,17 @@ typedef enum {
 		)\
 	))
 /* --------FLD help macros, mask32 to mask8,mask16,maskalign ----------*/
-#define Fld2Msk32(fld)	/*lint -save -e504 */ ((((u32)1<<Fld_wid(fld))-1)<<Fld_shft(fld))	/*lint -restore */
+#define Fld2Msk32(fld)	((((unsigned int)1<<Fld_wid(fld))-1)<<Fld_shft(fld))
 #define Fld2MskB0(fld)	MSKB0(Fld2Msk32(fld))
 #define Fld2MskB1(fld)	MSKB1(Fld2Msk32(fld))
 #define Fld2MskB2(fld)	MSKB2(Fld2Msk32(fld))
 #define Fld2MskB3(fld)	MSKB3(Fld2Msk32(fld))
-#define Fld2MskBX(fld, byte)	((u8)((Fld2Msk32(fld)>>((byte&3)*8))&0xff))
+#define Fld2MskBX(fld, byte)	((unsigned char)((Fld2Msk32(fld)>>((byte&3)*8))&0xff))
 
 #define Fld2MskW0(fld)	MSKW0(Fld2Msk32(fld))
 #define Fld2MskW1(fld)	MSKW1(Fld2Msk32(fld))
 #define Fld2MskW2(fld)	MSKW2(Fld2Msk32(fld))
-#define Fld2MskWX(fld, byte)	((u16)((Fld2Msk32(fld)>>((byte&3)*8))&0xffff))
-
+#define Fld2MskWX(fld, byte)	((unsigned short)((Fld2Msk32(fld)>>((byte&3)*8))&0xffff))
 
 #define Fld2MskAlignB(fld)  MSKAlignB(Fld2Msk32(fld))
 #define FldshftAlign(fld)	((Fld_shft(fld) < 8)?Fld_shft(fld):(\
@@ -155,7 +172,6 @@ typedef enum {
 		)\
 	))
 #define ValAlign2Fld(val, fld)	((val)<<FldshftAlign(fld))
-
 
 /* access method*/
 #define	AC_FULLB0		1
@@ -175,12 +191,10 @@ typedef enum {
 #define	AC_MSKW32		17
 #define	AC_MSKDW		18
 
-
 #define Fld(wid, shft, ac)	(((unsigned long)(wid)<<16)|((shft)<<8)|(ac))
 #define Fld_wid(fld)	    (unsigned char)(((fld)>>16)&0xff)
 #define Fld_shft(fld)	    (unsigned char)(((fld)>>8)&0xff)
 #define Fld_ac(fld)	        (unsigned char)((fld)&0xff)
-
 
 #define TR_CONFIG 0x00
 #define BYPASS Fld(1, 28, AC_MSKB3)	/* 28 */
@@ -195,7 +209,6 @@ typedef enum {
 #define CEC_EN Fld(1, 0, AC_MSKB0)	/* 0 */
 
 #define CEC_CKGEN 0x04
-
 
 #define PDN Fld(1, 16, AC_MSKB2)	/* 16 */
 #define DIV_SEL Fld(16, 0, AC_FULLW10)	/* 15:0 */
@@ -407,43 +420,48 @@ typedef enum {
 #define RX_ADDR_CHECK Fld(1, 8, AC_MSKB1)	/* 8 */
 #define TX_COMP_TIM Fld(5, 0, AC_MSKB0)	/* 4:0 */
 
+struct _CEC_HEADER_BLOCK {
+	unsigned char destination:4;
+	unsigned char initiator:4;
+};
+#define CEC_HEADER_BLOCK struct _CEC_HEADER_BLOCK
 
-typedef struct {
-	u8 destination:4;
-	u8 initiator:4;
-} CEC_HEADER_BLOCK;
-
-typedef struct {
+struct _CEC_FRAME_BLOCK {
 	CEC_HEADER_BLOCK header;
-	u8 opcode;
-	u8 operand[15];
-} CEC_FRAME_BLOCK;
+	unsigned char opcode;
+	unsigned char operand[15];
+};
+#define CEC_FRAME_BLOCK struct _CEC_FRAME_BLOCK
 
-typedef struct {
-	u8 size;
-	u8 sendidx;
-	u8 reTXcnt;
+struct _CEC_FRAME_DESCRIPTION {
+	unsigned char size;
+	unsigned char sendidx;
+	unsigned char reTXcnt;
 	void *txtag;
 	CEC_FRAME_BLOCK blocks;
-} CEC_FRAME_DESCRIPTION;
+};
+#define CEC_FRAME_DESCRIPTION struct _CEC_FRAME_DESCRIPTION
 
-typedef struct {
-	u8 ui1_la;
-	u16 ui2_pa;
-} CEC_ADDRESS;
+struct _CEC_ADDRESS {
+	unsigned char ui1_la;
+	unsigned short ui2_pa;
+};
+#define CEC_ADDRESS struct _CEC_ADDRESS
 
-typedef struct {
-	u8 ui1_num;
-	u8 aui1_la[3];
-	u16 ui2_pa;
-} CEC_LA_ADDRESS;
+struct _CEC_LA_ADDRESS {
+	unsigned char ui1_num;
+	unsigned char aui1_la[3];
+	unsigned short ui2_pa;
+};
+#define CEC_LA_ADDRESS struct _CEC_LA_ADDRESS
 
-typedef struct {
-	u8 u1Size;
-	u8 au1Data[14];
-} CEC_SLT_DATA;
+struct _CEC_SLT_DATA {
+	unsigned char u1Size;
+	unsigned char au1Data[14];
+};
+#define CEC_SLT_DATA struct _CEC_SLT_DATA
 
-typedef enum {
+enum _CEC_DRV_LOG_ADDR_T {
 	CEC_LOG_ADDR_TV = 0,
 	CEC_LOG_ADDR_REC_DEV_1,
 	CEC_LOG_ADDR_REC_DEV_2,
@@ -461,44 +479,49 @@ typedef enum {
 	CEC_LOG_ADDR_FREE_USE,
 	CEC_LOG_ADDR_UNREGED_BRDCST,
 	CEC_LOG_ADDR_MAX
-} CEC_DRV_LOG_ADDR_T;
+};
+#define CEC_DRV_LOG_ADDR_T enum _CEC_DRV_LOG_ADDR_T
 
-typedef enum {
+enum _CEC_CMD_STATE {
 	GET_CMD_ERR = 0x11,
 	GET_CMD_EMPTY = 0x33,
 	GET_CMD_UNEMPTY = 0x55
-} CEC_CMD_STATE;
+};
+#define CEC_CMD_STATE enum _CEC_CMD_STATE
 
-typedef struct _CEC_ADDR_CONFIG {
-	u8 ui1_la_num;
-	u8 e_la[CEC_MAX_DEV_LA_NUM];
-	u16 ui2_pa;
-	u16 h_cecm_svc;
-} CEC_DRV_ADDR_CFG_T;
+struct _CEC_ADDR_CONFIG {
+	unsigned char ui1_la_num;
+	unsigned char e_la[CEC_MAX_DEV_LA_NUM];
+	unsigned short ui2_pa;
+	unsigned short h_cecm_svc;
+};
+#define CEC_DRV_ADDR_CFG_T struct _CEC_ADDR_CONFIG
 
-typedef struct _CEC_FRAME_INFO_T {
-	u8 ui1_init_addr;
-	u8 ui1_dest_addr;
-	u16 ui2_opcode;
-	u8 aui1_operand[CEC_MAX_OPERAND_SIZE];
-	u32 z_operand_size;
-} CEC_FRAME_INFO_T;
+struct _CEC_FRAME_INFO_T {
+	unsigned char ui1_init_addr;
+	unsigned char ui1_dest_addr;
+	unsigned short ui2_opcode;
+	unsigned char aui1_operand[CEC_MAX_OPERAND_SIZE];
+	unsigned int z_operand_size;
+};
+#define CEC_FRAME_INFO_T struct _CEC_FRAME_INFO_T
 
-typedef struct _CEC_SEND_MSG_T {
+struct _CEC_SEND_MSG_T {
 	CEC_FRAME_INFO_T t_frame_info;
-	u8 b_enqueue_ok;
-} CEC_SEND_MSG_T;
+	unsigned char b_enqueue_ok;
+};
+#define CEC_SEND_MSG_T struct _CEC_SEND_MSG_T
 
 extern void mt8193_cec_init(void);
-extern u8 mt8193_cec_isrprocess(u8 u1rxmode);
-extern void mt8193_cec_mainloop(u8 u1rxmode);
+extern unsigned char mt8193_cec_isrprocess(unsigned char u1rxmode);
+extern void mt8193_cec_mainloop(unsigned char u1rxmode);
 extern void mt8193_CECMWSetLA(CEC_DRV_ADDR_CFG_T *prAddr);
-extern void mt8193_u4CecSendSLTData(u8 *pu1Data);
+extern void mt8193_u4CecSendSLTData(unsigned char *pu1Data);
 extern void mt8193_CECMWGet(CEC_FRAME_DESCRIPTION *frame);
 extern void mt8193_GetSLTData(CEC_SLT_DATA *rCecSltData);
 extern void mt8193_CECMWSend(CEC_SEND_MSG_T *msg);
-extern void mt8193_CECMWSetEnableCEC(u8 u1EnCec);
+extern void mt8193_CECMWSetEnableCEC(unsigned char u1EnCec);
 extern void mt8193_NotifyApiCECAddress(CEC_ADDRESS *cecaddr);
-extern void mt8193_SetPhysicCECAddress(u16 u2pa, u8 u1la);
+extern void mt8193_SetPhysicCECAddress(unsigned short u2pa, unsigned char u1la);
 #endif
 #endif

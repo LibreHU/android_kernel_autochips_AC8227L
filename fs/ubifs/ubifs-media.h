@@ -332,7 +332,7 @@ enum {
  * UBIFS_COMPR_NONE: no compression
  * UBIFS_COMPR_LZO: LZO compression
  * UBIFS_COMPR_ZLIB: ZLIB compression
- * UBIFS_COMPR_LZ4K: LZ4K compression 
+ * UBIFS_COMPR_LZ4K: LZ4K compression
  * UBIFS_COMPR_TYPES_CNT: count of supported compression types
  */
 enum {

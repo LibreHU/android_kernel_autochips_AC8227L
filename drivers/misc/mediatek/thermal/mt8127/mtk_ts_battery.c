@@ -1,402 +1,627 @@
-/*
-* Copyright (C) 2011-2014 MediaTek Inc.
-*
-* This program is free software: you can redistribute it and/or modify it under the terms of the
-* GNU General Public License version 2 as published by the Free Software Foundation.
-*
-* This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY;
-* without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
-* See the GNU General Public License for more details.
-*
-* You should have received a copy of the GNU General Public License along with this program.
-* If not, see <http://www.gnu.org/licenses/>.
-*/
-
 #include <linux/version.h>
 #include <linux/kernel.h>
 #include <linux/module.h>
-#include <linux/atomic.h>
-#include <linux/uaccess.h>
+#include <linux/dmi.h>
+#include <linux/acpi.h>
 #include <linux/thermal.h>
 #include <linux/platform_device.h>
-#include <linux/device.h>
-#include <linux/string.h>
-#include <linux/slab.h>
+#include <mt-plat/aee.h>
+#include <linux/types.h>
 #include <linux/delay.h>
-#include <linux/kobject.h>
-#include <linux/err.h>
-
-#include <mach/system.h>
-#include "mach/mtk_thermal_monitor.h"
-#include "mach/mt_typedefs.h"
+#include <linux/proc_fs.h>
+#include <linux/syscalls.h>
+#include <linux/sched.h>
+#include <linux/writeback.h>
+#include <linux/uaccess.h>
+#include "mt-plat/mtk_thermal_monitor.h"
+#include "mtk_thermal_typedefs.h"
 #include "mach/mt_thermal.h"
+#include "inc/tmp_battery.h"
+#include <linux/uidgid.h>
+#include <linux/reboot.h>
 
-#include <linux/thermal_framework.h>
-#include <linux/platform_data/mtk_thermal.h>
+/* ************************************ */
+/* Weak functions */
+/* ************************************ */
+int __attribute__ ((weak))
+read_tbat_value(void)
+{
+	pr_err("E_WF: %s doesn't exist\n", __func__);
+	return 30;
+}
+/* ************************************ */
+static kuid_t uid = KUIDT_INIT(0);
+static kgid_t gid = KGIDT_INIT(1000);
 
-#define MTKTSBATTERY_TEMP_CRIT 58000
-static DEFINE_MUTEX(therm_lock);
+static unsigned int interval;	/* seconds, 0 : no auto polling */
+static int trip_temp[10] = { 120000, 110000, 100000, 90000, 80000, 70000, 65000, 60000, 55000, 50000 };
+/* static unsigned int cl_dev_dis_charge_state = 0; */
+static unsigned int cl_dev_sysrst_state;
+static struct thermal_zone_device *thz_dev;
+/* static struct thermal_cooling_device *cl_dev_dis_charge; */
+static struct thermal_cooling_device *cl_dev_sysrst;
+static int mtktsbattery_debug_log;
+static int kernelmode;
+static int g_THERMAL_TRIP[10] = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 };
 
-struct mtktsbattery_thermal_zone {
-	struct thermal_zone_device *tz;
-	struct work_struct therm_work;
-	struct mtk_thermal_platform_data *pdata;
-	struct thermal_dev *therm_fw;
-};
+static int num_trip;
+static char g_bind0[20] = { 0 };
+static char g_bind1[20] = { 0 };
+static char g_bind2[20] = { 0 };
+static char g_bind3[20] = { 0 };
+static char g_bind4[20] = { 0 };
+static char g_bind5[20] = { 0 };
+static char g_bind6[20] = { 0 };
+static char g_bind7[20] = { 0 };
+static char g_bind8[20] = { 0 };
+static char g_bind9[20] = { 0 };
 
+/**
+ * If curr_temp >= polling_trip_temp1, use interval
+ * else if cur_temp >= polling_trip_temp2 && curr_temp < polling_trip_temp1, use interval*polling_factor1
+ * else, use interval*polling_factor2
+ */
+static int polling_trip_temp1 = 40000;
+static int polling_trip_temp2 = 20000;
+static int polling_factor1 = 5000;
+static int polling_factor2 = 10000;
+
+/* static int battery_write_flag=0; */
+
+#define mtktsbattery_TEMP_CRIT 60000	/* 60.000 degree Celsius */
+
+#define mtktsbattery_dprintk(fmt, args...)   \
+do {                                    \
+	if (mtktsbattery_debug_log) {                \
+		pr_debug("Power/Battery_Thermal" fmt, ##args); \
+	}                                   \
+} while (0)
+
+/*
+ * kernel fopen/fclose
+ */
+/*
+static mm_segment_t oldfs;
+
+static void my_close(int fd)
+{
+	set_fs(oldfs);
+	sys_close(fd);
+}
+
+static int my_open(char *fname, int flag)
+{
+	oldfs = get_fs();
+    set_fs(KERNEL_DS);
+    return sys_open(fname, flag, 0);
+}
+*/
 static int get_hw_battery_temp(void)
 {
-	int ret=0;
+/*
+	int fd;
+    char buf[64];
+    char *pmtdbufp = NULL;
+    ssize_t pmtdsize;
+
+    char *pvalue = NULL;
+    int got_value=0;
+
+    //open file and read current value
+    fd = my_open("/sys/class/power_supply/battery/batt_temp", O_RDONLY);
+    if (fd < 0)
+    {
+	mtktsbattery_dprintk("[get_hw_battery_temp]: open file fail");
+	return 0;
+    }
+    mtktsbattery_dprintk("[get_hw_battery_temp]: open file ok");
+    buf[sizeof(buf) - 1] = '\0';
+    pmtdsize = sys_read(fd, buf, sizeof(buf) - 1);
+    pmtdbufp = buf;
+    got_value = simple_strtol(pmtdbufp,&pvalue,10);
+
+    // close file
+    my_close(fd);
+
+    // debug
+    mtktsbattery_dprintk("[get_hw_battery_temp]: got_value=%d\n", got_value);
+
+    return got_value;
+*/
+	int ret = 0;
 #if defined(CONFIG_POWER_EXT)
+	/* EVB */
 	ret = -1270;
 #else
+	/* Phone */
 	ret = read_tbat_value();
 	ret = ret * 10;
 #endif
+
 	return ret;
 }
 
 static DEFINE_MUTEX(Battery_lock);
 int ts_battery_at_boot_time = 0;
-
 static int mtktsbattery_get_hw_temp(void)
 {
 	int t_ret = 0;
-	static int battery[60];
-	static int counter, first_time;
+	static int battery[60] = { 0 };
+	static int counter = 0, first_time;
 
 
 	if (ts_battery_at_boot_time == 0) {
 		ts_battery_at_boot_time = 1;
+		mtktsbattery_dprintk
+		    ("[mtktsbattery_get_hw_temp] at boot time, return 25000 as default\n");
 		battery[counter] = 25000;
 		counter++;
 		return 25000;
 	}
 
 	mutex_lock(&Battery_lock);
+
+	/* get HW battery temp (TSBATTERY) */
+	/* cat /sys/class/power_supply/battery/batt_temp */
 	t_ret = get_hw_battery_temp();
 	t_ret = t_ret * 100;
 
 	mutex_unlock(&Battery_lock);
 
-	if (t_ret) {
-		pr_debug("%s counter=%d, first_time =%d\n", __func__, counter, first_time);
-		pr_debug("%s T_Battery, %d\n", __func__, t_ret);
-	}
+	if (t_ret)
 
+		mtktsbattery_dprintk("[mtktsbattery_get_hw_temp] counter=%d, first_time =%d\n",
+				     counter, first_time);
+	mtktsbattery_dprintk("[mtktsbattery_get_hw_temp] T_Battery, %d\n", t_ret);
 	return t_ret;
 }
 
-static int mtktsbattery_get_temp(struct thermal_zone_device *thermal,
-			       unsigned long *t)
+static int mtktsbattery_get_temp(struct thermal_zone_device *thermal, unsigned long *t)
 {
 	*t = mtktsbattery_get_hw_temp();
+
+	if ((int)*t >= polling_trip_temp1)
+		thermal->polling_delay = interval * 1000;
+	else if ((int)*t < polling_trip_temp2)
+		thermal->polling_delay = interval * polling_factor2;
+	else
+		thermal->polling_delay = interval * polling_factor1;
+
 	return 0;
 }
 
-static int mtktsbattery_get_mode(struct thermal_zone_device *thermal, enum thermal_device_mode *mode)
+static int mtktsbattery_bind(struct thermal_zone_device *thermal,
+			     struct thermal_cooling_device *cdev)
 {
-	struct mtktsbattery_thermal_zone *tzone = thermal->devdata;
-	struct mtk_thermal_platform_data *pdata = tzone->pdata;
+	int table_val = 0;
 
-	if (!pdata)
+	if (!strcmp(cdev->type, g_bind0)) {
+		table_val = 0;
+		mtktsbattery_dprintk("[mtktsbattery_bind] %s\n", cdev->type);
+	} else if (!strcmp(cdev->type, g_bind1)) {
+		table_val = 1;
+		mtktsbattery_dprintk("[mtktsbattery_bind] %s\n", cdev->type);
+	} else if (!strcmp(cdev->type, g_bind2)) {
+		table_val = 2;
+		mtktsbattery_dprintk("[mtktsbattery_bind] %s\n", cdev->type);
+	} else if (!strcmp(cdev->type, g_bind3)) {
+		table_val = 3;
+		mtktsbattery_dprintk("[mtktsbattery_bind] %s\n", cdev->type);
+	} else if (!strcmp(cdev->type, g_bind4)) {
+		table_val = 4;
+		mtktsbattery_dprintk("[mtktsbattery_bind] %s\n", cdev->type);
+	} else if (!strcmp(cdev->type, g_bind5)) {
+		table_val = 5;
+		mtktsbattery_dprintk("[mtktsbattery_bind] %s\n", cdev->type);
+	} else if (!strcmp(cdev->type, g_bind6)) {
+		table_val = 6;
+		mtktsbattery_dprintk("[mtktsbattery_bind] %s\n", cdev->type);
+	} else if (!strcmp(cdev->type, g_bind7)) {
+		table_val = 7;
+		mtktsbattery_dprintk("[mtktsbattery_bind] %s\n", cdev->type);
+	} else if (!strcmp(cdev->type, g_bind8)) {
+		table_val = 8;
+		mtktsbattery_dprintk("[mtktsbattery_bind] %s\n", cdev->type);
+	} else if (!strcmp(cdev->type, g_bind9)) {
+		table_val = 9;
+		mtktsbattery_dprintk("[mtktsbattery_bind] %s\n", cdev->type);
+	} else {
+		return 0;
+	}
+
+	if (mtk_thermal_zone_bind_cooling_device(thermal, table_val, cdev)) {
+		mtktsbattery_dprintk("[mtktsbattery_bind] error binding cooling dev\n");
 		return -EINVAL;
-	*mode = pdata->mode;
+	}
+
+	mtktsbattery_dprintk("[mtktsbattery_bind] binding OK, %d\n", table_val);
+	return 0;
+}
+
+static int mtktsbattery_unbind(struct thermal_zone_device *thermal,
+			       struct thermal_cooling_device *cdev)
+{
+	int table_val = 0;
+
+	if (!strcmp(cdev->type, g_bind0)) {
+		table_val = 0;
+		mtktsbattery_dprintk("[mtktsbattery_unbind] %s\n", cdev->type);
+	} else if (!strcmp(cdev->type, g_bind1)) {
+		table_val = 1;
+		mtktsbattery_dprintk("[mtktsbattery_unbind] %s\n", cdev->type);
+	} else if (!strcmp(cdev->type, g_bind2)) {
+		table_val = 2;
+		mtktsbattery_dprintk("[mtktsbattery_unbind] %s\n", cdev->type);
+	} else if (!strcmp(cdev->type, g_bind3)) {
+		table_val = 3;
+		mtktsbattery_dprintk("[mtktsbattery_unbind] %s\n", cdev->type);
+	} else if (!strcmp(cdev->type, g_bind4)) {
+		table_val = 4;
+		mtktsbattery_dprintk("[mtktsbattery_unbind] %s\n", cdev->type);
+	} else if (!strcmp(cdev->type, g_bind5)) {
+		table_val = 5;
+		mtktsbattery_dprintk("[mtktsbattery_unbind] %s\n", cdev->type);
+	} else if (!strcmp(cdev->type, g_bind6)) {
+		table_val = 6;
+		mtktsbattery_dprintk("[mtktsbattery_unbind] %s\n", cdev->type);
+	} else if (!strcmp(cdev->type, g_bind7)) {
+		table_val = 7;
+		mtktsbattery_dprintk("[mtktsbattery_unbind] %s\n", cdev->type);
+	} else if (!strcmp(cdev->type, g_bind8)) {
+		table_val = 8;
+		mtktsbattery_dprintk("[mtktsbattery_unbind] %s\n", cdev->type);
+	} else if (!strcmp(cdev->type, g_bind9)) {
+		table_val = 9;
+		mtktsbattery_dprintk("[mtktsbattery_unbind] %s\n", cdev->type);
+	} else
+		return 0;
+
+	if (thermal_zone_unbind_cooling_device(thermal, table_val, cdev)) {
+		mtktsbattery_dprintk("[mtktsbattery_unbind] error unbinding cooling dev\n");
+		return -EINVAL;
+	}
+
+	mtktsbattery_dprintk("[mtktsbattery_unbind] unbinding OK\n");
+	return 0;
+}
+
+static int mtktsbattery_get_mode(struct thermal_zone_device *thermal,
+				 enum thermal_device_mode *mode)
+{
+	*mode = (kernelmode) ? THERMAL_DEVICE_ENABLED : THERMAL_DEVICE_DISABLED;
 	return 0;
 }
 
 static int mtktsbattery_set_mode(struct thermal_zone_device *thermal, enum thermal_device_mode mode)
 {
-	struct mtktsbattery_thermal_zone *tzone = thermal->devdata;
-	struct mtk_thermal_platform_data *pdata = tzone->pdata;
-
-	if (!pdata)
-		return -EINVAL;
-
-	pdata->mode = mode;
-	schedule_work(&tzone->therm_work);
+	kernelmode = mode;
 	return 0;
 }
 
-static int mtktsbattery_get_trip_type(struct thermal_zone_device *thermal,
-				   int trip,
-				   enum thermal_trip_type *type)
+static int mtktsbattery_get_trip_type(struct thermal_zone_device *thermal, int trip,
+				      enum thermal_trip_type *type)
 {
-	struct mtktsbattery_thermal_zone *tzone = thermal->devdata;
-	struct mtk_thermal_platform_data *pdata = tzone->pdata;
-
-	if (!pdata)
-		return -EINVAL;
-	if (trip >= pdata->num_trips)
-		return -EINVAL;
-
-	*type = pdata->trips[trip].type;
+	*type = g_THERMAL_TRIP[trip];
 	return 0;
 }
 
-static int mtktsbattery_get_trip_temp(struct thermal_zone_device *thermal,
-				   int trip,
-				   unsigned long *t)
+static int mtktsbattery_get_trip_temp(struct thermal_zone_device *thermal, int trip,
+				      unsigned long *temp)
 {
-	struct mtktsbattery_thermal_zone *tzone = thermal->devdata;
-	struct mtk_thermal_platform_data *pdata = tzone->pdata;
-
-	if (!pdata)
-		return -EINVAL;
-	if (trip >= pdata->num_trips)
-		return -EINVAL;
-
-	*t = pdata->trips[trip].temp;
+	*temp = trip_temp[trip];
 	return 0;
 }
 
-static int mtktsbattery_get_crit_temp(struct thermal_zone_device *thermal, unsigned long *t)
+static int mtktsbattery_get_crit_temp(struct thermal_zone_device *thermal,
+				      unsigned long *temperature)
 {
-	int i;
-	struct mtktsbattery_thermal_zone *tzone = thermal->devdata;
-	struct mtk_thermal_platform_data *pdata = tzone->pdata;
-
-	if (!pdata)
-		return -EINVAL;
-
-	for (i = 0; i < pdata->num_trips; i++) {
-		if (pdata->trips[i].type == THERMAL_TRIP_CRITICAL) {
-			*t = pdata->trips[i].temp;
-			return 0;
-		}
-	}
-	return -EINVAL;
-}
-
-static int mtktsbattery_set_trip_temp(struct thermal_zone_device *thermal,
-				int trip,
-				unsigned long t)
-{
-	struct mtktsbattery_thermal_zone *tzone = thermal->devdata;
-	struct mtk_thermal_platform_data *pdata = tzone->pdata;
-
-	if (!pdata)
-		return -EINVAL;
-	if (trip >= pdata->num_trips)
-		return -EINVAL;
-
-	pdata->trips[trip].temp = t;
+	*temperature = mtktsbattery_TEMP_CRIT;
 	return 0;
 }
 
-#ifdef CONFIG_AUSTIN_PROJECT
-static int mtktsbattery_thermal_notify(struct thermal_zone_device *thermal,
-				int trip, enum thermal_trip_type type)
-{
-	pr_err("%s: thermal_shutdown notify\n", __func__);
-	last_kmsg_thermal_shutdown();
-	pr_err("%s: thermal_shutdown notify end\n", __func__);
-
-	return 0;
-}
-#endif
-
+/* bind callback functions to thermalzone */
 static struct thermal_zone_device_ops mtktsbattery_dev_ops = {
+	.bind = mtktsbattery_bind,
+	.unbind = mtktsbattery_unbind,
 	.get_temp = mtktsbattery_get_temp,
 	.get_mode = mtktsbattery_get_mode,
 	.set_mode = mtktsbattery_set_mode,
 	.get_trip_type = mtktsbattery_get_trip_type,
 	.get_trip_temp = mtktsbattery_get_trip_temp,
 	.get_crit_temp = mtktsbattery_get_crit_temp,
-	.set_trip_temp = mtktsbattery_set_trip_temp,
-#ifdef CONFIG_AUSTIN_PROJECT
-	.notify = mtktsbattery_thermal_notify,
-#endif
 };
 
-static void mtktsbattery_work(struct work_struct *work)
+/*
+static int dis_charge_get_max_state(struct thermal_cooling_device *cdev,
+				 unsigned long *state)
 {
-	struct mtktsbattery_thermal_zone *tzone;
-	struct mtk_thermal_platform_data *pdata;
+		*state = 1;
+		return 0;
+}
+static int dis_charge_get_cur_state(struct thermal_cooling_device *cdev,
+				 unsigned long *state)
+{
+		*state = cl_dev_dis_charge_state;
+		return 0;
+}
+static int dis_charge_set_cur_state(struct thermal_cooling_device *cdev,
+				 unsigned long state)
+{
+    cl_dev_dis_charge_state = state;
+    if(cl_dev_dis_charge_state == 1) {
+	mtktsbattery_dprintk("[dis_charge_set_cur_state] disable charging\n");
+    }
+    return 0;
+}
+*/
 
-	mutex_lock(&therm_lock);
-	tzone = container_of(work, struct mtktsbattery_thermal_zone, therm_work);
-	if (!tzone)
-		return;
-	pdata = tzone->pdata;
-	if (!pdata)
-		return;
-	if (pdata->mode == THERMAL_DEVICE_ENABLED)
-		thermal_zone_device_update(tzone->tz);
-	mutex_unlock(&therm_lock);
+static int tsbat_sysrst_get_max_state(struct thermal_cooling_device *cdev, unsigned long *state)
+{
+	*state = 1;
+	return 0;
 }
 
-static int mtktsbattery_read_temp(struct thermal_dev *tdev)
+static int tsbat_sysrst_get_cur_state(struct thermal_cooling_device *cdev, unsigned long *state)
 {
-	return mtktsbattery_get_hw_temp();
+	*state = cl_dev_sysrst_state;
+	return 0;
 }
 
-static struct thermal_dev_ops mtktsbattery_fops = {
-	.get_temp = mtktsbattery_read_temp,
-};
+static int tsbat_sysrst_set_cur_state(struct thermal_cooling_device *cdev, unsigned long state)
+{
+	cl_dev_sysrst_state = state;
+	if (cl_dev_sysrst_state == 1) {
+		pr_debug("Power/battery_Thermal: reset, reset, reset!!!");
+		pr_debug("@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@");
+		pr_debug("*****************************************");
+		pr_debug("@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@");
 
-#ifdef CONFIG_AUSTIN_PROJECT
-struct thermal_dev_params mtktsbattery_tdp = {
-	.offset = -13000,
-	.alpha = 7,
-	.weight = 500
-};
+		/* Since WDT not enable, use machine restart instead of BUG() to reset device */
+#ifdef CONFIG_MTK_WD_KICKER
+		BUG();
 #else
-struct thermal_dev_params mtktsbattery_tdp = {
-	.offset = -9500,
-	.alpha = 7,
-	.weight = 437
-};
+		dump_stack();
+		mdelay(200);
+		machine_restart("");
 #endif
-
-static int mtktsbattery_show_params(struct device *dev,
-				 struct device_attribute *devattr,
-				 char *buf)
-{
-	struct thermal_zone_device *thermal = container_of(dev, struct thermal_zone_device, device);
-	struct mtktsbattery_thermal_zone *tzone = thermal->devdata;
-
-	if (!tzone)
-		return -EINVAL;
-	return sprintf(buf, "offset=%d alpha=%d weight=%d\n",
-		       tzone->therm_fw->tdp->offset,
-		       tzone->therm_fw->tdp->alpha,
-		       tzone->therm_fw->tdp->weight);
+	}
+	return 0;
 }
 
-static ssize_t mtktsbattery_store_params(struct device *dev,
-				      struct device_attribute *devattr,
-				      const char *buf,
-				      size_t count)
-{
-	char param[20];
-	int value = 0;
-	struct thermal_zone_device *thermal = container_of(dev, struct thermal_zone_device, device);
-	struct mtktsbattery_thermal_zone *tzone = thermal->devdata;
+/*
+static struct thermal_cooling_device_ops mtktsbattery_cooling_dis_charge_ops = {
+	.get_max_state = dis_charge_get_max_state,
+	.get_cur_state = dis_charge_get_cur_state,
+	.set_cur_state = dis_charge_set_cur_state,
+};*/
+static struct thermal_cooling_device_ops mtktsbattery_cooling_sysrst_ops = {
+	.get_max_state = tsbat_sysrst_get_max_state,
+	.get_cur_state = tsbat_sysrst_get_cur_state,
+	.set_cur_state = tsbat_sysrst_set_cur_state,
+};
 
-	if (!tzone)
-		return -EINVAL;
-	if (sscanf(buf, "%s %d", param, &value) == 2) {
-		if (!strcmp(param, "offset"))
-			tzone->therm_fw->tdp->offset = value;
-		if (!strcmp(param, "alpha"))
-			tzone->therm_fw->tdp->alpha = value;
-		if (!strcmp(param, "weight"))
-			tzone->therm_fw->tdp->weight = value;
+
+static int mtktsbattery_read(struct seq_file *m, void *v)
+/* static int mtktsbattery_read(char *buf, char **start, off_t off, int count, int *eof, void *data) */
+{
+
+
+	seq_printf(m, "[mtktsbattery_read] trip_0_temp=%d,trip_1_temp=%d,trip_2_temp=%d,trip_3_temp=%d,\n",
+		trip_temp[0], trip_temp[1], trip_temp[2], trip_temp[3]);
+	seq_printf(m, "trip_4_temp=%d,trip_5_temp=%d,trip_6_temp=%d,trip_7_temp=%d,trip_8_temp=%d,trip_9_temp=%d,\n",
+		trip_temp[4], trip_temp[5], trip_temp[6], trip_temp[7], trip_temp[8], trip_temp[9]);
+	seq_printf(m, "g_THERMAL_TRIP_0=%d,g_THERMAL_TRIP_1=%d,g_THERMAL_TRIP_2=%d,g_THERMAL_TRIP_3=%d,",
+		g_THERMAL_TRIP[0], g_THERMAL_TRIP[1], g_THERMAL_TRIP[2], g_THERMAL_TRIP[3]);
+	seq_printf(m, "g_THERMAL_TRIP_4=%d,g_THERMAL_TRIP_5=%d,g_THERMAL_TRIP_6=%d,g_THERMAL_TRIP_7=%d,",
+		g_THERMAL_TRIP[4], g_THERMAL_TRIP[5], g_THERMAL_TRIP[6], g_THERMAL_TRIP[7]);
+	seq_printf(m, "g_THERMAL_TRIP_8=%d,g_THERMAL_TRIP_9=%d,\n", g_THERMAL_TRIP[8], g_THERMAL_TRIP[9]);
+	seq_printf(m, "cooldev0=%s,cooldev1=%s,cooldev2=%s,cooldev3=%s,cooldev4=%s,\n",
+		g_bind0, g_bind1, g_bind2, g_bind3, g_bind4);
+	seq_printf(m, "cooldev5=%s,cooldev6=%s,cooldev7=%s,cooldev8=%s,cooldev9=%s,time_ms=%d\n",
+		g_bind5, g_bind6, g_bind7, g_bind8, g_bind9, interval * 1000);
+
+	return 0;
+}
+
+static int mtktsbattery_register_thermal(void);
+static void mtktsbattery_unregister_thermal(void);
+
+static ssize_t mtktsbattery_write(struct file *file, const char __user *buffer, size_t count,
+				  loff_t *data)
+/* static ssize_t mtktsbattery_write(struct file *file, const char *buffer, unsigned long count, void *data) */
+{
+	int len = 0, time_msec = 0;
+	int trip[10] = { 0 };
+	int t_type[10] = { 0 };
+	int i;
+	char bind0[20], bind1[20], bind2[20], bind3[20], bind4[20];
+	char bind5[20], bind6[20], bind7[20], bind8[20], bind9[20];
+	char desc[512];
+
+
+	len = (count < (sizeof(desc) - 1)) ? count : (sizeof(desc) - 1);
+	if (copy_from_user(desc, buffer, len))
+		return 0;
+
+	desc[len] = '\0';
+
+	if (sscanf
+	    (desc,
+	     "%d %d %d %s %d %d %s %d %d %s %d %d %s %d %d %s %d %d %s %d %d %s %d %d %s %d %d %s %d %d %s %d",
+	     &num_trip, &trip[0], &t_type[0], bind0, &trip[1], &t_type[1], bind1, &trip[2],
+	     &t_type[2], bind2, &trip[3], &t_type[3], bind3, &trip[4], &t_type[4], bind4, &trip[5],
+	     &t_type[5], bind5, &trip[6], &t_type[6], bind6, &trip[7], &t_type[7], bind7, &trip[8],
+	     &t_type[8], bind8, &trip[9], &t_type[9], bind9, &time_msec) == 32) {
+		mtktsbattery_dprintk("[mtktsbattery_write] mtktsbattery_unregister_thermal\n");
+		mtktsbattery_unregister_thermal();
+
+		for (i = 0; i < num_trip; i++)
+			g_THERMAL_TRIP[i] = t_type[i];
+
+		g_bind0[0] = g_bind1[0] = g_bind2[0] = g_bind3[0] = g_bind4[0] = g_bind5[0] =
+		    g_bind6[0] = g_bind7[0] = g_bind8[0] = g_bind9[0] = '\0';
+
+		for (i = 0; i < 20; i++) {
+			g_bind0[i] = bind0[i];
+			g_bind1[i] = bind1[i];
+			g_bind2[i] = bind2[i];
+			g_bind3[i] = bind3[i];
+			g_bind4[i] = bind4[i];
+			g_bind5[i] = bind5[i];
+			g_bind6[i] = bind6[i];
+			g_bind7[i] = bind7[i];
+			g_bind8[i] = bind8[i];
+			g_bind9[i] = bind9[i];
+		}
+
+		mtktsbattery_dprintk("[mtktsbattery_write] g_THERMAL_TRIP_0=%d,g_THERMAL_TRIP_1=%d,",
+			g_THERMAL_TRIP[0], g_THERMAL_TRIP[1]);
+		mtktsbattery_dprintk("g_THERMAL_TRIP_2=%d,g_THERMAL_TRIP_3=%d,g_THERMAL_TRIP_4=%d,",
+			g_THERMAL_TRIP[2], g_THERMAL_TRIP[3], g_THERMAL_TRIP[4]);
+		mtktsbattery_dprintk("g_THERMAL_TRIP_5=%d,g_THERMAL_TRIP_6=%d,g_THERMAL_TRIP_7=%d,",
+			g_THERMAL_TRIP[5], g_THERMAL_TRIP[6], g_THERMAL_TRIP[7]);
+		mtktsbattery_dprintk("g_THERMAL_TRIP_8=%d,g_THERMAL_TRIP_9=%d,\n",
+			g_THERMAL_TRIP[8], g_THERMAL_TRIP[9]);
+
+		mtktsbattery_dprintk("[mtktsbattery_write] cooldev0=%s,cooldev1=%s,cooldev2=%s,cooldev3=%s,",
+			g_bind0, g_bind1, g_bind2, g_bind3);
+		mtktsbattery_dprintk("cooldev4=%s,cooldev5=%s,cooldev6=%s,cooldev7=%s,cooldev8=%s,cooldev9=%s\n",
+			g_bind4, g_bind5, g_bind6, g_bind7, g_bind8, g_bind9);
+
+		for (i = 0; i < num_trip; i++)
+			trip_temp[i] = trip[i];
+
+		interval = time_msec / 1000;
+
+		mtktsbattery_dprintk("[mtktsbattery_write] trip_0_temp=%d,trip_1_temp=%d,trip_2_temp=%d,",
+			trip_temp[0], trip_temp[1], trip_temp[2]);
+		mtktsbattery_dprintk("trip_3_temp=%d,trip_4_temp=%d,trip_5_temp=%d,trip_6_temp=%d,trip_7_temp=%d,",
+			trip_temp[3], trip_temp[4], trip_temp[5], trip_temp[6], trip_temp[7]);
+		mtktsbattery_dprintk("trip_8_temp=%d,trip_9_temp=%d,time_ms=%d\n",
+			trip_temp[8], trip_temp[9], interval * 1000);
+
+		mtktsbattery_dprintk("[mtktsbattery_write] mtktsbattery_register_thermal\n");
+		mtktsbattery_register_thermal();
+
+		/* battery_write_flag=1; */
 		return count;
 	}
+
+	mtktsbattery_dprintk("[mtktsbattery_write] bad argument\n");
 	return -EINVAL;
 }
 
-static DEVICE_ATTR(params, S_IRUGO | S_IWUSR, mtktsbattery_show_params, mtktsbattery_store_params);
 
-static int mtktsbattery_probe(struct platform_device *pdev)
+void mtkts_battery_cancel_thermal_timer(void)
 {
-	int ret = 0;
-	struct mtktsbattery_thermal_zone *tzone;
-	struct mtk_thermal_platform_data *pdata = dev_get_platdata(&pdev->dev);
+	/* cancel timer */
+	/*pr_debug("mtkts_battery_cancel_thermal_timer\n"); */
 
-	if (!pdata)
-		return -EINVAL;
+	/* stop thermal framework polling when entering deep idle */
+	if (thz_dev)
+		cancel_delayed_work(&(thz_dev->poll_queue));
+}
 
-	tzone = devm_kzalloc(&pdev->dev, sizeof(*tzone), GFP_KERNEL);
-	if (!tzone)
-		return -ENOMEM;
 
-	memset(tzone, 0, sizeof(*tzone));
-	tzone->pdata = pdata;
-	tzone->tz = thermal_zone_device_register("mtktsbattery",
-						 pdata->num_trips,
-						 1,
-						 tzone,
-						 &mtktsbattery_dev_ops,
-						 NULL,
-						 0,
-						 pdata->polling_delay);
-	if (IS_ERR(tzone->tz)) {
-		pr_err("%s Failed to register mtktsbattery thermal zone device\n", __func__);
-		return -EINVAL;
-	}
-	tzone->therm_fw = kzalloc(sizeof(struct thermal_dev), GFP_KERNEL);
-	if (!tzone->therm_fw)
-		return -ENOMEM;
-	tzone->therm_fw->name = "mtktsbattery";
-	tzone->therm_fw->dev = &(pdev->dev);
-	tzone->therm_fw->dev_ops = &mtktsbattery_fops;
-	tzone->therm_fw->tdp = &mtktsbattery_tdp;
+void mtkts_battery_start_thermal_timer(void)
+{
+	/*pr_debug("mtkts_battery_start_thermal_timer\n"); */
+	/* resume thermal framework polling when leaving deep idle */
+	if (thz_dev != NULL && interval != 0)
+		mod_delayed_work(system_freezable_wq, &(thz_dev->poll_queue), round_jiffies(msecs_to_jiffies(3000)));
+}
 
-	ret = thermal_dev_register(tzone->therm_fw);
-	if (ret) {
-		pr_err("Error registering therml mtktsbattery device\n");
-		return -EINVAL;
-	}
 
-	INIT_WORK(&tzone->therm_work, mtktsbattery_work);
-	ret = device_create_file(&tzone->tz->device, &dev_attr_params);
-	if (ret)
-		pr_err("%s Failed to create params attr\n", __func__);
-	pdata->mode = THERMAL_DEVICE_ENABLED;
-	platform_set_drvdata(pdev, tzone);
+int mtktsbattery_register_cooler(void)
+{
+	/* cooling devices */
+	cl_dev_sysrst = mtk_thermal_cooling_device_register("mtktsbattery-sysrst", NULL,
+							    &mtktsbattery_cooling_sysrst_ops);
 	return 0;
 }
 
-static int mtktsbattery_remove(struct platform_device *pdev)
+static int mtktsbattery_register_thermal(void)
 {
-	struct mtktsbattery_thermal_zone *tzone = platform_get_drvdata(pdev);
-	if (tzone) {
-		cancel_work_sync(&tzone->therm_work);
-		if (tzone->tz)
-			thermal_zone_device_unregister(tzone->tz);
-		kfree(tzone);
-	}
+	mtktsbattery_dprintk("[mtktsbattery_register_thermal]\n");
+
+	/* trips : trip 0~1 */
+	thz_dev = mtk_thermal_zone_device_register("mtktsbattery", num_trip, NULL,
+						   &mtktsbattery_dev_ops, 0, 0, 0, interval * 1000);
+
 	return 0;
 }
 
-static struct platform_driver mtktsbattery_driver = {
-	.probe = mtktsbattery_probe,
-	.remove = mtktsbattery_remove,
-	.driver     = {
-		.name  = "mtktsbattery",
-		.owner = THIS_MODULE,
-	},
-};
+void mtktsbattery_unregister_cooler(void)
+{
+	if (cl_dev_sysrst) {
+		mtk_thermal_cooling_device_unregister(cl_dev_sysrst);
+		cl_dev_sysrst = NULL;
+	}
+}
 
-static struct mtk_thermal_platform_data mtktsbattery_thermal_data = {
-	.num_trips = 1,
-	.mode = THERMAL_DEVICE_DISABLED,
-	.polling_delay = 1000,
-	.trips[0] = {.temp = MTKTSBATTERY_TEMP_CRIT, .type = THERMAL_TRIP_CRITICAL, .hyst = 0},
-};
+static void mtktsbattery_unregister_thermal(void)
+{
+	mtktsbattery_dprintk("[mtktsbattery_unregister_thermal]\n");
 
-static struct platform_device mtktsbattery_device = {
-	.name = "mtktsbattery",
-	.id = -1,
-	.dev = {
-		.platform_data = &mtktsbattery_thermal_data,
-	},
+	if (thz_dev) {
+		mtk_thermal_zone_device_unregister(thz_dev);
+		thz_dev = NULL;
+	}
+}
+
+static int mtkts_battery_open(struct inode *inode, struct file *file)
+{
+	return single_open(file, mtktsbattery_read, NULL);
+}
+
+static const struct file_operations mtkts_battery_fops = {
+	.owner = THIS_MODULE,
+	.open = mtkts_battery_open,
+	.read = seq_read,
+	.llseek = seq_lseek,
+	.write = mtktsbattery_write,
+	.release = single_release,
 };
 
 static int __init mtktsbattery_init(void)
 {
-	int ret;
-	ret = platform_driver_register(&mtktsbattery_driver);
-	if (ret) {
-		pr_err("Unable to register mtktsbattery thermal driver (%d)\n", ret);
-		return ret;
+	int err = 0;
+	struct proc_dir_entry *entry = NULL;
+	struct proc_dir_entry *mtktsbattery_dir = NULL;
+
+	mtktsbattery_dprintk("[mtktsbattery_init]\n");
+
+	err = mtktsbattery_register_cooler();
+	if (err)
+		return err;
+
+	err = mtktsbattery_register_thermal();
+	if (err)
+		goto err_unreg;
+
+	mtktsbattery_dir = mtk_thermal_get_proc_drv_therm_dir_entry();
+	if (!mtktsbattery_dir) {
+		mtktsbattery_dprintk("%s mkdir /proc/driver/thermal failed\n", __func__);
+	} else {
+		entry =
+		    proc_create("tzbattery", S_IRUGO | S_IWUSR | S_IWGRP, mtktsbattery_dir,
+				&mtkts_battery_fops);
+		if (entry)
+			proc_set_user(entry, uid, gid);
 	}
-	ret = platform_device_register(&mtktsbattery_device);
-	if (ret) {
-		pr_err("Unable to register mtktsbattery device (%d)\n", ret);
-		return ret;
-	}
+
 	return 0;
+
+err_unreg:
+	mtktsbattery_unregister_cooler();
+	return err;
 }
 
 static void __exit mtktsbattery_exit(void)
 {
-	platform_driver_unregister(&mtktsbattery_driver);
-	platform_device_unregister(&mtktsbattery_device);
+	mtktsbattery_dprintk("[mtktsbattery_exit]\n");
+	mtktsbattery_unregister_thermal();
+	mtktsbattery_unregister_cooler();
 }
-
 module_init(mtktsbattery_init);
 module_exit(mtktsbattery_exit);

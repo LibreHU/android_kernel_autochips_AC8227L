@@ -1,4 +1,4 @@
-Chinese translated version of Documentation/SubmittingDrivers
+﻿Chinese translated version of Documentation/SubmittingDrivers
 
 If you have any comment or update to the content, please contact the
 original document maintainer directly.  However, if you have a problem
@@ -149,10 +149,6 @@ LWN.net:
 		http://lwn.net/Articles/2.6-kernel-api/
 	将旧版内核的驱动程序移植到 2.6 版：
 		http://lwn.net/Articles/driver-porting/
-
-KernelTrap：
-	Linux 内核的最新动态以及开发者访谈
-	http://kerneltrap.org/
 
 内核新手(KernelNewbies):
 	为新的内核开发者提供文档和帮助

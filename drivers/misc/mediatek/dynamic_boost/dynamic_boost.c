@@ -31,21 +31,12 @@
 #include <linux/kthread.h>
 #include <linux/slab.h>
 #include <linux/spinlock.h>
-#include <mach/dynamic_boost.h>
-#if 0
-#ifdef CONFIG_ARCH_MT8173
-#include <mach/mt_hotplug_strategy.h>
-#include <mach/mt_hotplug_strategy_internal.h>
-#include <linux/cpufreq_interactive_boost.h>
-#else
-#include <mach/hotplug.h>
-#include <linux/cpufreq_interactiveplus_boost.h>
-#endif
-#endif
-#include <mach/mt_cpufreq.h>
+#include <mt_hotplug_strategy.h>
+#include <mt_hotplug_strategy_internal.h>
+#include "mt_cpufreq.h"
 #include <linux/input.h>
 #include <linux/workqueue.h>
-#include <linux/earlysuspend.h>
+#include "dynamic_boost.h"
 
 struct boost_state {
 	int active;
@@ -76,10 +67,8 @@ struct dboost_input_handle {
 static ssize_t dynamic_boost_show(struct device *dev, struct device_attribute *attr, char *buf);
 static ssize_t dynamic_boost_store(struct device *dev, struct device_attribute *attr, const char *buf,
 	size_t n);
-static struct device_attribute dynamic_boost_attr = __ATTR(dynamic_boost, 0777,
+static struct device_attribute dynamic_boost_attr = __ATTR(dynamic_boost, 0750,
 	dynamic_boost_show, dynamic_boost_store);
-static bool isFirst = true;
-//extern void hp_based_cpu_num(int num);
 
 static void dboost_disable_work(struct work_struct *work)
 {
@@ -131,13 +120,7 @@ EXPORT_SYMBOL(set_dynamic_boost);
 
 static int dboost_dvfs_hotplug_thread(void *ptr)
 {
-#if 0
-#ifndef CONFIG_ARCH_MT8173  /* for 8135 */
-	char cmd[128] = "";
-	int l = 0;
-#endif
-#endif
-	int max_freq, cores_to_set_b, cores_to_set_l, cores_to_set_sum;
+	int max_freq, cores_to_set_b, cores_to_set_l;
 	unsigned long flags;
 
 	set_user_nice(current, -10);
@@ -153,23 +136,85 @@ static int dboost_dvfs_hotplug_thread(void *ptr)
 			}
 		}
 		spin_unlock_irqrestore(&dboost.boost_lock, flags);
-		
-		/* there is no big core in mt8127 */
-		cores_to_set_b = 0;
+
 		switch (set_mode) {
 		case PRIO_MAX_CORES_MAX_FREQ:
-			cores_to_set_l = num_possible_cpus();
+			cores_to_set_b = num_possible_big_cpus();
+			cores_to_set_l = num_possible_little_cpus();
 			max_freq = MAX_FREQUENCY;
 			break;
 		case PRIO_MAX_CORES:
-			cores_to_set_l = num_possible_cpus();
+			cores_to_set_b = num_possible_big_cpus();
+			cores_to_set_l = num_possible_little_cpus();
+			max_freq = 0;
+			break;
+		case PRIO_FOUR_BIGS_MAX_FREQ:
+			cores_to_set_b = 4;
+			cores_to_set_l = 0;
+			max_freq = MAX_FREQUENCY;
+			break;
+		case PRIO_FOUR_BIGS:
+			cores_to_set_b = 4;
+			cores_to_set_l = 0;
+			max_freq = 0;
+			break;
+		case PRIO_TWO_BIGS_TWO_LITTLES_MAX_FREQ:
+			cores_to_set_b = 2;
+			cores_to_set_l = 2;
+			max_freq = MAX_FREQUENCY;
+			break;
+		case PRIO_TWO_BIGS_TWO_LITTLES:
+			cores_to_set_b = 2;
+			cores_to_set_l = 2;
+			max_freq = 0;
+			break;
+		case PRIO_FOUR_LITTLES_MAX_FREQ:
+			cores_to_set_b = 0;
+			cores_to_set_l = 4;
+			max_freq = MAX_FREQUENCY;
+			break;
+		case PRIO_FOUR_LITTLES:
+			cores_to_set_b = 0;
+			cores_to_set_l = 4;
+			max_freq = 0;
+			break;
+		case PRIO_TWO_BIGS_MAX_FREQ:
+			cores_to_set_b = 2;
+			cores_to_set_l = 0;
+			max_freq = MAX_FREQUENCY;
+			break;
+		case PRIO_TWO_BIGS:
+			cores_to_set_b = 2;
+			cores_to_set_l = 0;
+			max_freq = 0;
+			break;
+		case PRIO_ONE_BIG_ONE_LITTLE_MAX_FREQ:
+			cores_to_set_b = 1;
+			cores_to_set_l = 1;
+			max_freq = MAX_FREQUENCY;
+			break;
+		case PRIO_ONE_BIG_ONE_LITTLE:
+			cores_to_set_b = 1;
+			cores_to_set_l = 1;
+			max_freq = 0;
+			break;
+		case PRIO_ONE_BIG_MAX_FREQ:
+			cores_to_set_b = 1;
+			cores_to_set_l = 0;
+			max_freq = MAX_FREQUENCY;
+			break;
+		case PRIO_ONE_BIG:
+			cores_to_set_b = 1;
+			cores_to_set_l = 0;
 			max_freq = 0;
 			break;
 		case PRIO_TWO_LITTLES_MAX_FREQ:
+			cores_to_set_b = 0;
 			cores_to_set_l = 2;
 			max_freq = MAX_FREQUENCY;
 			break;
 		case PRIO_TWO_LITTLES:
+			cores_to_set_b = 0;
 			cores_to_set_l = 2;
 			max_freq = 0;
 			break;
@@ -177,28 +222,18 @@ static int dboost_dvfs_hotplug_thread(void *ptr)
 			for (i = PRIO_DEFAULT - 1; i >= 0; i--)
 				dboost.state[i].active = 0;
 		default:
-			cores_to_set_l = 1;
+			cores_to_set_b = 0;
+			cores_to_set_l = 0;
 			max_freq = 0;
 			break;
 		}
 
-		if (max_freq)
-			mt_cpufreq_enable_boost();
-		else
-			mt_cpufreq_disable_boost();
-
-		cores_to_set_sum = cores_to_set_b + cores_to_set_l;
-		if (cores_to_set_sum > num_possible_cpus())
-			cores_to_set_sum = num_possible_cpus();
-		if (isFirst)
-			isFirst = false;
-		else
-			hp_based_cpu_num(cores_to_set_sum);
-
-		/*
-		printk("dynamic boost: Mode=%d cpu_min_num_sum=%d cpu_min_num_little=%d\n",
-					set_mode, cores_to_set_sum, cores_to_set_l);
-		*/
+		interactive_boost_cpu(max_freq);
+		if (!cores_to_set_l)
+			cores_to_set_l = 1;
+		hps_set_cpu_num_base(BASE_PERF_SERV, cores_to_set_l, cores_to_set_b);
+		/* printk("dynamic boost: Mode=%d cpu_min_num_big=%d cpu_min_num_little=%d\n",
+					set_mode, cores_to_set_b, cores_to_set_l);*/
 
 		dboost.last_req_mode = set_mode;
 
@@ -213,6 +248,7 @@ static int dboost_dvfs_hotplug_thread(void *ptr)
 static ssize_t dynamic_boost_show(struct device *dev, struct device_attribute *attr, char *buf)
 {
 	int i;
+
 	i = snprintf(buf, PAGE_SIZE, "Mode: %d\n", dboost.last_req_mode);
 	return i;
 }
@@ -252,6 +288,7 @@ int dboost_suspend(struct device *dev)
 {
 	unsigned long flags;
 	int i;
+
 	/* cancel all boost jobs if system suspend is requested */
 	for (i = 0; i < ARRAY_SIZE(dboost.state); ++i) {
 		cancel_delayed_work_sync(&dboost.state[i].work);
@@ -281,7 +318,6 @@ static struct platform_driver dynamic_boost_driver = {
 };
 
 #ifdef CONFIG_TOUCH_BOOST
-static int flag = -1; /* flag to filter botton event */
 /******************************************************************************
  *                         Handle touch boost                                 *
  ******************************************************************************/
@@ -290,32 +326,9 @@ static void dboost_input_event(struct input_handle *handle, unsigned int type,
 {
 	struct dboost_input_handle *in = container_of(handle, struct dboost_input_handle, handle);
 
-	if (flag == -1 || flag == 1) {
-		if (type == EV_KEY && code == BTN_TOUCH) {
-			flag = 1;
-			if (value == 1) /** for touch down */
-				goto boost_on;
-			else
-				goto boost_off;
-		}
-	} else if (flag == -1 || flag == 2) {
-		if (type == EV_ABS && code == ABS_MT_TRACKING_ID) {
-			flag = 2;
-			if (value != -1)
-				goto boost_on;
-			else
-				goto boost_off;
-	}
-}
-	return;
-
-boost_on:
-	set_dynamic_boost(ON, in->prio_mode);
-	return;
-boost_off:
-	set_dynamic_boost(OFF, in->prio_mode);
-	set_dynamic_boost(in->duration, in->prio_mode);
-	return;
+	if ((type == EV_KEY && code == BTN_TOUCH) ||
+				(type == EV_ABS && code == ABS_MT_TRACKING_ID && value != 0))
+		set_dynamic_boost(in->duration, in->prio_mode);
 }
 
 static int dboost_input_connect(struct input_handler *handler,
@@ -333,7 +346,7 @@ static int dboost_input_connect(struct input_handler *handler,
 	in->handle.name = "dynamic_boost";
 
 	/* TODO: the following parameters should be configured through platform data */
-	in->prio_mode = PRIO_MAX_CORES_MAX_FREQ;
+	in->prio_mode = PRIO_TWO_BIGS_TWO_LITTLES_MAX_FREQ;
 	in->duration = 150;
 
 	error = input_register_handle(&in->handle);
@@ -355,6 +368,7 @@ err2:
 static void dboost_input_disconnect(struct input_handle *handle)
 {
 	struct dboost_input_handle *in = container_of(handle, struct dboost_input_handle, handle);
+
 	input_close_device(handle);
 	input_unregister_handle(handle);
 	kfree(in);
@@ -374,48 +388,10 @@ static struct input_handler dboost_input_handler = {
 };
 #endif /* CONFIG_TOUCH_BOOST */
 
-#ifdef CONFIG_HAS_EARLYSUSPEND
-
-static void dboost_early_suspend(struct early_suspend *h)
-{
-	unsigned long flags;
-
-	/* Reset dynamic boost */
-	spin_lock_irqsave(&dboost.boost_lock, flags);
-	dboost.state[PRIO_RESET].active = 1;
-	spin_unlock_irqrestore(&dboost.boost_lock, flags);
-
-	atomic_inc(&dboost.event);
-	wake_up(&dboost.wq);
-	return;
-}
-
-static void dboost_late_resume(struct early_suspend *h)
-{
-	unsigned long flags;
-
-	/* make 2 A7 run all the time */
-	spin_lock_irqsave(&dboost.boost_lock, flags);
-	dboost.state[PRIO_RESET].active = 0;
-	dboost.state[PRIO_TWO_LITTLES].active += 1;
-	spin_unlock_irqrestore(&dboost.boost_lock, flags);
-
-	atomic_inc(&dboost.event);
-	wake_up(&dboost.wq);
-	return;
-}
-
-static struct early_suspend dboost_early_suspend_handler =
-{
-	.level = EARLY_SUSPEND_LEVEL_DISABLE_FB + 250,
-	.suspend = NULL,
-	.resume  = NULL,
-};
-#endif //#ifdef CONFIG_HAS_EARLYSUSPEND
-
 static int __init dynamic_boost_init(void)
 {
 	int ret = 0, i;
+
 	ret = platform_device_register(&dynamic_boost_device);
 	if (ret)
 		return ret;
@@ -429,9 +405,11 @@ static int __init dynamic_boost_init(void)
 
 	for (i = 0; i < ARRAY_SIZE(dboost.state); ++i) {
 		INIT_DELAYED_WORK(&dboost.state[i].work, dboost_disable_work);
+#if 0 /* TODO: should 2 littles default always on? */
 		if (i == PRIO_TWO_LITTLES)
 			dboost.state[i].active = 1;
 		else
+#endif
 			dboost.state[i].active = 0;
 	}
 	init_waitqueue_head(&dboost.wq);
@@ -440,20 +418,16 @@ static int __init dynamic_boost_init(void)
 	if (IS_ERR(dboost.thread))
 		return -EINVAL;
 
-#ifdef CONFIG_HAS_EARLYSUSPEND
-    dboost_early_suspend_handler.suspend = dboost_early_suspend;
-    dboost_early_suspend_handler.resume = dboost_late_resume;
-    register_early_suspend(&dboost_early_suspend_handler);
-#endif //#ifdef CONFIG_HAS_EARLYSUSPEND
-
 #ifdef CONFIG_TOUCH_BOOST
 	ret = input_register_handler(&dboost_input_handler);
 	if (ret)
 		return ret;
 #endif
 
+
 	return 0;
 }
+
 late_initcall(dynamic_boost_init);
 
 static void __exit dynamic_boost_exit(void)
@@ -461,11 +435,6 @@ static void __exit dynamic_boost_exit(void)
 #ifdef CONFIG_TOUCH_BOOST
 	input_unregister_handler(&dboost_input_handler);
 #endif
-
-#ifdef CONFIG_HAS_EARLYSUSPEND
-	unregister_early_suspend(&dboost_early_suspend_handler);
-#endif
-
 	kthread_stop(dboost.thread);
 }
 

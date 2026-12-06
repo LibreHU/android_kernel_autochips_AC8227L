@@ -19,13 +19,14 @@
 #include <linux/sched.h>
 #include <linux/highmem.h>
 #include <linux/perf_event.h>
-#include <linux/aee.h>
 
 #include <asm/exception.h>
 #include <asm/pgtable.h>
 #include <asm/system_misc.h>
 #include <asm/system_info.h>
 #include <asm/tlbflush.h>
+#include <mt-plat/mtk_hooks.h>
+#include <mt-plat/aee.h>
 
 #include "fault.h"
 
@@ -316,8 +317,11 @@ retry:
 	 * signal first. We do not need to release the mmap_sem because
 	 * it would already be released in __lock_page_or_retry in
 	 * mm/filemap.c. */
-	if ((fault & VM_FAULT_RETRY) && fatal_signal_pending(current))
+	if ((fault & VM_FAULT_RETRY) && fatal_signal_pending(current)) {
+		if (!user_mode(regs))
+			goto no_context;
 		return 0;
+	}
 
 	/*
 	 * Major/minor page fault accounting is only done on the
@@ -495,12 +499,14 @@ do_translation_fault(unsigned long addr, unsigned int fsr,
  * Some section permission faults need to be handled gracefully.
  * They can happen due to a __{get,put}_user during an oops.
  */
+#ifndef CONFIG_ARM_LPAE
 static int
 do_sect_fault(unsigned long addr, unsigned int fsr, struct pt_regs *regs)
 {
 	do_bad_area(addr, fsr, regs);
 	return 0;
 }
+#endif /* CONFIG_ARM_LPAE */
 
 /*
  * This abort handler always returns "fault".
@@ -525,7 +531,7 @@ struct fsr_info {
 #include "fsr-2level.c"
 #endif
 
-void 
+void __init
 hook_fault_code(int nr, int (*fn)(unsigned long, unsigned int, struct pt_regs *),
 		int sig, int code, const char *name)
 {
@@ -537,7 +543,6 @@ hook_fault_code(int nr, int (*fn)(unsigned long, unsigned int, struct pt_regs *)
 	fsr_info[nr].code = code;
 	fsr_info[nr].name = name;
 }
-EXPORT_SYMBOL(hook_fault_code);
 
 /*
  * Dispatch a data abort to the relevant handler.
@@ -546,7 +551,6 @@ asmlinkage void __exception
 do_DataAbort(unsigned long addr, unsigned int fsr, struct pt_regs *regs)
 {
 	struct thread_info *thread = current_thread_info();
-	int ret;
 	const struct fsr_info *inf = fsr_info + fsr_fs(fsr);
 	struct siginfo info;
 
@@ -554,26 +558,23 @@ do_DataAbort(unsigned long addr, unsigned int fsr, struct pt_regs *regs)
 		thread->cpu_excp++;
 		if (thread->cpu_excp == 1) {
 			thread->regs_on_excp = (void *)regs;
-			aee_excp_regs = (void*)regs;
+			aee_excp_regs = (void *)regs;
 		}
 		/*
 		 * NoteXXX: The data abort exception may happen twice
 		 *          when calling probe_kernel_address() in which.
 		 *          __copy_from_user_inatomic() is used and the
 		 *          fixup table lookup may be performed.
-		 *          Check if the nested panic happens via 
+		 *          Check if the nested panic happens via
 		 *          (cpu_excp >= 3).
 		 */
-		if (thread->cpu_excp >= 3) {
+		if (thread->cpu_excp >= 3)
 			aee_stop_nested_panic(regs);
-		}
 	}
 
-	ret = inf->fn(addr, fsr & ~FSR_LNX_PF, regs);
-	if (!ret) {
-		if (!user_mode(regs)) {
+	if (!inf->fn(addr, fsr & ~FSR_LNX_PF, regs)) {
+		if (!user_mode(regs))
 			thread->cpu_excp--;
-		}
 		return;
 	}
 
@@ -604,33 +605,28 @@ asmlinkage void __exception
 do_PrefetchAbort(unsigned long addr, unsigned int ifsr, struct pt_regs *regs)
 {
 	struct thread_info *thread = current_thread_info();
-	int ret;  
 	const struct fsr_info *inf = ifsr_info + fsr_fs(ifsr);
 	struct siginfo info;
 
 	if (!user_mode(regs)) {
 		thread->cpu_excp++;
-		if (thread->cpu_excp == 1) {
+		if (thread->cpu_excp == 1)
 			thread->regs_on_excp = (void *)regs;
-		}
 		/*
 		 * NoteXXX: The data abort exception may happen twice
 		 *          when calling probe_kernel_address() in which.
 		 *          __copy_from_user_inatomic() is used and the
 		 *          fixup table lookup may be performed.
-		 *          Check if the nested panic happens via 
+		 *          Check if the nested panic happens via
 		 *          (cpu_excp >= 3).
 		 */
-		if (thread->cpu_excp >= 3) {
+		if (thread->cpu_excp >= 3)
 			aee_stop_nested_panic(regs);
-		}
 	}
 
-	ret = inf->fn(addr, ifsr | FSR_LNX_PF, regs);
-	if (!ret) {
-		if (!user_mode(regs)) {
+	if (!inf->fn(addr, ifsr | FSR_LNX_PF, regs)) {
+		if (!user_mode(regs))
 			thread->cpu_excp--;
-		}
 		return;
 	}
 
