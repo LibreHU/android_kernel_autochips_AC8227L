@@ -14,6 +14,9 @@ Rien n'est testé sur une unité. Ce tableau suit la compilation.
 | Démarrage sur une unité | pas essayé |
 
 ## Avant un premier essai
+- **Écran et montage** : il faut le pilote d'écran `cpt_1024_lvds` et les nœuds DT `fstab` / `odm` (sans eux
+  l'ODMDTBO ne s'applique pas et Android ne monte pas `/system`). Détail : [MISSING.md](MISSING.md), section
+  « Affichage et démarrage ».
 - **Signature des images** : les boot.img / recovery.img stock finissent par 256 octets de signature (vérification
   du LK MediaTek : chaînes `verified boot`, états green / yellow / orange / red). Nos images ne l'ont pas : un LK
   verrouillé les refusera probablement. Vérifier d'abord l'état du LK (`fastboot getvar unlocked`, ou l'état

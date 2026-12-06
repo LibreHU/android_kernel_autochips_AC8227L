@@ -30,16 +30,53 @@ Référence : noyau stock Jancar **V1.1.80R6** (AC8227L, PCB JAC10003, ALPS 3.18
 | Connectivité | 1 | 0 | 1 | 1 |
 | Noyau générique (sched, fs) | 0 | 0 | 3 | 10 |
 
-## Pour démarrer avec un écran : à regarder en premier
+## Affichage et démarrage : ce que fait le stock
 
-- **Panneau** : `CPT_1024_LVDS` (1024 × 600, LVDS) absent (`cpt_1024_lvds.c`, `lcm_drv_cpt_1024_lvds.c`).
-- **Chemin LVDS / DPI1** : alimentation LVDS de `mtkfb.c` (`mtkfb_get_lvds_supply`, `mtkfb_lvds_supply_enable` / `_disable`), `ddp_path.c`, `dpi1_drv.c`, `disp_hal.c`, réglages SMI `ac8227l_*`, `rear_disp.c` (second chemin d'affichage par DPI1 : `rear_disp_path_open`, `init_dpi1`).
-- **Horloges et alimentations** : `mt_spm.c` (`tvdpll_init`, `pllgp2_init`, `spm_vcc5v_enable`, `spm_vdi_enable`).
-- **Broches** : `pinctrl-ac8227l.c` (`ac8227l_pinctrl_probe`, réglages IES / SMT).
-- **Stockage** : `ac8227l-sd.c` (`msdc_get_cd`, `msdc_tune_write`, zones protégées en écriture).
-- **ARM2 / metazone** : comme sur AC8257, le second cœur (ARM2) gère la caméra de recul rapide ; `dualarm`, `metazone_drv.c` absents (sources dans le dépôt AC8257).
+Désassemblé le 06/12/2026 : `vmlinux` stock (code + DWARF), `lk.img` et ODMDTBO du paquet ACUPG V1.1.80R6.
 
-Ces points viennent des noms de fonctions seulement. L'analyse détaillée du `boot.img` stock (config, device tree, panneau) est la prochaine étape.
+### Comment l'écran s'allume
+1. Le **LK** allume l'écran (logo) avec les réglages de la metazone, puis ajoute à la ligne de commande du noyau
+   `lcm=1-cpt_1024_lvds` (`1` = écran déjà allumé), `display_bit=N`, `fps=`, `vram=`.
+2. Le LK applique la surcouche **ODMDTBO** au device tree du noyau (par les libellés `__symbols__`).
+3. Le noyau stock garde l'écran du LK : `mtkfb` choisit le pilote `cpt_1024_lvds`, ne refait pas l'init, et prend
+   les deux alimentations : `reg-lvds` (LDO `vio28`, 2,8 V, dans `mtkfb_probe`) et `reg-lcm` (LDO `vgp1`, 3,3 V,
+   dans `lcm_probe`).
+
+### Pilote d'écran stock `cpt_1024_lvds` (reconstruit)
+Même base que notre `cpt_clap070wp03xg_lvds` (même découpage en deux fichiers, même `lcm_power_gpio`, même
+`reg-lcm` à 3,3 V).
+
+| Réglage (`LCM_PARAMS`) | Défaut stock | Clé metazone (lue si `0x101DF` = `0x51525354`) |
+|---|---|---|
+| `width` × `height` | 1024 × 600 | `0x101DD` × `0x101DE` |
+| `dpi.PLL_CLOCK` | 52 | `0x101EA` |
+| `dpi.hsync_pulse_width` / `back_porch` / `front_porch` | 120 / 120 / 80 | `0x101E9` / `0x101E8` / `0x101E7` |
+| `dpi.vsync_pulse_width` / `back_porch` / `front_porch` | 10 / 10 / 15 | `0x101E6` / `0x101E5` / `0x101E4` |
+| `dpi.clk_pol`, `de_pol`, `vsync_pol`, `hsync_pol` | 1 | `0x101E0`, bits 0 à 3 (bit à 1 = polarité 0) |
+| `dpi.lvds_ve_je_mode` (VESA / JEIDA) | 0 | `0x101E1` |
+| `dpi.format` | RGB666 si `display_bit=6` (ligne de commande du LK), sinon RGB888 | — |
+| `dpi.lvds_tx_en`, `ssc_disable` | 1, 1 | — |
+| `dpi.io_driving_current` | 4 | — |
+| délai d'alimentation à la reprise | 0 | `0x101A4` |
+
+- GPIO : `lcm_power_gpio` du nœud `mediatek,lcm` (GPIO 30, ajouté par l'ODMDTBO) ; `ac8227l_pin_47` et
+  `ac8227l_pin_23` du nœud `mediatek,ac8227l-gpio-ioctl` (gardés pour la reprise).
+- `lcm_init` est vide : l'écran est allumé par le LK.
+- Veille : GPIO d'alimentation à 0, 20 ms, coupe `vgp1`. Reprise : rallume `vgp1` et le GPIO ; si le délai
+  metazone est > 2, un fil coupe le bit 14 du registre PMIC `0x506`, attend ce délai et le remet.
+
+### Ce qui manque à notre noyau pour garder l'écran et démarrer
+| # | Écart | Effet probable | Correction |
+|---|---|---|---|
+| 1 | `CUSTOM_KERNEL_LCM="cpt_clap070wp03xg_lvds"`, `LCM_WIDTH` × `LCM_HEIGHT` = 1280 × 800 | avec un seul pilote compilé, `disp_hal.c` le prend quel que soit `lcm=` : réglages 1280 × 800 sur l'écran 1024 × 600 allumé par le LK | ajouter `cpt_1024_lvds` (tableau ci-dessus) et le mettre dans la config, 1024 × 600 |
+| 2 | DT sans `firmware/android/fstab` (libellé `fstab`) ni `odm` (libellé `odm`) ; les 23 autres libellés visés par l'ODMDTBO existent | le LK ne peut pas appliquer l'ODMDTBO (`ufdt_apply_overlay() failed!`) : pas de fstab, donc Android ne monte ni `/system` ni `/vendor` ; pas de `lcm_power_gpio`, tactile, BD37534… | ajouter ces 2 nœuds vides, comme dans le DT stock |
+| 3 | pas de pilote metazone (`MetaZone_Read`) | réglages par défaut (1024 × 600) au lieu de ceux de l'unité ; faux si l'écran ou le mode VESA / JEIDA diffère | d'abord valeurs par défaut, puis pilote metazone (dépôt AC8257) |
+| 4 | `mtkfb` ne prend pas `reg-lvds` (`vio28`) | pas grave pour l'instant : `vio28` est `regulator-always-on` dans notre DT | ajouter `mtkfb_get_lvds_supply` / `_enable` / `_disable` (2,8 V) plus tard |
+| 5 | horloges d'affichage | une horloge DISP qu'aucun pilote ne prend est coupée à la fin du démarrage (`clk_disable_unused`) | premier essai avec `clk_ignore_unused` dans la ligne de commande du boot.img |
+| 6 | options `ATC_*` de `ac8227l_defconfig` (`ATC_METAZONE`, `ATC_BACKCAR`, `ATC_CONTROL_LVDS_SUPP`…) | sans effet : aucune n'existe dans notre arbre | elles serviront au portage des pilotes |
+
+Inconnu : ce que fait le LK quand l'ODMDTBO ne s'applique pas (il démarre peut-être sans). Les autres écarts de
+config avec le stock sont listés dans [STATUS.md](STATUS.md) (GPU, codec vidéo, USB 1.1…).
 
 ## Méthode et limites
 
