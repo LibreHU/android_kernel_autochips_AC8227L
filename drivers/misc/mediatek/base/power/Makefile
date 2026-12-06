@@ -38,7 +38,8 @@ obj-$(CONFIG_MACH_MT2701) += $(subst ",,$(CONFIG_MTK_PLATFORM))/
 obj-$(CONFIG_ARCH_MT7623) += $(subst ",,$(CONFIG_MTK_PLATFORM))/
 obj-$(CONFIG_MACH_MT2701) += hps/v1/
 obj-$(CONFIG_ARCH_MT7623) += hps/v1/
-obj-$(CONFIG_ARCH_MT8127) += hps/v1/
+# hps/v1 needs mt_hotplug_strategy_platform.h, which no MT8127 tree here has
+#obj-$(CONFIG_ARCH_MT8127) += hps/v1/
 obj-$(CONFIG_ARCH_MT8163) += hps/v1/
 obj-$(CONFIG_ARCH_MT8167) += hps/v1/
 obj-$(CONFIG_ARCH_MT8173) += hps/v1/

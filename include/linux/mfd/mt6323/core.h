@@ -15,6 +15,9 @@
 #ifndef __MFD_MT6323_CORE_H__
 #define __MFD_MT6323_CORE_H__
 
+#include <linux/interrupt.h>
+#include <linux/mutex.h>
+
 enum RG_INT_STATUS_numbers {
 	RG_INT_STATUS_SPKL_AB = 0,
 	RG_INT_STATUS_SPKL,
@@ -37,6 +40,19 @@ enum RG_INT_STATUS_numbers {
 	RG_INT_STATUS_VSYS,
 	RG_INT_STATUS_VPA,
 	MT6323_IRQ_NR,
+};
+
+struct mt6323_chip {
+	struct device *dev;
+	struct regmap *regmap;
+	int irq;
+	struct irq_domain *irq_domain;
+	struct mutex irqlock;
+	u16 wake_mask[2];
+	u16 irq_masks_cur[2];
+	u16 irq_masks_cache[2];
+	u16 int_con[2];
+	u16 int_status[2];
 };
 
 #endif /* __MFD_MT6323_CORE_H__ */

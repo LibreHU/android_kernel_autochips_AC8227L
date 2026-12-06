@@ -1,6 +1,10 @@
 #ifndef _MT_WD_API_H_
 #define _MT_WD_API_H_
 /* WD MODE MARK BIT */
+/* Reset modes read by aee and wdk (same values as the mt6580 header) */
+#define WD_SW_RESET_BYPASS_PWR_KEY    (1 << 0)
+#define WD_SW_RESET_KEEP_DDR_RESERVE  (1 << 1)
+
 #define MTK_WDT_REQ_DEBUG_EN_MARK		(0x80000)
 #define MTK_WDT_REQ_SPM_THERMAL_MARK		(0x0001)
 #define MTK_WDT_REQ_SPM_SCPSYS_MARK		(0x0002)

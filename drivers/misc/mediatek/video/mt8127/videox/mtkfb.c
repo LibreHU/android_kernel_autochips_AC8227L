@@ -445,7 +445,9 @@ static bool BL_set_level_resume;
 int mtkfb_set_backlight_level(unsigned int level)
 {
 		/*<DTS2016040704823   yangfei/ywx353749 20160719 begin */
+#ifdef CONFIG_LOG_JANK
     static int bl_state=0;
+#endif
 	/*DTS2016040704823   tanfuhai/twx343282 20160504 end */
     /*<DTS2016040704823   tanfuhai/twx343282 20160504 begin */
 #ifdef CONFIG_LOG_JANK
