@@ -245,6 +245,9 @@ struct fiq_dbg_event {
 /*---------------------------------------------------------------------------*/
 extern spinlock_t mtk_console_lock;
 extern struct mtk_uart *console_port;
+#ifdef CONFIG_ARCH_MT8127
+extern struct mtk_uart mtk_uarts[UART_NR];
+#endif
 unsigned int mtk_uart_pdn_enable(char *port, int enable);
 extern void update_history_byte(char is_tx, int nport, unsigned char byte);
 extern void update_history_time(char is_tx, int nport);

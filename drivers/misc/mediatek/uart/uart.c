@@ -138,7 +138,11 @@ static struct mtk_uart_vfifo mtk_uart_vfifo_port[] = {
 #endif				/*ENABLE_VFIFO */
 /*---------------------------------------------------------------------------*/
 /* uart control blocks */
+#ifdef CONFIG_ARCH_MT8127
+struct mtk_uart mtk_uarts[UART_NR];
+#else
 static struct mtk_uart mtk_uarts[UART_NR];
+#endif
 static unsigned int uart_freeze_enable[UART_NR] = { 0 };
 
 struct uart_history_data {
