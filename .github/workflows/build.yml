@@ -1,0 +1,119 @@
+name: Build AC8227L kernel
+
+# Builds the MT8127 3.10 base of main (mt8127_defconfig) with the AOSP GCC 4.9 ARM toolchain.
+# Output: zImage, .config, System.map and the build log, as artifacts and in the latest-<branch> prerelease.
+# No boot image is packed: the kernel does not boot on AC8227L units yet (README.md).
+
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - '**.md'
+      - 'docs/**'
+  workflow_dispatch:
+
+env:
+  # LineageOS mirror of AOSP prebuilts/gcc/linux-x86/arm/arm-linux-androideabi-4.9 (branch lineage-17.1)
+  TOOLCHAIN_REPO: https://github.com/LineageOS/android_prebuilts_gcc_linux-x86_arm_arm-linux-androideabi-4.9
+  TOOLCHAIN_SHA: 0e7d16580dd5fb78734174d56887f1e681d0ee4a
+  DEFCONFIG: mt8127_defconfig
+  # make arguments. Each make also gets HOSTCC="gcc -fcommon": scripts/dtc of 3.10 defines yylloc twice, which host
+  # GCC >= 10 refuses at link time.
+  KMAKE: ARCH=arm CROSS_COMPILE=arm-linux-androideabi-
+  # Author shown by /proc/version: "Linux version ... (dokt@librehu)" instead of the CI runner's
+  KBUILD_BUILD_USER: dokt
+  KBUILD_BUILD_HOST: librehu
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-${{ github.ref_name }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    if: github.ref_name == 'main'
+    runs-on: ubuntu-22.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Host packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends bc bison flex libssl-dev cpio
+
+      - name: Toolchain (AOSP GCC 4.9 ARM)
+        run: |
+          git init -q "$RUNNER_TEMP/gcc49"
+          cd "$RUNNER_TEMP/gcc49"
+          git remote add origin "$TOOLCHAIN_REPO"
+          git fetch -q --depth 1 origin "$TOOLCHAIN_SHA"
+          git checkout -q FETCH_HEAD
+          echo "$RUNNER_TEMP/gcc49/bin" >> "$GITHUB_PATH"
+
+      - name: Configure
+        run: |
+          arm-linux-androideabi-gcc --version | head -1
+          make O=out $KMAKE HOSTCC="gcc -fcommon" "$DEFCONFIG"
+
+      - name: Build
+        run: |
+          set -o pipefail
+          make O=out $KMAKE HOSTCC="gcc -fcommon" -j"$(nproc)" 2>&1 | tee build.log
+
+      - name: Collect
+        run: |
+          mkdir -p dist
+          for f in zImage-dtb zImage; do
+            if [ -f "out/arch/arm/boot/$f" ]; then cp "out/arch/arm/boot/$f" dist/; fi
+          done
+          ls dist/zImage* >/dev/null
+          cp out/.config dist/config
+          cp out/System.map dist/
+          cp build.log dist/
+          strings out/vmlinux | grep -m1 '^Linux version' | tee dist/BUILD_INFO.txt
+          echo "commit ${GITHUB_SHA}" >> dist/BUILD_INFO.txt
+          sha256sum dist/* | tee -a dist/BUILD_INFO.txt
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ac8227l-kernel-${{ github.sha }}
+          path: dist/
+          retention-days: 30
+
+      - name: Prerelease of the branch (latest-<branch>)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BRANCH: ${{ github.ref_name }}
+        run: |
+          TAG="latest-$BRANCH"
+          NAME="r${GITHUB_RUN_NUMBER}-${GITHUB_SHA::9}"
+          printf 'version=%s\nbranch=%s\ncommit=%s\nrun=%s\ndate=%s\n' "$NAME" "$BRANCH" "$GITHUB_SHA" \
+            "$GITHUB_RUN_NUMBER" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > dist/release.txt
+          {
+            echo "AC8227L kernel, branch \`$BRANCH\`, build $GITHUB_RUN_NUMBER (commit ${GITHUB_SHA::9}): $(git log -1 --pretty=%s)"
+            echo
+            echo "Build check only: this kernel does not boot on AC8227L units yet. Do not flash it."
+            echo
+            echo "- \`zImage\`: kernel (mt8127_defconfig)"
+            echo "- \`config\`, \`System.map\`, \`build.log\`, \`BUILD_INFO.txt\`"
+          } > notes.md
+          git tag -f "$TAG" "$GITHUB_SHA"
+          git push -f origin "refs/tags/$TAG"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release edit "$TAG" --title "Kernel $BRANCH $NAME" --notes-file notes.md --prerelease=true
+          else
+            gh release create "$TAG" --title "Kernel $BRANCH $NAME" --notes-file notes.md --prerelease=true --verify-tag
+          fi
+          gh release upload "$TAG" dist/* --clobber
+
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: build-log-${{ github.sha }}
+          path: build.log
+          retention-days: 7

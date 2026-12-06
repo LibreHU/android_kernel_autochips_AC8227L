@@ -28,8 +28,9 @@ Goshin 3.18.19, f-izzo 3.10.54, Lenovo TB3-710F 3.10.108.
 
 ## What is not in this tree
 
-The stock kernel is **Linux 3.18.22** (GCC 4.8, built February 2020). It is Autochips'
-own MediaTek ALPS 3.18 tree. Its device tree renames every MT8127 block to
+Recent stock kernels are **Linux 3.18.79+** (Linaro GCC 6.3.1, built November 2025);
+older units ran 3.18.22 (GCC 4.8, February 2020). Both are Autochips' own MediaTek ALPS
+3.18 tree, booted with a device tree. This 3.10 tree has no device tree for the MT8127. Its device tree renames every MT8127 block to
 `mediatek,ac8227l-*` and adds Autochips drivers that no public tree has:
 
 - `atc,metazone`, `atc,metazone-mem` (config store)
@@ -38,7 +39,9 @@ own MediaTek ALPS 3.18 tree. Its device tree renames every MT8127 block to
 - `autochips,dualarm-dev` (second ARM core), `autochips,tda7729`, `autochips,xyaudio37xx` (audio)
 - LVDS / TVE display outputs (`mediatek,ac8227l-disp-lvds`, `-disp-tve`)
 
-These have to be ported or written. The stock device tree cannot be used as is
+These have to be ported or written. The 4.9 versions of most of them (dualarm, metazone,
+backcar, tvd, avin, de-interlacer, noise reduction, write channel) are in
+https://github.com/LibreHU/android_kernel_autochips_ac8257_4.9 (`drivers/misc/autochips/`). The stock device tree cannot be used as is
 with this kernel (different compatibles).
 
 ## License
