@@ -21,6 +21,9 @@ The previous base, the Amazon MT8127 kernel 3.10.96 with its CI, is kept on the 
 
 Details and the part-by-part comparison with the stock kernel: [LIBREHU.md](LIBREHU.md).
 
+Documentation (French): [docs/README.md](docs/README.md): build, status, how the tree was put together, stock
+firmware analysis (boot.img, mounts, device tree), MCU protocol, porting plan from the AC8257 tree.
+
 ## Looked at, not kept as main
 
 | Tree | Kernel | Reason |

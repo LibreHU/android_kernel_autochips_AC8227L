@@ -1,0 +1,31 @@
+# Noyau AC8227L LibreHU (branche `main`, MediaTek ALPS 3.18.79)
+
+Documentation du noyau de travail des autoradios à **Autochips AC8227L** (dérivé du MediaTek MT8127 : 4 × Cortex-A7,
+ARMv7 32 bits, GPU Mali-450 MP4). Le stock tourne sous Android 8.1 avec un noyau ALPS **3.18.79** à device tree.
+
+**État : ne démarre pas encore sur une unité. Ne pas flasher.**
+
+| Document | Contenu |
+|---|---|
+| [BUILD.md](BUILD.md) | compiler (CI, en local), chaîne de compilation, sorties |
+| [STATUS.md](STATUS.md) | ce qui compile, ce qui est désactivé ou remplacé par des stubs, prochaines étapes |
+| [TREE.md](TREE.md) | comment l'arbre est assemblé (obraxys + plateforme MT8127 d'Iscle), corrections déjà faites |
+| [STOCK.md](STOCK.md) | analyse du firmware stock V1.1.80R6 : boot.img, ramdisk, montage, device tree, config, modules |
+| [MCU.md](MCU.md) | MCU des unités AC8227L (JCCM10 / JCCM20 / JCMM30, JCST_8229E2) : protocole, commandes |
+| [PORTING.md](PORTING.md) | ce qu'on reprend du dépôt AC8257 (pilotes Autochips, Jancar, boot menu, CI) et dans quel ordre |
+| [../README.md](../README.md) | présentation, origines, branches |
+| [../LIBREHU.md](../LIBREHU.md) | notes LibreHU (assemblage, référence stock) |
+
+## Branches
+| Branche | Rôle |
+|---|---|
+| `main` | **branche de travail**, seule compilée par la CI : ALPS 3.18.79 + plateforme MT8127 |
+| `mt8127-3.10.96` | ancienne base (noyau Amazon MT8127 3.10.96, sans device tree) et sa CI, gardée pour mémoire |
+
+On travaille sur `main`. Une branche seulement pour un essai en parallèle ou une autre version du noyau.
+
+## Règles
+- Rien n'est écrit sous dm-verity ; vbmeta n'est jamais désactivé automatiquement (le stock AC8227L n'a pas de
+  dm-verity sur system / vendor, voir [STOCK.md](STOCK.md)).
+- SP Flash Tool : jamais « Format All » ni « Firmware Upgrade ».
+- Ne pas publier ses propres partitions `nvram`, `nvdata`, `proinfo`, `persist`, `metazone`, `secro`, ni de journaux.
