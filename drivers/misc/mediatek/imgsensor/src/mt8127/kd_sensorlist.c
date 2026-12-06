@@ -1564,6 +1564,7 @@ inline static int adopt_CAMERA_HW_Close(void)
     return 0;
 }	/* adopt_CAMERA_HW_Close() */
 /* DTS2016121315044 ywx429347 20161213 begin */
+#ifdef KDIMGSENSORIOC_X_SET_HARDWARE_INFO
 static  int kdSensorSetHardwareInfo(sensor_version *pbuf)
 {
     int ret  = 0;
@@ -1586,6 +1587,7 @@ static  int kdSensorSetHardwareInfo(sensor_version *pbuf)
      }
     return ret;
 }
+#endif /* KDIMGSENSORIOC_X_SET_HARDWARE_INFO */
 /* DTS2016121315044 ywx429347 20161213 end */
 
 
@@ -1673,9 +1675,11 @@ static long CAMERA_HW_Ioctl(
         case KDIMGSENSORIOC_X_SET_SHUTTER_GAIN_WAIT_DONE:
             i4RetValue = kdSensorSetExpGainWaitDone((int*)pBuff);
             break;
+#ifdef KDIMGSENSORIOC_X_SET_HARDWARE_INFO
         case KDIMGSENSORIOC_X_SET_HARDWARE_INFO:
             i4RetValue = kdSensorSetHardwareInfo((sensor_version*)pBuff);
             break;
+#endif /* KDIMGSENSORIOC_X_SET_HARDWARE_INFO */
 /* DTS2016121315044 ywx429347 20161213 end*/
 		    
     	default :
