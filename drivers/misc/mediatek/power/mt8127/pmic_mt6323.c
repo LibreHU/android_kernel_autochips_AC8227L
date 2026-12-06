@@ -1537,7 +1537,6 @@ static int pmic_mt6323_probe(struct platform_device *dev)
 {
 	u32 ret_val = 0;
 	struct mt6323_chip_priv *chip;
-	struct mt6323_chip *mt6323 = dev_get_drvdata(dev->dev.parent);
 
 	/* get PMIC CID */
 	ret_val = upmu_get_cid();
@@ -1553,14 +1552,17 @@ static int pmic_mt6323_probe(struct platform_device *dev)
 	pmic_charger_watchdog_enable(false);
 
 	chip->dev = &dev->dev;
-	mt6323->irq = platform_get_irq(dev, 0);
+	chip->irq = platform_get_irq(dev, 0);
 
-	if (mt6323->irq <= 0) {
-		dev_err(&dev->dev, "failed to get irq: %d\n", mt6323->irq);
-		return -EINVAL;
+	if (chip->irq <= 0) {
+		int irq_err = chip->irq;
+
+		dev_err(&dev->dev, "failed to get irq: %d\n", irq_err);
+		kfree(chip);
+		return irq_err ? irq_err : -EINVAL;
 	}
-	chip->irq = mt6323->irq; /* hw irq of EINT */
-	chip->irq_hw_id = (int)irqd_to_hwirq(irq_get_irq_data(mt6323->irq)); /* EINT num */
+	/* hw irq of EINT */
+	chip->irq_hw_id = (int)irqd_to_hwirq(irq_get_irq_data(chip->irq));
 
 	chip->num_int = MT6323_IRQ_NR;
 	chip->int_con[0] = INT_CON0;
