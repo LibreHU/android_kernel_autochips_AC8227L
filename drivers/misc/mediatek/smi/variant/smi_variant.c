@@ -676,6 +676,12 @@ int smi_common_init(void)
 {
 	int i;
 
+	/* The platform probe may not have matched before this late initcall. */
+	if (!smi_data || !smi_data->smi_priv || !smi_data->smi_priv->init_setting) {
+		pr_warn("[SMI] platform variant unavailable; skipping common initialization\n");
+		return -ENODEV;
+	}
+
 	for (i = 0; i <= smi_data->larb_nr; i++) {
 		pLarbRegBackUp[i] = kmalloc(LARB_BACKUP_REG_SIZE, GFP_KERNEL | __GFP_ZERO);
 		if (pLarbRegBackUp[i] == NULL)
@@ -1344,9 +1350,7 @@ static int __init smi_init_late(void)
 	/*init clk/mtcmos should be late while ccf */
 	SMIMSG("smi_init_late-\n");
 
-	smi_common_init();
-
-	return 0;
+	return smi_common_init();
 }
 
 static void smi_dumpCommonDebugMsg(void)
