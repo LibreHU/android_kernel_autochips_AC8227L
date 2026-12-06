@@ -39,4 +39,5 @@ Rien n'est testé sur une unité. Ce tableau suit la compilation.
 ## Manque encore (par rapport au stock)
 Pilotes Autochips (ARM2, metazone, recul, TVD / AV-in, désentrelaceur, réduction de bruit, write channel, TVE,
 chemin LVDS), Jancar (`gpios`, `ir_tv`, `mfi_encrypt`), panneau `CPT_1024_LVDS`, codec TDA7729, device tree AC8227L
-(compatibles `mediatek,ac8227l-*`), connectivité hors arbre. Détail : [STOCK.md](STOCK.md), plan : [PORTING.md](PORTING.md).
+(compatibles `mediatek,ac8227l-*`), connectivité hors arbre. Tableau complet, fichier par fichier : [MISSING.md](MISSING.md) ; détail : [STOCK.md](STOCK.md) ; plan :
+[PORTING.md](PORTING.md).
