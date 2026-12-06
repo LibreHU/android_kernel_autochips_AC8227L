@@ -3286,7 +3286,7 @@ static struct mmc_blk_data *mmc_blk_alloc(struct mmc_card *card)
 	sector_t size;
 	struct mmc_blk_data *md;
 
-#if  defined(CONFIG_ARCH_MT8127) && defined(CONFIG_MTK_EMMC_SUPPORT)
+#if  defined(CONFIG_ARCH_MT8127) && defined(CONFIG_MTK_EMMC_SUPPORT) && !defined(CONFIG_MTK_GPT_SCHEME_SUPPORT)
 	unsigned int l_reserve;
 	struct storage_info s_info = {0};
 #endif
