@@ -16,7 +16,8 @@
 DEFINE_SEMAPHORE(emi_bwl_sem);
 
 void __iomem *DRAMC_BASE_ADDR = NULL;
-void __iomem *EMI_BASE_ADDR = NULL;
+/* Also defined by emi_mpu (mt8127/emi_mpu.c); weak here so the two can be built together */
+void __iomem *EMI_BASE_ADDR __weak;
 
 
 
