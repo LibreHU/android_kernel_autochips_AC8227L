@@ -933,8 +933,11 @@ static int mtk_smi_common_get(struct device *smidev, bool pm)
 
 	if (pm) {
 		ret = pm_runtime_get_sync(smidev);
-		if (ret < 0)
+		if (ret < 0) {
+			/* get_sync increments usage_count even when resume fails. */
+			pm_runtime_put_noidle(smidev);
 			return ret;
+		}
 	}
 
 	ret = clk_prepare_enable(smipriv->clk_apb);
@@ -978,8 +981,11 @@ static int _mtk_smi_larb_get(struct device *larbdev, bool pm)
 
 	if (pm) {
 		ret = pm_runtime_get_sync(larbdev);
-		if (ret < 0)
+		if (ret < 0) {
+			/* Balance this failed get before releasing the common device. */
+			pm_runtime_put_noidle(larbdev);
 			goto err_put_smicommon;
+		}
 	}
 
 	ret = clk_prepare_enable(larbpriv->clk_apb);
