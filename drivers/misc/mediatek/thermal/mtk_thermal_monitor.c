@@ -2030,6 +2030,7 @@ int tc1, int tc2, int passive_delay, int polling_delay) {
 	struct thermal_zone_device *tz = NULL;
 	struct mtk_thermal_tz_data *tzdata = NULL;
 	int tzidx;
+	int ret;
 
 	THRML_LOG("%s tz: %s trips: %d passive_delay: %d polling_delay: %d\n", __func__, type,
 		  trips, passive_delay, polling_delay);
@@ -2063,6 +2064,12 @@ int tc1, int tc2, int passive_delay, int polling_delay) {
 					  (void *)tzdata, &mtk_thermal_wrapper_dev_ops,	/* /< use wrapper ops. */
 					  NULL,	/* /< tzp */
 					  passive_delay, polling_delay);
+	if (IS_ERR_OR_NULL(tz)) {
+		ret = IS_ERR(tz) ? PTR_ERR(tz) : -ENOMEM;
+		mutex_destroy(&tzdata->ma_lock);
+		kfree(tzdata);
+		return ERR_PTR(ret);
+	}
 
 	tzidx = mtk_thermal_get_tz_idx(type);
 
