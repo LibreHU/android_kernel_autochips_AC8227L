@@ -2,8 +2,8 @@ name: Build AC8227L kernel
 
 # Builds main (MediaTek ALPS 3.18.79 + MT8127 platform) with ac8227l_defconfig and the AOSP GCC 4.9 ARM
 # toolchain, the compiler MediaTek ALPS O1 uses for 32-bit kernels.
-# Output: zImage-dtb, .config, System.map and the build log, as artifacts and in the latest-<branch> prerelease.
-# No boot image is packed: the kernel does not boot on AC8227L units yet (README.md).
+# Output: zImage-dtb, .config, System.map and the build log, as artifacts and in the latest-<branch> prerelease,
+# plus boot images packed with the stock V1.1.80R6 ramdisks (tools/ac8227l): untested, the kernel does not boot yet.
 
 on:
   push:
@@ -86,6 +86,19 @@ jobs:
           cp build.log dist/
           strings out/vmlinux | grep -m1 '^Linux version' | tee dist/BUILD_INFO.txt
           echo "commit ${GITHUB_SHA}" >> dist/BUILD_INFO.txt
+
+      - name: Boot images (stock V1.1.80R6 ramdisks)
+        run: |
+          K=out/arch/arm/boot/zImage-dtb
+          [ -f "$K" ] || K=out/arch/arm/boot/zImage
+          ST=tools/ac8227l/stock
+          # Header v0 like the stock boot.img (tools/ac8227l/mkbootimg.py); boot and recovery partitions are 16 MiB
+          # boot partition: this kernel + the stock Android ramdisk
+          python3 tools/ac8227l/mkbootimg.py "$K" $ST/boot_ramdisk_v1.1.80r6.cpio.gz dist/boot_ac8227l.img --size 16777216
+          # recovery partition, for testing: same image, so a crash ends with a normal boot on the stock kernel
+          cp dist/boot_ac8227l.img dist/recovery_test_ac8227l.img
+          # recovery partition: this kernel + the stock recovery ramdisk (stock recovery UI)
+          python3 tools/ac8227l/mkbootimg.py "$K" $ST/recovery_ramdisk_v1.1.80r6.cpio.gz dist/recovery_ac8227l.img --size 16777216
           sha256sum dist/* | tee -a dist/BUILD_INFO.txt
 
       - uses: actions/upload-artifact@v4
@@ -106,9 +119,13 @@ jobs:
           {
             echo "AC8227L kernel, branch \`$BRANCH\`, build $GITHUB_RUN_NUMBER (commit ${GITHUB_SHA::9}): $(git log -1 --pretty=%s)"
             echo
-            echo "Build check only: this kernel does not boot on AC8227L units yet. Do not flash it."
+            echo "Not tested: this kernel does not boot on AC8227L units yet. Do not flash it."
+            echo "Stock boot images end with a 256-byte signature that these images do not have: a locked LK refuses them."
             echo
             echo "- \`zImage-dtb\`: kernel with the device tree appended ($DEFCONFIG)"
+            echo "- \`boot_ac8227l.img\`: boot partition (16 MiB), this kernel + stock Android ramdisk"
+            echo "- \`recovery_test_ac8227l.img\`: the same, for the recovery partition (a crash ends with a normal stock boot)"
+            echo "- \`recovery_ac8227l.img\`: recovery partition, this kernel + stock recovery ramdisk"
             echo "- \`config\`, \`System.map\`, \`build.log\`, \`BUILD_INFO.txt\`"
           } > notes.md
           git tag -f "$TAG" "$GITHUB_SHA"
