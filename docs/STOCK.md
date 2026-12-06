@@ -60,3 +60,7 @@ Le DT stock renomme chaque bloc MT8127 en `mediatek,ac8227l-*` et ajoute : `atc,
 mémoire réservée (ARM2 en `0x90000000`, write channel `0x90200000`, réduction de bruit `0x91A00000`, metazone
 `0x91E00000`…). Nœud `gpio_ioctl` (`mediatek,ac8227l-gpio-ioctl`, entrées `ac8227l_pin_N`), recul sur le GPIO 43 actif
 bas. Surcouche ODMDTBO : processeur audio BD37534 sur `i2c0` en `0x40`, tactile, puce MFi, touches, fstab.
+
+## LK
+Voir [LK.md](LK.md) : en-tête `KERNEL` facultatif, ODMDTBO obligatoire sans erreur, démarrage vérifié, compteur
+MetaZone `0x101A2` qui envoie en recovery après 5 démarrages, mise à jour par clé USB.

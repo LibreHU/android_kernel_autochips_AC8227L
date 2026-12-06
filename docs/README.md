@@ -11,6 +11,7 @@ ARMv7 32 bits, GPU Mali-450 MP4). Le stock tourne sous Android 8.1 avec un noyau
 | [STATUS.md](STATUS.md) | ce qui compile, ce qui est désactivé ou remplacé par des stubs, prochaines étapes |
 | [TREE.md](TREE.md) | comment l'arbre est assemblé (obraxys + plateforme MT8127 d'Iscle), corrections déjà faites |
 | [STOCK.md](STOCK.md) | analyse du firmware stock V1.1.80R6 : boot.img, ramdisk, montage, device tree, config, modules |
+| [LK.md](LK.md) | bootloader LK stock : chargement du boot.img, ODMDTBO, démarrage vérifié, compteur vers le recovery, mise à jour USB |
 | [CAMERA.md](CAMERA.md) | caméra de recul : décodeur TP9950 / TP9951, pilote `tp9950_yuv`, vérification, interfaces |
 | [MCU.md](MCU.md) | MCU des unités AC8227L (JCCM10 / JCCM20 / JCMM30, JCST_8229E2) : protocole, commandes |
 | [PORTING.md](PORTING.md) | ce qu'on reprend du dépôt AC8257 (pilotes Autochips, Jancar, boot menu, CI) et dans quel ordre |

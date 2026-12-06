@@ -1,0 +1,91 @@
+# LK stock AC8227L (`lk.img`, firmware V1.1.80R6)
+
+Ce que fait le bootloader LK du stock, lu par analyse statique de `lk.img` (paquet ACUPG V1.1.80R6). Le fichier
+lui-même, son désassemblage et la partition `secro` ne sont pas dans ce dépôt. Rien n'a encore été testé sur une
+unité : ce sont des déductions du code.
+
+## Format
+| Champ | Valeur |
+|---|---|
+| En-tête | MediaTek 0x200 octets (magic `0x58881688`, nom `lk`) |
+| Taille utile | 355 304 octets |
+| Adresse de chargement | `0x81E00000` |
+| Code | Thumb-2, position-indépendant |
+
+## Chargement du boot.img
+- Le LK accepte le noyau **avec ou sans** l'en-tête MediaTek `KERNEL` de 512 octets (le stock en a un, nos images CI
+  non : les deux marchent).
+- Le DTB est celui **ajouté au zImage** (`zImage-dtb`).
+- La surcouche **ODMDTBO** est appliquée par-dessus. Si la partition ne se charge pas, le démarrage continue. Si
+  l'application échoue (un label de `__symbols__` absent du DTB, par exemple), le LK s'arrête sur un `ASSERT`
+  (`mt_boot.c`) : **écran figé, pas de noyau lancé**. Le DTB de `main` contient les 25 labels utilisés par l'ODMDTBO
+  stock, dont `fstab` et `odm` (commit `f2dc55d`).
+
+## Ligne de commande ajoutée par le LK
+- Toujours : `androidboot.selinux=permissive` et `androidboot.veritymode=disabled` (ajout sans condition).
+- Écran : `lcm=…`, `fps=`, `vram=`, `display_bit=`, `lcm_index=`, `bus_width=`.
+- Divers : `androidboot.verifiedbootstate=`, `androidboot.serialno=`, `boot_reason=`, `usb0` / `usb1` / `otg`,
+  `printk.disable_uart`, `bootprof.*`.
+
+`androidboot.selinux=permissive` n'est lu par `init` que sur une ROM `userdebug` / `eng`
+(`ALLOW_PERMISSIVE_SELINUX`) ; une ROM `user` reste en enforcing.
+Source : AOSP oreo-mr1-release, [`init/Android.mk`](https://android.googlesource.com/platform/system/core/+/refs/heads/oreo-mr1-release/init/Android.mk)
+(`ALLOW_PERMISSIVE_SELINUX=1` seulement pour `userdebug eng`) et
+[`init/init.cpp`](https://android.googlesource.com/platform/system/core/+/refs/heads/oreo-mr1-release/init/init.cpp)
+(`selinux_is_enforcing()`).
+
+## Démarrage vérifié
+| État | Effet |
+|---|---|
+| vert (0) | démarrage normal |
+| orange (1) | bootloader déverrouillé : avertissement 5 s, puis démarrage |
+| jaune (2) | clé utilisateur : avertissement, puis démarrage |
+| rouge (3) | vérification échouée : **pas de démarrage** |
+
+- La vérification de `boot` / `recovery` dépend d'une politique lue dans la partition `secro` (valeurs par défaut si
+  `secro` est invalide).
+- Sur une unité **verrouillée** dont la politique demande la vérification, un boot.img non signé serait refusé
+  (rouge). Sur une unité **déverrouillée** : orange, ça démarre.
+- L'état réel des unités n'est pas connu. À vérifier sur une unité stock avant le premier essai :
+
+```bash
+adb shell getprop ro.boot.verifiedbootstate
+```
+```bash
+adb shell getprop ro.boot.flash.locked
+```
+```bash
+adb shell cat /proc/cmdline
+```
+
+## Choix du mode de démarrage
+- Menu texte « Select Boot Mode » (Recovery / Fastboot / Normal) avec Volume + / Volume − (touches `kpd`).
+- Retour en fastboot demandé par un drapeau RTC (`reboot bootloader`).
+- Mode usine (`FACTORY`) refusé.
+- **Compteur de démarrages vers le recovery** : à chaque démarrage, le LK lit l'index MetaZone `0x101A2`
+  (`INTO_RECOVERY_COUNT_INDEX`), l'augmente de 1 et l'écrit. **Au-delà de 4, il démarre le recovery.** Sous le
+  stock, Android remet ce compteur à 0 une fois démarré (ivi-settings). Conséquence pour une ROM LibreHU / LineageOS :
+  **elle doit remettre `0x101A2` à 0 après chaque démarrage réussi**, sinon l'unité part en recovery au 6e démarrage
+  et y reste. À confirmer sur une unité (lire `0x101A2` sous le stock, avant et après démarrage).
+
+## Fastboot
+Commandes reconnues : `oem unlock` / `oem lock`, `flashing unlock` / `flashing lock` / `flashing get_unlock_ability`,
+`oem p2u`, `oem reboot-recovery`, `oem key`, `oem lks`, `oem dump_emmc`, `oem test_mmc`, `oem get_ext_csd`,
+`oem dump_regs`.
+
+`flashing unlock` demande `unlock_allowed` (lu dans la partition `frp`, réglé par « Déverrouillage OEM » dans les
+options développeur) puis une confirmation par Volume +. **Déverrouiller efface les données.**
+
+## Mise à jour par clé USB depuis le LK
+Le LK a son propre programme de mise à jour (`[UPG]`), sans Android ni PC :
+
+- Déclenchement : index MetaZone `0x101F2` = 1 (demande d'Android), ou une condition matérielle au démarrage (GPIO
+  `0x1F` et écran tactile appuyé : « touch pannel is active for upg »). La façon exacte de le déclencher à la main
+  n'est pas encore confirmée.
+- Fichiers cherchés sur les clés USB (`udisk0` à `udisk4`) : `jac.upd` ou `jac.o2m.upd`, plus
+  `AC8227L_Android_scatter.txt`.
+- Écrit les partitions marquées `is_upgradable` dans le scatter (images creuses acceptées), et aussi le preloader, la
+  GPT et `metazone.bin` (mise à jour complète ou partielle).
+- **Aucune vérification de signature trouvée** dans ce chemin (pas d'appel aux fonctions de vérification, pas de
+  hachage). C'est une piste pour réparer une unité sans PC, mais elle écrit le preloader et la GPT : une erreur de
+  fichier peut rendre l'unité irrécupérable sans SP Flash Tool. Ne pas tester sans plan de secours.
