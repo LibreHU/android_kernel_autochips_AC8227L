@@ -68,7 +68,9 @@ struct cpu_load_data {
 };
 
 static DEFINE_PER_CPU(struct cpu_load_data, cpuload);
+#ifdef CONFIG_CPU_FREQ
 static DEFINE_PER_CPU(struct cpufreq_policy, cpupolicy);
+#endif
 
 #ifdef CONFIG_CPU_FREQ
 #include <linux/cpufreq.h>
@@ -160,9 +162,12 @@ static int update_average_load(unsigned int freq, unsigned int cpu)
 	else
 		cur_load = 0;
 
-	/* Calculate the scaled load across CPU */
+	/* Scaled load is unavailable without a valid cpufreq policy. */
 	if (cpu_online(cpu)) {
-		load_at_max_freq_abs = (cur_load * freq) / pcpu->policy_max;
+		if (freq && pcpu->policy_max)
+			load_at_max_freq_abs = (cur_load * freq) / pcpu->policy_max;
+		else
+			load_at_max_freq_abs = 0;
 		load_at_max_freq_rel = cur_load;
 	} else {
 		load_at_max_freq_abs = 0;
@@ -475,7 +480,9 @@ static int cpu_hotplug_handler(struct notifier_block *nb,
 	unsigned int cpu = (unsigned long)data;
 	struct cpu_load_data *this_cpu = &per_cpu(cpuload, cpu);
 	unsigned long flags;
+#ifdef CONFIG_CPU_FREQ
 	unsigned int i;
+#endif
 
 	if (rq_info.init != 1)
 		return NOTIFY_OK;
@@ -484,13 +491,26 @@ static int cpu_hotplug_handler(struct notifier_block *nb,
 	case CPU_ONLINE:
 		if (!this_cpu->cur_freq)
 			this_cpu->cur_freq = cpufreq_quick_get(cpu);
+#ifdef CONFIG_CPU_FREQ
 		for_each_cpu(i, cpu_online_mask) {
 			struct cpu_load_data *cld = &per_cpu(cpuload, i);
-			struct cpufreq_policy *cpu_policy  = &per_cpu(cpupolicy, i);
+			struct cpufreq_policy *cpu_policy = &per_cpu(cpupolicy, i);
+			int policy_ret;
 
-			cpufreq_get_policy(cpu_policy, i);
-			cpumask_copy(cld->related_cpus, cpu_policy->cpus);
+			memset(cpu_policy, 0, sizeof(*cpu_policy));
+			policy_ret = cpufreq_get_policy(cpu_policy, i);
+			spin_lock_irqsave(&cld->cpu_load_lock, flags);
+			if (!policy_ret && cpu_policy->cpuinfo.max_freq) {
+				cld->policy_max = cpu_policy->cpuinfo.max_freq;
+				cpumask_copy(cld->related_cpus, cpu_policy->cpus);
+			} else {
+				cld->cur_freq = 0;
+				cld->policy_max = 0;
+				cpumask_clear(cld->related_cpus);
+			}
+			spin_unlock_irqrestore(&cld->cpu_load_lock, flags);
 		}
+#endif /* CONFIG_CPU_FREQ */
 		/* cpu_online()=0 here, count cpu offline period as idle */
 		spin_lock_irqsave(&this_cpu->cpu_load_lock, flags);
 		update_average_load(0, cpu);
@@ -795,13 +815,17 @@ static int __init rq_stats_init(void)
 	for_each_possible_cpu(i) {
 		struct cpu_load_data *pcpu = &per_cpu(cpuload, i);
 		spin_lock_init(&pcpu->cpu_load_lock);
-		pcpu->cur_freq = pcpu->policy_max = 1;
+		pcpu->cur_freq = pcpu->policy_max = 0;
+		cpumask_clear(pcpu->related_cpus);
 #ifdef CONFIG_CPU_FREQ
-		cpufreq_get_policy(cpu_policy, i);
-		pcpu->policy_max = cpu_policy->cpuinfo.max_freq;
-		if (cpu_online(i))
-			pcpu->cur_freq = cpufreq_quick_get(i);
-		cpumask_copy(pcpu->related_cpus, cpu_policy->cpus);
+		memset(cpu_policy, 0, sizeof(*cpu_policy));
+		if (!cpufreq_get_policy(cpu_policy, i) &&
+		    cpu_policy->cpuinfo.max_freq) {
+			pcpu->policy_max = cpu_policy->cpuinfo.max_freq;
+			if (cpu_online(i))
+				pcpu->cur_freq = cpufreq_quick_get(i);
+			cpumask_copy(pcpu->related_cpus, cpu_policy->cpus);
+		}
 #endif /* CONFIG_CPU_FREQ */
 		if (!cpufreq_variant)
 			pcpu->cur_freq = pcpu->policy_max;
