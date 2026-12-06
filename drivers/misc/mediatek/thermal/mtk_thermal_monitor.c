@@ -1814,6 +1814,10 @@ static int mtk_thermal_wrapper_get_temp
 			ret = ops->get_temp(thermal, &raw_temp);
 	}
 #endif
+	if (ret) {
+		THRML_ERROR_LOG("[.get_temp] tz: %s sample unavailable: %d\n", thermal->type, ret);
+		return ret;
+	}
 
 	nTemperature = (int)raw_temp;	/* /< Long cast to INT. */
 
