@@ -10,7 +10,7 @@ Rien n'est testé sur une unité. Ce tableau suit la compilation.
 | `zImage-dtb` | OK : 5 878 678 octets, DTB ajouté `ac8227l_dtbo` ; `Linux version 3.18.79-g34a65672 (dokt@librehu) (gcc version 4.9.x 20150123 (prerelease))` |
 | Images boot / recovery de test | `9478c2e` : `boot_ac8227l.img`, `recovery_test_ac8227l.img`, `recovery_ac8227l.img` (ramdisks stock, [BUILD.md](BUILD.md)) |
 | Boot menu | à faire ([PORTING.md](PORTING.md)) |
-| Caméra de recul TP9950 / TP9951 (`tp9950_yuv`, `MTK_IMGSENSOR`) | ajoutée, attend la CI ([CAMERA.md](CAMERA.md)) |
+| Caméra de recul TP9950 / TP9951 (`tp9950_yuv`, `MTK_IMGSENSOR`) | compilée sans avertissement (CI build 10, `25dd8ac`), pas essayée sur une unité ([CAMERA.md](CAMERA.md)) |
 | Démarrage sur une unité | pas essayé |
 
 ## Avant un premier essai

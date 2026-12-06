@@ -72,7 +72,7 @@ DWARF (noyau stock contre nos en-têtes compilés pour ARM) : `ACDK_SENSOR_INFO_
   pour les deux puces et chaque valeur MetaZone, toutes les fonctions d'init, `GetInfo` pour 5 scénarios, les
   112 `FeatureControl`, `Control`, `GetResolution`). Résultat : 0 différence (écritures, lectures, délais,
   variables globales, structures rendues).
-- Pas compilé dans le noyau tant que la CI n'est pas passée (voir [STATUS.md](STATUS.md)).
+- Compilé par la CI sans avertissement (build 10, commit `25dd8ac`, 06/12/2026). Pas encore essayé sur une unité.
 
 ## Différences voulues avec le stock
 
@@ -85,7 +85,7 @@ DWARF (noyau stock contre nos en-têtes compilés pour ARM) : `ACDK_SENSOR_INFO_
 
 ## Reste à faire
 
-- Compiler (CI) puis essayer sur une unité : `dmesg | grep TP9950`, `cat /proc/camera_resolution` caméra branchée.
+- Essayer sur une unité : `dmesg | grep TP9950`, `cat /proc/camera_resolution` caméra branchée.
 - Le flux vidéo passe par l'ISP / seninf MT8127 et la HAL caméra stock : rien de modifié ici, à vérifier sur
   l'unité.
 - Polarité du reset : le stock finit avec la broche reset basse ; reproduit tel quel.
