@@ -58,6 +58,8 @@ jobs:
       - name: Configure
         run: |
           arm-linux-androideabi-gcc --version | head -1
+          # The 3.10 Makefile does not create the O= directory
+          mkdir -p out
           make O=out $KMAKE HOSTCC="gcc -fcommon" "$DEFCONFIG"
 
       - name: Build
