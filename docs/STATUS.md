@@ -6,10 +6,22 @@ Rien n'est testé sur une unité. Ce tableau suit la compilation.
 |---|---|
 | Configuration (`ac8227l_defconfig`) | OK |
 | Compilation de tous les objets | OK depuis `226f727` |
-| Édition de liens de `vmlinux` | corrections dans `c8c3846` (CI en cours au moment de l'écriture) |
-| `zImage-dtb` | pas encore produit |
-| Images boot / recovery de test | à faire ([PORTING.md](PORTING.md)) |
+| Édition de liens de `vmlinux` | OK depuis `34a6567` (CI r8, 06/12/2026) |
+| `zImage-dtb` | OK : 5 878 678 octets, DTB ajouté `ac8227l_dtbo` ; `Linux version 3.18.79-g34a65672 (dokt@librehu) (gcc version 4.9.x 20150123 (prerelease))` |
+| Images boot / recovery de test | `9478c2e` : `boot_ac8227l.img`, `recovery_test_ac8227l.img`, `recovery_ac8227l.img` (ramdisks stock, [BUILD.md](BUILD.md)) |
+| Boot menu | à faire ([PORTING.md](PORTING.md)) |
 | Démarrage sur une unité | pas essayé |
+
+## Avant un premier essai
+- **Signature des images** : les boot.img / recovery.img stock finissent par 256 octets de signature (vérification
+  du LK MediaTek : chaînes `verified boot`, états green / yellow / orange / red). Nos images ne l'ont pas : un LK
+  verrouillé les refusera probablement. Vérifier d'abord l'état du LK (`fastboot getvar unlocked`, ou l'état
+  `orange` affiché au démarrage). La configuration de démarrage sécurisé est lue dans `SECRO`.
+- **Version** : `3.18.79-g34a65672` ; les modules stock de connectivité attendent `3.18.79+` (vermagic) : régler
+  `LOCALVERSION` avant de les charger.
+- **Device tree** : le DTB ajouté est le `ac8227l_dtbo.dts` d'Iscle (blocs `mediatek,mt8127-*`), pas le DT stock
+  (`mediatek,ac8227l-*`) ; le LK lui applique la surcouche ODMDTBO stock, dont les symboles (`i2c0`, `lcm`, `mmc0`…)
+  doivent exister.
 
 ## Options coupées dans `ac8227l_defconfig` (le stock les a)
 | Option | Raison | À faire |

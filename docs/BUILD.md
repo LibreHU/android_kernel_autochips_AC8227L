@@ -27,7 +27,16 @@ make O=out ARCH=arm SUBARCH=arm TARGET_ARCH=arm CROSS_COMPILE=arm-linux-androide
 `drvgen` : aucun fichier DWS n'est fourni, la liste générée est vide (sans effet). `scripts/multiple_dtbo.py` (image
 `odmdtbo.img`) tourne sous Python 2 et 3.
 
-## Images de démarrage (à venir)
-Comme sur l'AC8257 : `boot` (noyau + ramdisk stock), `boot` avec boot menu, image de recovery de test. Paramètres
-d'en-tête du boot.img stock (v0, page 2048, noyau `0x80008000`, ramdisk `0x84000000`, tags `0x86900000`) dans
-[STOCK.md](STOCK.md).
+## Images de démarrage
+`tools/ac8227l/mkbootimg.py` emballe le noyau comme le boot.img stock (en-tête v0, page 2048, noyau `0x80008000`,
+ramdisk `0x84000000`, tags `0x86900000`, `buildvariant=user`). Avec le noyau et le ramdisk stock, il redonne le
+boot.img et le recovery.img stock à l'octet près, sauf leur signature finale de 256 octets.
+
+| Image (16 Mio, taille des partitions du scatter stock) | Contenu | Partition |
+|---|---|---|
+| `boot_ac8227l.img` | ce noyau + ramdisk Android stock | `boot` |
+| `recovery_test_ac8227l.img` | la même image | `recovery` : un plantage finit par un démarrage normal sur le noyau stock |
+| `recovery_ac8227l.img` | ce noyau + ramdisk de recovery stock | `recovery` |
+
+Ramdisks : `tools/ac8227l/stock/` (V1.1.80R6, publiés avec l'accord du propriétaire du projet). Boot menu : à venir.
+Non testé ; voir les points à vérifier dans [STATUS.md](STATUS.md).
