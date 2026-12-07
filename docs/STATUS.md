@@ -29,11 +29,26 @@ Rien n'est testé sur une unité. Ce tableau suit la compilation.
   (`mediatek,ac8227l-*`) ; le LK lui applique la surcouche ODMDTBO stock, dont les symboles (`i2c0`, `lcm`, `mmc0`…)
   doivent exister.
 
+## Correctifs de Reo fusionnés (PR #1 à #13, 07/12/2026)
+Compilés ensemble avec `ac8227l_defconfig` et GCC 4.9 de la CI, sans avertissement dans les fichiers touchés ; pas
+essayés sur une unité, sauf la garde IDDIG et le nœud `adau1701` (banc de Reo, voir la PR #13).
+- MT6323 : l'IRQ reste dans l'état privé du pilote (#3). SMI : garde si la variante n'a pas été trouvée (#4),
+  compteur runtime PM équilibré en cas d'échec (#8). UART : `dump_uart_reg` lit le vrai tableau `mtk_uarts` (#5).
+- Thermique : erreurs de lecture remontées (#9), échec d'enregistrement d'une zone nettoyé (#10). `rq_stats` :
+  plus de lecture d'une politique cpufreq non initialisée ni de division par zéro sans cpufreq (#11).
+- USB : si l'état pinctrl `iddig_irq_init` manque (l'ODMDTBO stock V1.1.80R6 ne garde que les 3 états VBUS de
+  `usb0`), l'IRQ IDDIG n'est pas demandée au lieu d'un oops dans `pinctrl_select_state()` (#13).
+- DT : nœud `adau1701` (libellé visé par l'ODMDTBO d'une autre version du firmware stock ; absent de celle de la
+  V1.1.80R6), aucun pilote ne s'y attache (#13).
+- Divers : `aesbs-core.S` gardé entre deux builds (#1), en-tête videocodec (#6), modes de fichiers (#12),
+  `depmod.sh` avertit si depmod manque (#2, ramené à un avertissement comme l'amont `914b087`).
+- PR #7 fermée : même correctif déjà dans `main` (`25dd8ac`).
+
 ## Options coupées dans `ac8227l_defconfig` (le stock les a)
 | Option | Raison | À faire |
 |---|---|---|
 | `MTK_GPU_SUPPORT` (Mali-450) | en-têtes GED / Mali MT8127 absents (`mt_gpufreq.h`, `platform_pmm.h`) | colle Mali Utgard MT8127 |
-| `MTK_VIDEOCODEC_DRIVER` | `hal_types_private.h` inclut `stdio.h` | corriger l'en-tête |
+| `MTK_VIDEOCODEC_DRIVER` | en-tête corrigé (PR #6, plus de `stdio.h`) ; pilote pas encore essayé | réactiver et compiler |
 | `MTK_USBFSH` | `musbfsh_core.h` absent | USB 1.1 (port 2) |
 | `MTK_CONN_MD`, `MTK_CONN_LTE_IDC_SUPPORT` | pas de modem sur un autoradio (le stock les a aussi coupés) | rien |
 
