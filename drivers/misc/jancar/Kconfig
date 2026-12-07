@@ -1,0 +1,29 @@
+#
+# Jancar additions of the stock AC8227L kernel (V1.1.80R6, JCAC10003): same option names as the stock
+# configuration. Jancar did not publish these sources; the drivers here are rebuilt from the stock
+# kernel binary (debug information and disassembly).
+#
+menu "JANCAR Misc config"
+
+menuconfig JANCAR_SOLUTION
+	bool "Jancar solution"
+	default n
+	help
+	  Jancar additions to the AutoChips AC8227L kernel.
+
+if JANCAR_SOLUTION
+
+config JANCAR_GPIOS
+	bool "Jancar /dev/gpios_ioctl"
+	depends on OF_GPIO
+	default y
+	help
+	  GPIO access for the Jancar userspace: the "ac8227l_pin_N" pins of
+	  the "mediatek,ac8227l-gpio-ioctl" DT node, set high/low/input or
+	  read with ioctls 0x6b00-0x6b03. Also /proc/jancar/app_mute (mute
+	  pin 26) and the LED thread of pin 46 driven by metazone item
+	  0x101a3, as in the stock kernel.
+
+endif # JANCAR_SOLUTION
+
+endmenu
