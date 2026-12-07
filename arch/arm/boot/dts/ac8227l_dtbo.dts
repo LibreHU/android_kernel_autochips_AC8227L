@@ -101,6 +101,81 @@
 		reg-vproc-supply = <&mt6323_vproc_reg>;
 	};
 
+	/*
+	 * Pins of /dev/gpios_ioctl (drivers/misc/jancar/gpios): same list as the stock JCAC10003 DT
+	 * (read on the unit, /sys/firmware/devicetree/base/gpio_ioctl).
+	 */
+	gpio_ioctrl: gpio_ioctl {
+		compatible = "mediatek,ac8227l-gpio-ioctl";
+		ac8227l_pin_14 = <&pio 14 0>;
+		ac8227l_pin_15 = <&pio 15 0>;
+		ac8227l_pin_16 = <&pio 16 0>;
+		ac8227l_pin_17 = <&pio 17 0>;
+		ac8227l_pin_18 = <&pio 18 0>;
+		ac8227l_pin_20 = <&pio 20 0>;
+		ac8227l_pin_21 = <&pio 21 0>;
+		ac8227l_pin_22 = <&pio 22 0>;
+		ac8227l_pin_23 = <&pio 23 0>;
+		ac8227l_pin_24 = <&pio 24 0>;
+		ac8227l_pin_25 = <&pio 25 0>;
+		ac8227l_pin_26 = <&pio 26 0>;
+		ac8227l_pin_27 = <&pio 27 0>;
+		ac8227l_pin_28 = <&pio 28 0>;
+		ac8227l_pin_29 = <&pio 29 0>;
+		ac8227l_pin_30 = <&pio 30 0>;
+		ac8227l_pin_31 = <&pio 31 0>;
+		ac8227l_pin_32 = <&pio 32 0>;
+		ac8227l_pin_34 = <&pio 34 0>;
+		ac8227l_pin_35 = <&pio 35 0>;
+		ac8227l_pin_37 = <&pio 37 0>;
+		ac8227l_pin_38 = <&pio 38 0>;
+		ac8227l_pin_43 = <&pio 43 0>;
+		ac8227l_pin_44 = <&pio 44 0>;
+		ac8227l_pin_45 = <&pio 45 0>;
+		ac8227l_pin_46 = <&pio 46 0>;
+		ac8227l_pin_47 = <&pio 47 0>;
+		ac8227l_pin_49 = <&pio 49 0>;
+		ac8227l_pin_50 = <&pio 50 0>;
+		ac8227l_pin_51 = <&pio 51 0>;
+		ac8227l_pin_52 = <&pio 52 0>;
+		ac8227l_pin_53 = <&pio 53 0>;
+		ac8227l_pin_54 = <&pio 54 0>;
+		ac8227l_pin_55 = <&pio 55 0>;
+		ac8227l_pin_56 = <&pio 56 0>;
+		ac8227l_pin_59 = <&pio 59 0>;
+		ac8227l_pin_72 = <&pio 72 0>;
+		ac8227l_pin_73 = <&pio 73 0>;
+		ac8227l_pin_74 = <&pio 74 0>;
+		ac8227l_pin_75 = <&pio 75 0>;
+		ac8227l_pin_76 = <&pio 76 0>;
+		ac8227l_pin_77 = <&pio 77 0>;
+		ac8227l_pin_78 = <&pio 78 0>;
+		ac8227l_pin_83 = <&pio 83 0>;
+		ac8227l_pin_84 = <&pio 84 0>;
+		ac8227l_pin_85 = <&pio 85 0>;
+		ac8227l_pin_86 = <&pio 86 0>;
+		ac8227l_pin_87 = <&pio 87 0>;
+		ac8227l_pin_88 = <&pio 88 0>;
+		ac8227l_pin_89 = <&pio 89 0>;
+		ac8227l_pin_90 = <&pio 90 0>;
+		ac8227l_pin_107 = <&pio 107 0>;
+		ac8227l_pin_108 = <&pio 108 0>;
+		ac8227l_pin_109 = <&pio 109 0>;
+		ac8227l_pin_110 = <&pio 110 0>;
+		ac8227l_pin_111 = <&pio 111 0>;
+		ac8227l_pin_112 = <&pio 112 0>;
+		ac8227l_pin_113 = <&pio 113 0>;
+		ac8227l_pin_114 = <&pio 114 0>;
+		ac8227l_pin_115 = <&pio 115 0>;
+		ac8227l_pin_116 = <&pio 116 0>;
+		ac8227l_pin_117 = <&pio 117 0>;
+		ac8227l_pin_118 = <&pio 118 0>;
+		ac8227l_pin_119 = <&pio 119 0>;
+		ac8227l_pin_120 = <&pio 120 0>;
+		ac8227l_pin_142 = <&pio 142 0>;
+		status = "okay";
+	};
+
 	vibrator0:vibrator@0 {
 		compatible = "mediatek,vibrator";
 		vib_timer = <25>;
@@ -148,12 +223,9 @@
 	status = "okay";
 };
 
+/* No HDMI on the JCAC10003: disabled in the stock DT */
 &disp_hdmi {
-	pinctrl-names = "default", "hdmi_hpd";
-	pinctrl-0 = <&hdmi_pins_default>;
-	pinctrl-1 = <&hdmi_pins_hpd>;
-	hdmi_power_control = <&pio 27 0>;
-	status = "okay";
+	status = "disabled";
 };
 
 &flashlight {
@@ -307,8 +379,7 @@
 	bus-width = <4>;
 	max-frequency = <200000000>;
 	cap-sd-highspeed;
-	sd-uhs-sdr50;
-	sd-uhs-sdr104;
+	/* no sd-uhs-sdr50 / sd-uhs-sdr104: not in the stock DT */
 	cd-gpios = <&pio 28 0>;
 	vmmc-supply = <&mt6323_vmch_reg>;
 	vqmmc-supply = <&mt6323_vmc_reg>;
@@ -475,35 +546,55 @@
 	};
 
 /* USB GPIO start */
-	gpio35_mode2_drvvbus: drvvbus_init {
+	/*
+	 * Stock JCAC10003 (live DT, ODMDTBO applied by the LK): usb0 drives VBUS with GPIO45, usb1 with
+	 * GPIO38, both in GPIO mode; no IDDIG pin (the stock DT renames it "#iddig_gpio").
+	 */
+	usb0_drvvbus_init: drvvbus_init {
 		pins_cmd_dat {
-			pins = <MT8127_PIN_35_KPROW2__FUNC_DRV_VBUS>;
+			pins = <MT8127_PIN_45_EINT13__FUNC_GPIO45>;
 			slew-rate = <1>;
 			bias-pull-up = <00>;
 		};
 	};
 
-	gpio35_mode2_drvvbus_low: drvvbus_low {
+	usb0_drvvbus_low: drvvbus_low {
 		pins_cmd_dat {
-			pins = <MT8127_PIN_35_KPROW2__FUNC_DRV_VBUS>;
+			pins = <MT8127_PIN_45_EINT13__FUNC_GPIO45>;
 			slew-rate = <1>;
 			output-low;
 		};
 	};
 
-	gpio35_mode2_drvvbus_high: drvvbus_high {
+	usb0_drvvbus_high: drvvbus_high {
 		pins_cmd_dat {
-			pins = <MT8127_PIN_35_KPROW2__FUNC_DRV_VBUS>;
+			pins = <MT8127_PIN_45_EINT13__FUNC_GPIO45>;
 			slew-rate = <1>;
 			output-high;
 		};
 	};
 
-	gpio38_mode0_iddig: iddig_irq_init {
+	usb1_drvvbus_init: drvvbus1_init {
 		pins_cmd_dat {
 			pins = <MT8127_PIN_38_KPCOL2__FUNC_GPIO38>;
-			slew-rate = <0>;
+			slew-rate = <1>;
 			bias-pull-up = <00>;
+		};
+	};
+
+	usb1_drvvbus_low: drvvbus1_low {
+		pins_cmd_dat {
+			pins = <MT8127_PIN_38_KPCOL2__FUNC_GPIO38>;
+			slew-rate = <1>;
+			output-low;
+		};
+	};
+
+	usb1_drvvbus_high: drvvbus1_high {
+		pins_cmd_dat {
+			pins = <MT8127_PIN_38_KPCOL2__FUNC_GPIO38>;
+			slew-rate = <1>;
+			output-high;
 		};
 	};
 /* USB GPIO end */
@@ -737,18 +828,7 @@
 	};
 };
 
-&nfc {
-	pinctrl-names = "mtknfc", "ven_high", "ven_low", "rst_high", "rst_low", "eint_high", "eint_low", "irq_init";
-	pinctrl-0 = <&nfc_default>;
-	pinctrl-1 = <&nfc_ven_high>;
-	pinctrl-2 = <&nfc_ven_low>;
-	pinctrl-3 = <&nfc_rst_high>;
-	pinctrl-4 = <&nfc_rst_low>;
-	pinctrl-5 = <&nfc_eint_high>;
-	pinctrl-6 = <&nfc_eint_low>;
-	pinctrl-7 = <&nfc_irq_init>;
-	status = "okay";
-};
+/* No NFC on the JCAC10003: the stock DT keeps the bare template node */
 /* NFC end */
 
 &pwrap {
@@ -1013,12 +1093,19 @@
 
 &usb0 {
 	vusb-supply = <&mt6323_vusb_reg>;
-	pinctrl-names = "iddig_irq_init", "drvvbus_init", "drvvbus_low", "drvvbus_high";
-	pinctrl-0 = <&gpio38_mode0_iddig>;
-	pinctrl-1 = <&gpio35_mode2_drvvbus>;
-	pinctrl-2 = <&gpio35_mode2_drvvbus_low>;
-	pinctrl-3 = <&gpio35_mode2_drvvbus_high>;
-	iddig_gpio = <&pio 38 0>;
-	drvvbus_gpio = <&pio 35 0>;
+	pinctrl-names = "drvvbus_init", "drvvbus_low", "drvvbus_high";
+	pinctrl-0 = <&usb0_drvvbus_init>;
+	pinctrl-1 = <&usb0_drvvbus_low>;
+	pinctrl-2 = <&usb0_drvvbus_high>;
+	drvvbus_gpio = <&pio 45 0>;
+	status = "okay";
+};
+
+&usb1 {
+	pinctrl-names = "drvvbus_init", "drvvbus_low", "drvvbus_high";
+	pinctrl-0 = <&usb1_drvvbus_init>;
+	pinctrl-1 = <&usb1_drvvbus_low>;
+	pinctrl-2 = <&usb1_drvvbus_high>;
+	drvvbus_gpio = <&pio 38 0>;
 	status = "okay";
 };

@@ -533,7 +533,7 @@
 		};
 
 		dramc_nao: dramc_nao@1020e000 {
-			compatible = "mediatek,mt8127-dramc_nao";
+			compatible = "mediatek,mt8127-dramc_nao", "mediatek,dramc_nao";
 			reg = <0 0x1020e000 0 0x1000>;
 		};
 
@@ -590,7 +590,8 @@
 			clock-div = <1>;
 			clocks = <&pericfg CLK_PERI_UART0>, <&pericfg CLK_PERI_AP_DMA>;
 			clock-names = "uart0-main", "uart-apdma";
-			pinctrl-names = "uart0_gpio_default",
+			/* stock: "default", applied by the pinctrl core at probe */
+			pinctrl-names = "default",
 					"uart0_rx_set",
 					"uart0_rx_clear",
 					"uart0_tx_set",
@@ -689,11 +690,11 @@
 					"uart3_tx_clear";
 			/*< DTS2017010406947 xingbin/xwx427571 20170104 begin */
 			pinctrl-0 = <&uart3_gpio_def_cfg>;
-			//pinctrl-1 = <&uart3_rx_set_cfg>;
-			//pinctrl-2 = <&uart3_rx_clr_cfg>;
+			pinctrl-1 = <&uart3_rx_set_cfg>;	/* as the stock DT */
+			pinctrl-2 = <&uart3_rx_clr_cfg>;
 			pinctrl-3 = <&uart3_tx_set_cfg>;
 			pinctrl-4 = <&uart3_tx_clr_cfg>;
-			//rx_gpios = <&pio 16 0>;
+			rx_gpios = <&pio 16 0>;
 			tx_gpios = <&pio 17 0>;
 			status = "okay";
 			/*< DTS2017010406947 xingbin/xwx427571 20170104 end */
@@ -791,7 +792,7 @@
 		nfi: nfi@1100d000 {
 			compatible = "mediatek,mt8127-nfi";
 			reg = <0 0x1100d000 0 0x1000>;
-			interrupts = <GIC_SPI 56 IRQ_TYPE_LEVEL_LOW>;
+			interrupts = <GIC_SPI 96 IRQ_TYPE_LEVEL_LOW>;	/* stock AC8227L DT */
 			clocks = <&pericfg CLK_PERI_NFI>, <&pericfg CLK_PERI_NFI_ECC>,
 				 <&pericfg CLK_PERI_NFI_PAD>;
 			clock-names = "nfi_ck", "nfi_ecc_ck", "nfi_pad_ck";
@@ -860,7 +861,7 @@
 			dma = <1>;
 			num_eps = <16>;
 			dma_channels = <8>;
-			iddig_gpio = <38 0>;
+			#iddig_gpio = <38 0>;	/* stock: disabled by the "#" (no IDDIG pin) */
 			drvvbus_gpio = <35 0>;
 			clocks = <&pericfg CLK_PERI_USB0>,
 				 <&pericfg CLK_PERI_USB0_MCU>,
@@ -881,8 +882,15 @@
 			dyn_fifo = <1>;
 			soft_con = <1>;
 			dma = <1>;
-			num_eps = <8>;
-			dma_channels = <4>;
+			/* stock AC8227L DT: same clocks as usb0, 16 endpoints, 8 DMA channels */
+			num_eps = <16>;
+			dma_channels = <8>;
+			clocks = <&pericfg CLK_PERI_USB0>,
+				 <&pericfg CLK_PERI_USB0_MCU>,
+				 <&pericfg CLK_PERI_USB_SLV>,
+				 <&pericfg CLK_PERI_USB1>,
+				 <&pericfg CLK_PERI_USB1_MCU>;
+			clock-names = "usb0_main","usb0_mcu","usb_slv","usb1_main","usb1_mcu";
 			status = "disabled";
 		};
 
@@ -1619,8 +1627,10 @@
 
 		tve@0x0x14017000 {
 			compatible = "Autochips,tve";
-			/*reg = <0x00 0x11210000 0x00 0x1000 0x00 0x10010000 0x00 0x5000 0x00 0x14000000 0x00 0x10000 0x00 0x10000000 0x00 0x200 0x00 0x14017000 0x00 0x1000 0x00 0x14014000 0x00 0x1000>;
-			clocks = <0x26 0x1c 0x26 0x1d>;*/
+			/* stock AC8227L DT */
+			reg = <0 0x11210000 0 0x1000>, <0 0x10010000 0 0x5000>, <0 0x14000000 0 0x10000>,
+			      <0 0x10000000 0 0x200>, <0 0x14017000 0 0x1000>, <0 0x14014000 0 0x1000>;
+			clocks = <&mmsys CLK_MM_TVE_OUTPUT>, <&mmsys CLK_MM_TVE_INPUT>;
 			clock-names = "clk_tve_output", "clk_tve_input", "clk_tve_dpi_engine", "clk_tve_dpi_digi";
 		};
 	};
