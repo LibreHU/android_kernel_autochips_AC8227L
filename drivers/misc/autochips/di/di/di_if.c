@@ -33,6 +33,7 @@
 
 
 #ifndef ATC_ARM2_LK_SUPPORT
+#include <linux/version.h>
 #include <linux/sched.h>
 #include <linux/wait.h>
 #include <linux/module.h>
@@ -93,7 +94,11 @@ struct ion_handle  * di_ion_to_phyaddr(int fd, physical_block *phys_blocks)
 		VDO_LOG(VDO_LOG_LVL_WARN, "the ion client is null, so create it now\n");
 		g_ion_client = ion_client_create(g_ion_device, "atc_avin");
 	}
+#if LINUX_VERSION_CODE < KERNEL_VERSION(4, 4, 0)
+	ion_handle = ion_import_dma_buf(g_ion_client, fd);	/* 3.18 name */
+#else
 	ion_handle = ion_import_dma_buf_fd(g_ion_client, fd);
+#endif
 	if (IS_ERR_OR_NULL(ion_handle)) {
 		VDO_LOG(VDO_LOG_LVL_ERR,"the ion handle is null\n");
 		//ion_client_destroy(g_ion_client);

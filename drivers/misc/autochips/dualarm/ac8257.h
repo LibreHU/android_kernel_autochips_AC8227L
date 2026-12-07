@@ -41,7 +41,7 @@
 /*   SYSTEM DEFINE                                                       */
 /*************************************************************************/
 /* Address define */
-#define ARM2_EMI_OFFSET         0x60000000
+#define ARM2_EMI_OFFSET         0x90000000	/* AC8227L: arm2 reserved-memory (AC8257: 0x60000000) */
 
 #define ARM2_PCJUMP_CMD         0xea00fffe  //ldr pc, [pc #0x1000]
 #define ARM2_JTAG_PINMUX        0x07        //switch JTAG pinmux to ARM9

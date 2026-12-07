@@ -91,8 +91,8 @@ struct di_device {
 	struct device *dev;
 	struct workqueue_struct *update_di_wq;
 	struct mutex timeline_lock;
-	struct sync_timeline *timeline_in;
-	struct sync_timeline *timeline_out;
+	di_timeline_t *timeline_in;
+	di_timeline_t *timeline_out;
 	int timeline_max_in;
 	int timeline_max_out;
 	di_cfg_bufs buf_list[BUFFER_NUM];

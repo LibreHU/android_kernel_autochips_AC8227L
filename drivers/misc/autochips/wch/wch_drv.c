@@ -24,6 +24,7 @@
 #include <linux/pinctrl/consumer.h>
 #include <linux/kthread.h>
 #include <linux/semaphore.h>
+#include "atc_of.h"
 #include <linux/proc_fs.h>	/* proc file use */
 
 #include "wch_log.h"
@@ -352,7 +353,7 @@ static int wch_get_reserve_mem(void)
 	u32 regs[4] = {0};
 	struct device_node *node_reserve = NULL;
 
-	node_reserve = of_find_compatible_node(NULL, NULL, "autochips,wch-vdi");
+	node_reserve = atc_of_find("atc-wchvdi", "autochips,wch-vdi");
 	if (!node_reserve) {
 		WCH_LOG(WCH_LOG_LVL_ERR, "of_find_compatible_node atc-wchvdi Fail\r\n");
 		return -1;

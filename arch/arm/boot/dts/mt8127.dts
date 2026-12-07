@@ -87,67 +87,78 @@
 			reg = <0 0x83ff0000 0 0x10000>;
 		};
 
-		/* AC8227L start */
-		arm2@90000000 {
+		/*
+		 * AC8227L start: layout of the stock JCAC10003 V1.1.80R6 device tree (18/11/2025).
+		 * DO NOT RENAME these nodes: the stock preloader reads /reserved-memory/<name> (arm2, wch_rsv,
+		 * wch_di_disp_rsv, noisereduce, metazone, framebuffer, arm2_backcar_ui, arm2_log, tvdbuffer,
+		 * arm2_mdp_out) from the DTB of the boot image to load the ARM2 firmware (fast rear camera), and
+		 * halts the unit if one is missing. The ARM2 firmwares also hold 0x92100000 and 0x95000000, so keep
+		 * the stock layout of the model. Other models differ: the JCAC10S08 firmware (kernel of 22/04/2020)
+		 * has a 4 MiB arm2 and
+		 * wch 0x90400000, wch_di_disp 0x90800000, noisereduce 0x91c00000, metazone 0x92000000,
+		 * framebuffer 0x92100000 (32 MiB), backcar_ui 0x94100000, arm2_log 0x94500000, tvd 0x94800000,
+		 * mdp_out 0x94c00000, backcar_frame 0x95000000. See docs/AUTOCHIPS.md.
+		 */
+		arm2_reserved: arm2@90000000 {
 			no-map;
 			reg = <0x00 0x90000000 0x00 0x200000>;
 		};
 
-		wch_rsv@90200000 {
+		wch_reserved: wch_rsv@90200000 {
 			compatible = "atc-wchvdi";
 			no-map;
 			reg = <0x00 0x90200000 0x00 0x400000>;
 		};
 
-		wch_di_disp_rsv@90600000 {
+		wch_di_disp_reserved: wch_di_disp_rsv@90600000 {
 			compatible = "atc-wchdi-disp";
 			no-map;
 			reg = <0x00 0x90600000 0x00 0x1400000>;
 		};
 
-		noisereduce@91A00000 {
+		nr_reserved: noisereduce@91A00000 {
 			compatible = "atc-noisereduce";
 			no-map;
 			reg = <0x00 0x91a00000 0x00 0x400000>;
 		};
 
-		metazone@91E00000 {
+		metazone_reserved: metazone@91E00000 {
 			compatible = "atc-metazone-mem";
 			no-map;
 			reg = <0x00 0x91e00000 0x00 0x100000>;
 		};
 
-		framebuffer@91F00000 {
+		framebuffer_reserved: framebuffer@92100000 {
 			compatible = "atc-framebuffer";
-			reg = <0x00 0x91f00000 0x00 0x2000000>;
+			reg = <0x00 0x92100000 0x00 0x2400000>;
 		};
 
-		arm2_backcar_ui@93F00000 {
+		arm2_backcar_ui_reserved: arm2_backcar_ui@94500000 {
 			compatible = "atc-arm2-backcar-ui";
-			reg = <0x00 0x93f00000 0x00 0x400000>;
+			reg = <0x00 0x94500000 0x00 0x400000>;
 		};
 
-		arm2_log@94300000 {
+		arm2_log_reserved: arm2_log@94900000 {
 			compatible = "atc-arm2-log-mem";
 			no-map;
-			reg = <0x00 0x94300000 0x00 0x300000>;
+			reg = <0x00 0x94900000 0x00 0x300000>;
 		};
 
-		tvdbuffer@94600000 {
+		tvd_reserved: tvdbuffer@94C00000 {
 			compatible = "atc-tvd";
 			no-map;
-			reg = <0x00 0x94600000 0x00 0x400000>;
+			reg = <0x00 0x94c00000 0x00 0x400000>;
 		};
 
-		arm2_mdp_out@94A00000 {
+		arm2_mdp_out_reserved: arm2_mdp_out@95000000 {
 			compatible = "atc-arm2-mdp-out";
 			no-map;
-			reg = <0x00 0x94a00000 0x00 0x400000>;
+			reg = <0x00 0x95000000 0x00 0x400000>;
 		};
 
-		arm2_backcar_frame@94E00000 {
+		arm2_backcar_frame_reserved: arm2_backcar_frame@95400000 {
 			compatible = "atc-arm2-backcar-frame";
-			reg = <0x00 0x94e00000 0x00 0x200000>;
+			reg = <0x00 0x95400000 0x00 0x200000>;
 		};
 		/* AC8227L end */
 
@@ -428,7 +439,7 @@
 
 		metazone@0x92000000 {
 			compatible = "autochips,metazone";
-			memory-region = <10>;
+			memory-region = <&metazone_reserved>;
 		};
 
 		pwrap: pwrap@1000d000 {
@@ -1564,30 +1575,30 @@
 		/* AC8227L start*/
 		wch@0x12005000 {
 			compatible = "Autochips,writechannel";
-			/*reg = <0x00 0x12102000 0x00 0x8c 0x00 0x12005000 0x00 0x8c 0x00 0x12100000 0x00 0x8c 0x00 0x12000000 0x00 0x8c>;
-			interrupts = <0x00 0x53 0x08 0x00 0x31 0x08>;*/
+			reg = <0x00 0x12102000 0x00 0x8c 0x00 0x12005000 0x00 0x8c 0x00 0x12100000 0x00 0x8c 0x00 0x12000000 0x00 0x8c>;
+			interrupts = <0x00 0x53 0x08 0x00 0x31 0x08>;
 			clock-names = "wchvdi-device", "wchdi-device";
 		};
 
 		tvd@0x12101000 {
 			compatible = "atc,tvd";
-			memory-region = <0x2b>;
-			/*reg = <0x00 0x12101000 0x00 0xac0 0x00 0x12100000 0x00 0x844 0x00 0x12106000 0x00 0x30 0x00 0x10005e50 0x00 0x10>;
-			interrupts = <0x00 0x54 0x08>;*/
+			memory-region = <&tvd_reserved>;
+			reg = <0x00 0x12101000 0x00 0xac0 0x00 0x12100000 0x00 0x844 0x00 0x12106000 0x00 0x30 0x00 0x10005e50 0x00 0x10>;
+			interrupts = <0x00 0x54 0x08>;
 			clock-names = "tvd-clock1", "tvd-clock2";
 		};
 
 		nr@0x12003000 {
 			compatible = "Autochips,noisereduce";
-			memory-region = <0x2c>;
-			/*reg = <0x00 0x12003000 0x00 0x1400 0x00 0x10005e00 0x00 0x100 0x00 0x12000000 0x00 0x1000>;
-			interrupts = <0x00 0x52 0x08>;*/
+			memory-region = <&nr_reserved>;
+			reg = <0x00 0x12003000 0x00 0x1400 0x00 0x10005e00 0x00 0x100 0x00 0x12000000 0x00 0x1000>;
+			interrupts = <0x00 0x52 0x08>;
 		};
 
 		di@0x12002400 {
 			compatible = "Autochips,de-interlance";
-			/*reg = <0x00 0x12002400 0x00 0x100 0x00 0x12001000 0x00 0x100 0x00 0x12000000 0x00 0x100 0x00 0x10005e40 0x00 0x10>;
-			interrupts = <0x00 0x30 0x08>;*/
+			reg = <0x00 0x12002400 0x00 0x100 0x00 0x12001000 0x00 0x100 0x00 0x12000000 0x00 0x100 0x00 0x10005e40 0x00 0x10>;
+			interrupts = <0x00 0x30 0x08>;
 		};
 		/* AC8227L end*/
 
@@ -1630,14 +1641,19 @@
 
 	dualarm@0x12105000 {
 		compatible = "autochips,dualarm-dev";
-		/*reg = <0x00 0x12105000 0x00 0x1000 0x00 0x10000000 0x00 0x4000>;
-		interrupts = <0x00 0x5a 0x08 0x00 0x5b 0x08 0x00 0x61 0x08 0x00 0x62 0x08>;*/
+		reg = <0x00 0x12105000 0x00 0x1000 0x00 0x10000000 0x00 0x4000>;
+		power-domains = <&scpsys MT8127_POWER_DOMAIN_VDI>;
+		interrupts = <0x00 0x5a 0x08 0x00 0x5b 0x08 0x00 0x61 0x08 0x00 0x62 0x08>;
 	};
 
 	backcar {
 		compatible = "mediatek,ac8227l-backcar";
-		/*backcar_gpio = <0x11 0x33 0x01>;
-		backcar_mcu_notify_gpio = <0x11 0x14 0x00>;*/
+		/*
+		 * Stock JCAC10003 V1.1.80R6: reverse signal on GPIO 43, active low, nothing else.
+		 * JCAC10S08 firmware: backcar_gpio = <&pio 51 1>, backcar_SW1_gpio = <&pio 55 1>,
+		 * backcar_mcu_notify_gpio = <&pio 119 0>.
+		 */
+		backcar_gpio = <&pio 43 1>;
 		status = "okay";
 	};
 };

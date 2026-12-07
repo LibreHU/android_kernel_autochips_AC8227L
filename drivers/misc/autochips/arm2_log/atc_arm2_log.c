@@ -21,6 +21,7 @@
 #include <linux/of_fdt.h>
 #include <linux/of_reserved_mem.h>
 #include <linux/pstore.h>
+#include "atc_of.h"
 #include <asm/io.h>
 #include <asm/cacheflush.h>
 
@@ -260,7 +261,7 @@ static int __init arm2_log_init(void)
     struct proc_dir_entry *cur_entry;
     struct proc_dir_entry *last_entry;
 
-    node = of_find_compatible_node(NULL,NULL,"autochips,arm2-log");
+    node = atc_of_find("atc-arm2-log-mem", "autochips,arm2-log");
 
     if (node) {
         if (of_property_read_u32_array(node,"reg",(u32 *)pra_dts,4)) {

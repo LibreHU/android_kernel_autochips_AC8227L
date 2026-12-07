@@ -6,5 +6,6 @@
 #define MT8127_POWER_DOMAIN_MFG		2
 #define MT8127_POWER_DOMAIN_VDEC	3
 #define MT8127_POWER_DOMAIN_ISP		4
+#define MT8127_POWER_DOMAIN_VDI		5	/* AC8227L: video input blocks and ARM2 (stock scpsys) */
 
 #endif /* _DT_BINDINGS_POWER_MT8127_POWER_H */

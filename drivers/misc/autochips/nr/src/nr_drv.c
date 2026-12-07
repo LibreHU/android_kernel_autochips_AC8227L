@@ -36,6 +36,7 @@
 #include <linux/gpio.h>
 #include <linux/kthread.h>
 #include <linux/debugfs.h>
+#include "atc_of.h"
 #include <nr_hal.h>
 #include "nr_log.h"
 #include "nr_if.h"
@@ -364,7 +365,7 @@ static int nr_probe(struct platform_device *pdev)
 	}
 	NR_LOG(NR_LOG_LVL_INFO, "get nr irq = %d \r\n", IRQVECTOR);
 
-	node = of_find_compatible_node(NULL,NULL,"autochips,nr");
+	node = atc_of_find("atc-noisereduce", "autochips,nr");
 	if (node) {
 		base_va = (unsigned long)of_iomap(node, 0);
 		if (0 == base_va) {

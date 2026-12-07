@@ -144,6 +144,15 @@ struct video_obj {
 	struct v4l2_dv_timings dv_timings;
 };
 
+#include <linux/version.h>
+#if LINUX_VERSION_CODE < KERNEL_VERSION(4, 4, 0)
+/* Kernel 3.18: no struct vb2_v4l2_buffer, struct vb2_buffer carries the V4L2 fields itself. */
+struct vb2_v4l2_buffer {
+	struct vb2_buffer vb2_buf;
+};
+#define to_vb2_v4l2_buffer(vb) container_of(vb, struct vb2_v4l2_buffer, vb2_buf)
+#endif
+
 struct avin_cap_buffer {
 	struct vb2_v4l2_buffer buf;
 	struct list_head list;

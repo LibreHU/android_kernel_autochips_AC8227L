@@ -23,6 +23,7 @@
 #include <linux/fs.h>
 #include <linux/types.h>
 #include <linux/slab.h>
+#include "atc_of.h"
 #include <linux/proc_fs.h>	/* proc file use */
 #include "tvd_if.h"
 #include "tvd_if_priv.h"
@@ -124,7 +125,7 @@ static int  tvd_probe(struct platform_device *pdev)
 
 	g_hw_resource.tvd_irq = irq_of_parse_and_map(dn, 0);
 	/*For TVD 3D Comb Filter*/
-	dn = of_find_compatible_node(NULL, NULL, "autochips,tvd");
+	dn = atc_of_find("atc-tvd", "autochips,tvd");
 	if (dn) {
 		ret = of_property_read_u32_array(dn, "reg", regs, 4);
 		if (0 != ret) {
@@ -239,6 +240,7 @@ static ssize_t tvd_write_reg_proc(struct file *pFile, const char __user *pBuffer
 }
 
 static const struct of_device_id tvd_of_ids[] = {
+	{ .compatible = "atc,tvd", },		/* stock AC8227L */
 	{ .compatible = "Autochips,tv-decoder", },
 	{}
 };

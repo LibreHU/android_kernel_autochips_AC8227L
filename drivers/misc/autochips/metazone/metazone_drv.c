@@ -66,6 +66,7 @@
 
 #ifdef KERNEL_STANDARD_API
 #include <linux/kthread.h>
+#include "atc_of.h"
 //#include "x_os.h"	/* event operatioen API define header file */
 
 static struct task_struct *mtz_thread_task;
@@ -2043,7 +2044,7 @@ static int metazone_probe(struct platform_device *pdev)
 		goto err_alloc_mem;
 	}
 
-	node = of_find_compatible_node(NULL,NULL,"autochips,metazone");
+	node = atc_of_find("atc-metazone-mem", "autochips,metazone");
 	if (node) {
 		if (of_property_read_u32_array(node,"reg",(u32 *)pra_dts, 4)){
 			pr_err("[MTZ] faild get reserved addr and size in dts!\r\n");

@@ -44,15 +44,19 @@ static struct wake_lock bc_wake_lock;
 #include "metazone/metazone_ioctl.h"
 //=========================================================
 // declare dualarm interface functions
-#define BACKCAR_VERSION            "01.01.03"
+/*
+ * AC8227L: behaviour of the stock 01.01.01 driver (one reverse GPIO "backcar_gpio", MCU notify GPIO,
+ * SW1 GPIO, ARM2 rear camera UI and frame regions), on top of the AC8257 01.01.03 source.
+ */
+#define BACKCAR_VERSION            "01.01.01"
 #define CONFIG_ATC_ARM2_ENABLE
 
 #ifdef CONFIG_ATC_ARM2_ENABLE
 #include "ac8257.h"
 #include "dual_hal.h"
 #include "dualarm.h"
-#include <rsv_cpu_notifier.h>
 #endif
+#include "atc_of.h"
 
 #ifdef CONFIG_ATC_ARM2_ENABLE
 extern int  request_dualarm_irq(unsigned int module, irq_handler_t handler, unsigned long flags,const char *name, void *dev);
@@ -63,8 +67,6 @@ extern int tvd_hw_deinit(void);
 extern void nr_hw_deInit(void);
 extern unsigned int di_hw_stop(void);
 extern unsigned int di_hw_deinit(void);
-extern int imgsensor_init(void);
-extern signed int ISP_Init(void);
 bool arm2_exit = false;
 EXPORT_SYMBOL(arm2_exit);
 
@@ -102,23 +104,18 @@ static unsigned g_arm2backcarstatus = ARM2_STATUS_UNKNOWN;
 
 static struct device_node *backcar_node = NULL;
 
+/* ARM2 rear camera regions, freed by the stock kernel once Android shows the camera. */
+static phys_addr_t vramsize;
+static phys_addr_t backcar_ui_base_pa;
+static phys_addr_t backcar_frame_base_pa;
+static phys_addr_t backcar_frame_size;
 #ifdef CONFIG_MEMBLK_RELEASE_POLICY
-static struct device_node *arm2_backcar_ui_node = NULL;
-static phys_addr_t vramsize = 0;
-static phys_addr_t backcar_ui_base_pa = 0;
-static struct device_node *arm2_backcar_mdp_node = NULL;
-static phys_addr_t backcar_mdp_base_pa = 0;
-static phys_addr_t backcar_mdp_size = 0;
-static struct device_node *arm2_backcar_isp_node = NULL;
-static phys_addr_t backcar_isp_base_pa = 0;
-static phys_addr_t backcar_isp_mem_size = 0;
 static bool is_free_reserved_memory = false;
 #endif
 
-static int backcar_sdbc_gpio_num = -1;
-static int backcar_hdbc_gpio_num = -1;
-static int backcar_hdavm_gpio_num = -1;
-static int backcar_mcu_gpio_num = -1;
+static int backcar_gpio_num = -1;	/* reverse signal input, active low on the AC8227L */
+static int backcar_mcu_gpio_num = -1;	/* tells the MCU that the camera is shown */
+static int backcar_SW1_num = 1;		/* stock default, set from "backcar_SW1_gpio" */
 
 static DEFINE_MUTEX(g_ioctl_mutex);
 
@@ -126,67 +123,35 @@ static void GPIO_Init(void)
 {
 	int ret = -1;
 	int cur_gpio_val = 0;
-	ret = gpio_request(backcar_sdbc_gpio_num, "BackCar_SDBC_GPIO");
-	if (ret < 0) {
-		BACKCAR_LOG(BACKCAR_ERR, "request backcar SDBC gpio bc_failed\n");
-		//return;
-	}
 
-	if (0 != gpio_direction_input(backcar_sdbc_gpio_num)) {
-		BACKCAR_LOG(BACKCAR_ERR, "set backcar SDBC gpio direction input bc_failed\n");
-		//return;
-	}
-
-	ret = gpio_request(backcar_hdbc_gpio_num, "BackCar_HDBC_GPIO");
-	if (ret < 0) {
-		BACKCAR_LOG(BACKCAR_ERR, "request backcar HDBC gpio bc_failed\n");
-		//return;
-	}
-
-	if (0 != gpio_direction_input(backcar_hdbc_gpio_num)) {
-		BACKCAR_LOG(BACKCAR_ERR, "set backcar HDBC gpio direction input bc_failed\n");
-		//return;
-	}
-
-	ret = gpio_request(backcar_hdavm_gpio_num, "BackCar_HDAVM_GPIO");
-	if (ret < 0) {
-		BACKCAR_LOG(BACKCAR_ERR, "request backcar HDAVM gpio bc_failed\n");
-		//return;
-	}
-
-	if (0 != gpio_direction_input(backcar_hdavm_gpio_num)) {
-		BACKCAR_LOG(BACKCAR_ERR, "set backcar HDAVM gpio direction input bc_failed\n");
-		//return;
-	}
+	ret = gpio_request(backcar_gpio_num, "BackCar_Init_GPIO");
+	if (ret < 0)
+		BACKCAR_LOG(BACKCAR_ERR, "request backcar gpio bc_failed\n");
+	else if (0 != gpio_direction_input(backcar_gpio_num))
+		BACKCAR_LOG(BACKCAR_ERR, "set backcar gpio direction input bc_failed\n");
 
 	ret = gpio_request(backcar_mcu_gpio_num, "BackCar_MCU_GPIO");
 	if (ret < 0) {
 		BACKCAR_LOG(BACKCAR_ERR, "request backcar mcu gpio bc_failed\n");
-		//return;
+	} else {
+		if (0 != gpio_direction_input(backcar_mcu_gpio_num))
+			BACKCAR_LOG(BACKCAR_ERR, "set backcar mcu gpio direction input bc_failed\n");
+		/* keep the level the MCU already sees */
+		cur_gpio_val = gpio_get_value(backcar_mcu_gpio_num);
+		gpio_direction_output(backcar_mcu_gpio_num, cur_gpio_val);
 	}
 
-	if (0 != gpio_direction_input(backcar_mcu_gpio_num)) {
-		BACKCAR_LOG(BACKCAR_ERR, "set backcar mcu gpio direction input bc_failed\n");
-		//return;
-	}
-	cur_gpio_val = gpio_get_value(backcar_mcu_gpio_num);
-	gpio_direction_output(backcar_mcu_gpio_num, cur_gpio_val);
+	ret = gpio_request(backcar_SW1_num, "BackCar_SW1_GPIO");
+	if (ret < 0)
+		BACKCAR_LOG(BACKCAR_ERR, "request backcar sw1 gpio bc_failed\n");
+	else
+		gpio_direction_output(backcar_SW1_num, 1);
 }
 
+/* Stock AC8227L: the raw level of the reverse GPIO, the user space inverts it. */
 static unsigned GPIO_Get_value(void)
 {
-#ifndef BUILD_JAC_BSP
-	unsigned val_sdbc = !!gpio_get_value(backcar_sdbc_gpio_num);
-	unsigned val_hdbc = !!gpio_get_value(backcar_hdbc_gpio_num);
-	unsigned val_hdavm = !!gpio_get_value(backcar_hdavm_gpio_num);
-//    BACKCAR_LOG(BACKCAR_INFO,"lwn,not BUILD_JAC_BSP");
-#else
-    unsigned val_sdbc = 0;
-    unsigned val_hdavm = 0;
-	unsigned val_hdbc = !gpio_get_value(backcar_hdbc_gpio_num);
-//    BACKCAR_LOG(BACKCAR_INFO,"lwn,BUILD_JAC_BSP");
-#endif
-	return ((val_hdavm << 2) | (val_hdbc << 1) | (val_sdbc << 0));
+	return gpio_is_valid(backcar_gpio_num) ? gpio_get_value(backcar_gpio_num) : 0;
 }
 
 #ifdef CONFIG_ATC_ARM2_ENABLE
@@ -266,9 +231,14 @@ static int backcar_mmap(struct file *pFile, struct vm_area_struct *pVma)
 }
 
 #ifdef CONFIG_ATC_ARM2_ENABLE
-extern atomic_t arm2_running;
+/* Set while the ARM2 owns the rear camera; the AC8257 CMDQ driver also reads it. */
+atomic_t arm2_running = ATOMIC_INIT(1);
+EXPORT_SYMBOL(arm2_running);
+#ifdef CONFIG_MTK_CMDQ
 extern void cmdq_disable_all_clock(int flag);
-extern void isp_larb_clock_off(void);
+#else
+static inline void cmdq_disable_all_clock(int flag) { }
+#endif
 #endif
 
 #ifdef CONFIG_MEMBLK_RELEASE_POLICY
@@ -359,11 +329,8 @@ static long backcar_ioctl(struct file *file, unsigned int cmd, unsigned long arg
 			}
 
 			BACKCAR_LOG(BACKCAR_INFO, "wait arm2 interrupt done\n");
-			isp_larb_clock_off();
 			atomic_set(&arm2_running, 0);
 			cmdq_disable_all_clock(1);
-			rsv_cpu_notifier_call_chain(
-					RSV_CPU_EVENT(RSV_CPU_EVENT_RELEASE, ARM2_FISHEYE_USE_CPU), NULL);
 			#ifdef CONFIG_PM_WAKELOCKS
 			__pm_relax(&bc_wake_lock);
 			#else
@@ -376,8 +343,7 @@ static long backcar_ioctl(struct file *file, unsigned int cmd, unsigned long arg
 #ifdef CONFIG_MEMBLK_RELEASE_POLICY
 			if(!is_free_reserved_memory){
 				free_memblock_runtime((phys_addr_t)backcar_ui_base_pa,(phys_addr_t)vramsize);
-				free_memblock_runtime((phys_addr_t)backcar_mdp_base_pa,(phys_addr_t)backcar_mdp_size);
-				free_memblock_runtime((phys_addr_t)backcar_isp_base_pa,(phys_addr_t)backcar_isp_mem_size);
+				free_memblock_runtime((phys_addr_t)backcar_frame_base_pa,(phys_addr_t)backcar_frame_size);
 				is_free_reserved_memory = true;
 				BACKCAR_LOG(BACKCAR_INFO, "free arm2 reserved memory done\n");
 			}else{
@@ -518,9 +484,9 @@ static struct miscdevice backcar_misc_dev = {
 static int backcar_probe(struct platform_device * pdev)
 {
 	int ret = 0;
-#ifdef CONFIG_MEMBLK_RELEASE_POLICY
-	unsigned int property[4];
-#endif
+	unsigned int property[4] = {0};
+	struct device_node *node;
+
 	BACKCAR_LOG(BACKCAR_INFO, "enter\n");
 
 	ret = misc_register(&backcar_misc_dev);
@@ -528,45 +494,31 @@ static int backcar_probe(struct platform_device * pdev)
 		BACKCAR_LOG(BACKCAR_ERR, "leave and register misc device bc_failed\n");
 		return ret;
 	}
-#ifdef CONFIG_MEMBLK_RELEASE_POLICY
-	arm2_backcar_ui_node = of_find_compatible_node(NULL, NULL, "autochips,arm2-backcar-ui");
-
-	if(arm2_backcar_ui_node){
-		if(of_property_read_u32_array(arm2_backcar_ui_node, "reg", (u32 *)property, 4)) {
+	node = atc_of_find("atc-arm2-backcar-ui", "autochips,arm2-backcar-ui");
+	if (node) {
+		if (of_property_read_u32_array(node, "reg", (u32 *)property, 4)) {
 			BACKCAR_LOG(BACKCAR_ERR, "[autochips] get arm2 backcar ui reserved memory node reg info fail\n");
+		} else {
+			backcar_ui_base_pa = property[1];
+			vramsize = property[3];
+			BACKCAR_LOG(BACKCAR_INFO, "[autochips] get arm2 backcar ui reserved memory start is %x,size:%x\n",
+				    property[1], property[3]);
 		}
-		BACKCAR_LOG(BACKCAR_INFO, "[autochips] get arm2 backcar ui reserved memory start is %x,size:%x\n",property[1],property[3]);
-		backcar_ui_base_pa = property[1];
-		vramsize = property[3];
-	}else{
+	} else {
 		BACKCAR_LOG(BACKCAR_INFO, "[autochips] fail to get arm2 backcar ui node\n");
 	}
 
-	arm2_backcar_mdp_node = of_find_compatible_node(NULL, NULL, "autochips,mdp");
-
-	if(arm2_backcar_mdp_node){
-		if(of_property_read_u32_array(arm2_backcar_mdp_node, "reg", (u32 *)property, 4)) {
-			BACKCAR_LOG(BACKCAR_INFO, "[autochips] get arm2 backcar mdp reserved memory node reg info fail\n");
+	node = of_find_compatible_node(NULL, NULL, "atc-arm2-backcar-frame");
+	if (node) {
+		if (of_property_read_u32_array(node, "reg", (u32 *)property, 4)) {
+			BACKCAR_LOG(BACKCAR_ERR, "[autochips] get arm2 backcar frame reserved memory node reg info fail\n");
+		} else {
+			backcar_frame_base_pa = property[1];
+			backcar_frame_size = property[3];
+			BACKCAR_LOG(BACKCAR_INFO, "[autochips] get arm2 backcar frame reserved memory start is %x,size:%x\n",
+				    property[1], property[3]);
 		}
-		BACKCAR_LOG(BACKCAR_INFO, "[autochips] get arm2 backcar mdp reserved memory start is %x,size:%x\n",property[1],property[3]);
-		backcar_mdp_base_pa = property[1];
-		backcar_mdp_size = property[3];
-	}else{
-		BACKCAR_LOG(BACKCAR_INFO, "[autochips] fail to get arm2 backcar mdp node\n");
 	}
-
-	arm2_backcar_isp_node = of_find_compatible_node(NULL, NULL, "autochips,isp");
-	if(arm2_backcar_isp_node){
-		if(of_property_read_u32_array(arm2_backcar_isp_node, "reg", (u32 *)property, 4)) {
-			BACKCAR_LOG(BACKCAR_INFO, "[autochips] get arm2 backcar isp reserved memory node reg info fail\n");
-		}
-		BACKCAR_LOG(BACKCAR_INFO, "[autochips] get arm2 backcar isp reserved memory start is %x,size:%x\n",property[1],property[3]);
-		backcar_isp_base_pa = property[1];
-		backcar_isp_mem_size = property[3];
-	}else{
-		BACKCAR_LOG(BACKCAR_INFO, "[autochips] fail to get arm2 backcar isp node\n");
-	}
-#endif
 	BACKCAR_LOG(BACKCAR_INFO, "leave and minor number is %d\n",backcar_misc_dev.minor);
 	return ret;
 }
@@ -646,36 +598,25 @@ static int __init backcar_drv_init(void)
 	}
 #endif
 
-	backcar_node = of_find_compatible_node(NULL, NULL, "mediatek,ac8257-backcar");
+	backcar_node = atc_of_find("mediatek,ac8227l-backcar", "mediatek,ac8257-backcar");
 	if (backcar_node) {
-		backcar_sdbc_gpio_num = of_get_named_gpio(backcar_node, "backcar_sdbc_gpio", 0);
-		if (!gpio_is_valid(backcar_sdbc_gpio_num)) {
-			BACKCAR_LOG(BACKCAR_ERR,  "get backcar SDBC gpio number bc_failed\n");
-		}
-
-		backcar_hdbc_gpio_num = of_get_named_gpio(backcar_node, "backcar_hdbc_gpio", 0);
-		if (!gpio_is_valid(backcar_hdbc_gpio_num)) {
-			BACKCAR_LOG(BACKCAR_ERR,  "get backcar HDBC gpio number bc_failed\n");
-		}
-
-		backcar_hdavm_gpio_num = of_get_named_gpio(backcar_node, "backcar_hdavm_gpio", 0);
-		if (!gpio_is_valid(backcar_hdavm_gpio_num)) {
-			BACKCAR_LOG(BACKCAR_ERR,  "get backcar HDAVM gpio number bc_failed\n");
-		}
+		backcar_gpio_num = of_get_named_gpio(backcar_node, "backcar_gpio", 0);
+		if (!gpio_is_valid(backcar_gpio_num))
+			BACKCAR_LOG(BACKCAR_ERR, "get backcar gpio number bc_failed\n");
 
 		backcar_mcu_gpio_num = of_get_named_gpio(backcar_node, "backcar_mcu_notify_gpio", 0);
-		if (!gpio_is_valid(backcar_mcu_gpio_num)) {
+		if (!gpio_is_valid(backcar_mcu_gpio_num))
 			BACKCAR_LOG(BACKCAR_ERR, "get backcar mcu gpio number bc_failed\n");
-		}
-		BACKCAR_LOG(BACKCAR_INFO, "gpio number SDBC %u, HDBC %u, HDAVM %u, mcu %u\n", 
-				backcar_sdbc_gpio_num, backcar_hdbc_gpio_num, backcar_hdavm_gpio_num, backcar_mcu_gpio_num);
+
+		ret = of_get_named_gpio(backcar_node, "backcar_SW1_gpio", 0);
+		if (gpio_is_valid(ret))
+			backcar_SW1_num = ret;
+		else
+			BACKCAR_LOG(BACKCAR_ERR, "get backcar sw1 gpio number bc_failed\n");
+		ret = 0;
+		BACKCAR_LOG(BACKCAR_INFO, "gpio number backcar %d, mcu %d, sw1 %d\n",
+			    backcar_gpio_num, backcar_mcu_gpio_num, backcar_SW1_num);
 	}
-
-	//GPIO_Init();
-	//BACKCAR_LOG(BACKCAR_WARNING, "GPIO_Get_value() = %X\n", GPIO_Get_value());
-
-	imgsensor_init();
-	ISP_Init();
 
 	#ifdef CONFIG_PM_WAKELOCKS
 	wakeup_source_init(&bc_wake_lock, "bc_lock_wakelock");

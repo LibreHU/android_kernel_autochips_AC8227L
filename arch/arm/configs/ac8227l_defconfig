@@ -1,7 +1,9 @@
 # AC8227L (Autochips, MT8127 derivative) car head units.
 # Taken from the stock Jancar kernel 3.18.79+ configuration (IKCONFIG of JCAC10003-OC2-V1.1.80R6)
-# through Iscle's ac8227l_defconfig: platform mt8127 instead of ac8227l, Autochips (ATC_*) and
-# Jancar drivers left out until they are ported. Panel: placeholder LVDS driver (1280x800).
+# through Iscle's ac8227l_defconfig: platform mt8127 instead of ac8227l, Jancar drivers left out until they
+# are ported. Autochips drivers (ATC_*): drivers/misc/autochips, see docs/AUTOCHIPS.md; ATC_DUALARM and
+# ATC_ARM2_LOG default to y, ATC_AOSP_ENHANCEMENT and ATC_CONTROL_LVDS_SUPP have no Kconfig yet.
+# Panel: cpt_1024_lvds (1024x600, rebuilt from the stock driver).
 # Off until their MT8127 parts are in the tree (docs/STATUS.md): USB 1.1 host (USBFSH), CONN_MD, Mali GPU + GED,
 # camera sensors, video codec.
 # CONFIG_MTK_USBFSH is not set

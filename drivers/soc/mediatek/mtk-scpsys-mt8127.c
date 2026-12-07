@@ -25,6 +25,7 @@
 
 #define SPM_VDE_PWR_CON			0x0210
 #define SPM_MFG_PWR_CON			0x0214
+#define SPM_VDI_PWR_CON			0x0224	/* AC8227L */
 #define SPM_ISP_PWR_CON			0x0238
 #define SPM_DIS_PWR_CON			0x023C
 #define SPM_CONN_PWR_CON		0x0280
@@ -42,6 +43,7 @@
 #define MFG_PWR_STA_MASK		BIT(4)
 #define ISP_PWR_STA_MASK		BIT(5)
 #define VDE_PWR_STA_MASK		BIT(7)
+#define VDI_PWR_STA_MASK		BIT(14)	/* AC8227L */
 
 #define MT8127_TOP_AXI_PROT_EN_CONN	0x0104
 #define MT8127_TOP_AXI_PROT_EN_DISP	0x0002
@@ -98,6 +100,15 @@ static const struct scp_domain_data scp_domain_data[] = {
 		.ctl_offs = SPM_ISP_PWR_CON,
 		.sram_pdn_bits = GENMASK(11, 8),
 		.sram_pdn_ack_bits = GENMASK(13, 12),
+		.active_wakeup = true,
+	}, {
+		/* AC8227L video input (TVD, WCH, DI, NR) and ARM2, values of the stock scpsys table */
+		.id = MT8127_POWER_DOMAIN_VDI,
+		.name = "vdi",
+		.sta_mask = VDI_PWR_STA_MASK,
+		.ctl_offs = SPM_VDI_PWR_CON,
+		.sram_pdn_bits = GENMASK(11, 8),
+		.sram_pdn_ack_bits = GENMASK(12, 12),
 		.active_wakeup = true,
 	},
 };

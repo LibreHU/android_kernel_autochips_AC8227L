@@ -1,3 +1,4 @@
+ccflags-y += -I$(srctree)/drivers/misc/mediatek/include
 #
 # Makefile for the tvd driver (for Linux Kernel 3.18)
 # 

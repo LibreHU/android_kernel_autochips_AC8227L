@@ -45,7 +45,15 @@
 
 #include <linux/workqueue.h>
 #include <linux/kthread.h>
+#include <linux/version.h>
+#if LINUX_VERSION_CODE < KERNEL_VERSION(4, 3, 0)
+/* Kernel 3.18 has no memremap(): map the reserved RAM cached with ioremap_cache(). */
+#define MEMREMAP_WB 0
+#define memremap(offset, size, flags) ((void __force *)ioremap_cache(offset, size))
+#define memunmap(addr) iounmap((void __iomem __force *)(addr))
+#else
 #include <linux/memremap.h>
+#endif
 #include <linux/io.h>
 #include "mtk_sync.h"
 
@@ -142,8 +150,10 @@ extern void SpinUnlock(u32 u4LockSrc);
 //VDPSYS Configure
 #ifndef ATC_ARM2_LK_SUPPORT
 extern void __iomem* IO_BASE_BRINGUP;
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(4, 3, 0)
 extern void *memremap(resource_size_t offset, size_t size, unsigned long flags);
 extern void memunmap(void *addr);
+#endif
 
 #define VDPSYS_BASE          		(IO_BASE_BRINGUP)
 #define VDPSYS_READREG(dAddr)    readl(VDPSYS_BASE + dAddr)

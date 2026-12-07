@@ -34,6 +34,14 @@
 #ifndef _DI_HAL_H_
 #define _DI_HAL_H_
 
+
+#include <linux/version.h>
+/* mtk_sync timelines: struct sw_sync_timeline on kernel 3.18, struct sync_timeline on 4.x. */
+#if LINUX_VERSION_CODE < KERNEL_VERSION(4, 4, 0)
+typedef struct sw_sync_timeline di_timeline_t;
+#else
+typedef struct sync_timeline di_timeline_t;
+#endif
 #ifndef ATC_ARM2_LK_SUPPORT
 #include "x_os.h"
 #include "di_drv.h"
@@ -59,8 +67,8 @@ struct di_work_struct {
 	int work_buf_inC[VIDEO_CHANNEL_NUM][BUFFER_NUM];
 	int work_buf_out[VIDEO_CHANNEL_NUM][BUFFER_NUM];
 #ifndef ATC_ARM2_LK_SUPPORT
-	struct sync_timeline *timeline_in;
-	struct sync_timeline *timeline_out;
+	di_timeline_t *timeline_in;
+	di_timeline_t *timeline_out;
 #else
 	atomic_t status;
 #endif

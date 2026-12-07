@@ -31,6 +31,7 @@
 #include <linux/proc_fs.h>	/* proc file use */
 #include <linux/namei.h>
 #include <linux/fs.h>
+#include "atc_of.h"
 #include "di_hal.h"
 #include "tvd_if.h"
 #include "atc_capture.h"
@@ -121,9 +122,15 @@ static int avin_mkdir(const char *name, umode_t mode)
  * This callback function is called when reqbuf() is called to adjust
  * the buffer count and buffer size
  */
+#if LINUX_VERSION_CODE < KERNEL_VERSION(4, 8, 0)
+static int avin_buffer_queue_setup(struct vb2_queue *vq, const struct v4l2_format *fmt,
+			unsigned int *nbuffers, unsigned int *nplanes,
+			unsigned int sizes[], void *alloc_ctxs[])
+#else
 static int avin_buffer_queue_setup(struct vb2_queue *vq,
 			unsigned int *nbuffers, unsigned int *nplanes,
 			unsigned int sizes[], struct device *alloc_devs[])
+#endif
 {
 	vss_printk(VSS_LOG_INFO, "enter\n");
 	*nplanes = 1;
@@ -386,6 +393,25 @@ static void *remap_lowmem(phys_addr_t start, phys_addr_t size)
 	return vaddr + offset_in_page(start);
 }
 
+/* Stock AC8227L names of the AC8257 reserved memory regions (no ISP region on the AC8227L). */
+static const char *const stock_rsv_names[][2] = {
+	{ "autochips,wch-vdi", "atc-wchvdi" },
+	{ "autochips,wch-di", "atc-wchdi-disp" },
+	{ "autochips,nr", "atc-noisereduce" },
+	{ "autochips,tvd", "atc-tvd" },
+	{ "autochips,mdp", "atc-arm2-mdp-out" },
+};
+
+static const char *stock_rsv_name(const char *ac8257_name)
+{
+	int i;
+
+	for (i = 0; i < ARRAY_SIZE(stock_rsv_names); i++)
+		if (!strcmp(stock_rsv_names[i][0], ac8257_name))
+			return stock_rsv_names[i][1];
+	return ac8257_name;
+}
+
 static int get_reserve_mem_info(char *node_name, RESERVE_MEM_INFO *mem_info)
 {
 	int ret = -1;
@@ -393,7 +419,7 @@ static int get_reserve_mem_info(char *node_name, RESERVE_MEM_INFO *mem_info)
 	struct device_node *node = NULL;
 
 	vss_printk(VSS_LOG_INFO, "enter\n");
-	node = of_find_compatible_node(NULL, NULL, node_name);
+	node = atc_of_find(stock_rsv_name(node_name), node_name);
 	if (IS_ERR_OR_NULL(node)) {
 		vss_printk(VSS_LOG_ERR, "get %s device node failed\n", node_name);
 		return ret;

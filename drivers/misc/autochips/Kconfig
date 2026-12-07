@@ -1,78 +1,88 @@
-
-comment "ATC Misc config for 3.18 kernel"
-
-
-menu "ATC Misc config"
+#
+# Autochips (ATC) drivers of the AC8227L.
+# Ported from the LibreHU AC8257 kernel 4.9 (stable-4.9.337, 086ddcb8d); the stock AC8227L kernel 3.18.79
+# builds the same drivers (docs/STATUS.md).
+#
 
 menuconfig ATC_SOLUTION
-	bool "Autochips Properitary Configuration"
-        default y
+	bool "Autochips proprietary drivers"
+	default n
 	help
-	  Check this to enable Autochips properity configuration.
+	  Autochips drivers of the AC8227L: OS layer, boot state, ARM2 log,
+	  MetaZone, dual ARM link, fast rear camera and the video input chain.
+
+if ATC_SOLUTION
 
 config ATC_LIB_OSAL
-	tristate "ATC OS interface Driver"
+	tristate "ATC OS interface driver"
 	default y
 	help
-	  This is basic driver. If unsure say Y.
+	  Shared OS helpers used by the other Autochips drivers.
+
+config ATC_BOOT_STATE
+	bool "ATC boot state driver"
+	default y
+	help
+	  Records the boot stages and shows them in sysfs.
+
+config ATC_ARM2_LOG
+	bool "ATC ARM2 log driver"
+	default y
+	help
+	  Shows the log of the second ARM core (fast rear camera firmware).
+
+config ATC_METAZONE
+	tristate "Autochips MetaZone driver"
+	default y
+	help
+	  MetaZone parameter store shared by LK, the kernel and Android.
+
+config ATC_DUALARM
+	bool "ATC dual ARM link driver"
+	default y
+	help
+	  Message link with the second ARM core.
+
+config ATC_AVIN
+	bool "ATC V4L2 video input driver"
+	depends on VIDEO_V4L2 && VIDEOBUF2_CORE
+	default y
+	help
+	  Controls the TVD, WCH, DI and NR blocks.
 
 config ATC_BACKCAR
-	bool "Enable Autochips Backcar feature"
+	bool "Autochips fast rear camera"
+	depends on ATC_AVIN && ATC_DUALARM
+	default y
+	help
+	  Hands the rear camera over between the second ARM core and Android.
+
+config ATC_TVD
+	bool "ATC analog TV decoder"
 	depends on ATC_AVIN
 	default y
 	help
-	   Check this to enable autochips drivers configuration which is related to backcar.
+	  Decodes the analog (CVBS) video inputs.
 
 config ATC_WCH
 	tristate "ATC write channel driver"
 	depends on ATC_AVIN
 	default y
 	help
-	  ATC write channel driver.
-
-config ATC_NR
-	tristate "ATC noise reduction Driver"
-	depends on ATC_AVIN
-	default y
-	help
-	  This is noise reduction driver. If unsure say Y.
+	  Writes the decoded video to memory.
 
 config ATC_DI
-	tristate "ATC De-Interlance Driver"
+	tristate "ATC de-interlace driver"
 	depends on ATC_AVIN
 	default y
 	help
-	  ATC De-Interlance Driver.
+	  De-interlaces the decoded video.
 
-config ATC_AVIN
-	bool "ATC v4l2 virtual driver"
-	depends on VIDEO_V4L2 && VIDEOBUF2_CORE
-	default y
-	help
-	   Used for control tvd/wch/di/nr module
-
-config ATC_TVD
-	bool "ATC support tvd hardware which decode analog signal"
+config ATC_NR
+	tristate "ATC noise reduction driver"
 	depends on ATC_AVIN
 	default y
 	help
-	   Used for decode analog signal in order to achieve backcar function
+	  Video noise reduction.
 
-config ATC_BOOT_STATE
-	bool "Enable ATC BOOT STATE Driver"
-	default y
-	help
-	  Show Boot state.
-
-config ATC_METAZONE
-	tristate "Autochips Metazone Driver"
-	default y
-	help
-	  Say Y here for supporting metazone driver.
-
-config ATC_ARM2_LOG_BUFFER
-	bool "Autochips Arm2 Log buffer manage driver."
-	default y
-	help
-	  Say Y for supporting arm2 log buffer
-endmenu
+endif

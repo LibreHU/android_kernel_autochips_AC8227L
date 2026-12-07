@@ -31,6 +31,7 @@
 
 #include "dual_hal.h"
 #include "types.h"
+#include <linux/pm_runtime.h>
 #include "ac8257.h"
 #include "dualarm_log.h"
 #include <asm/io.h>
@@ -330,6 +331,10 @@ static int dualarm_probe(struct platform_device * pdev)
         return ret;
     }
 
+    /* Stock AC8227L: keep the "vdi" power domain of the ARM2 on (power-domains in the DT). */
+    pm_runtime_enable(&pdev->dev);
+    pm_runtime_get_sync(&pdev->dev);
+
     DUALARM_LOG(DUALARM_LOG_LVL_INFO, "dualarm probe function leave\n");
 
     return ret;
@@ -361,12 +366,14 @@ static int /*__devexit*/ dualarm_remove(struct platform_device *dev)
 static int dualarm_suspend(struct device *dev)
 {
     DUALARM_LOG(DUALARM_LOG_LVL_INFO, "dualarm suspend\n");
+    pm_runtime_put(dev);	/* stock AC8227L */
     return 0;
 }
 
 static int dualarm_resume(struct device *dev)
 {
     DUALARM_LOG(DUALARM_LOG_LVL_INFO, "dualarm resume\n");
+    pm_runtime_get_sync(dev);	/* stock AC8227L */
     //u4ARM2Start();
     return 0;
 }
