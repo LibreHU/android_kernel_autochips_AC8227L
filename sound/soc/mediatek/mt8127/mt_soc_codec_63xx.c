@@ -3661,6 +3661,10 @@ void InitCodecDefault(void)
 	    AUDIO_ANALOG_AUDIOANALOG_INPUT_PREAMP;
 }
 
+#ifdef CONFIG_SND_SOC_TDA7729
+int tda7729_mode_controls_add(struct snd_soc_codec *codec);
+#endif
+
 static int mt6323_codec_probe(struct snd_soc_codec *codec)
 {
 	struct snd_soc_dapm_context *dapm = &codec->dapm;
@@ -3683,6 +3687,10 @@ static int mt6323_codec_probe(struct snd_soc_codec *codec)
 #endif
 	snd_soc_add_codec_controls(codec, Audio_snd_auxadc_controls,
 				   ARRAY_SIZE(Audio_snd_auxadc_controls));
+#ifdef CONFIG_SND_SOC_TDA7729
+	/* stock AC8227L: TDA7729 mixer controls, used by the Autochips audio HALs */
+	tda7729_mode_controls_add(codec);
+#endif
 	/* here to set  private data */
 	mCodec_data = kzalloc(sizeof(struct mt6323_Codec_Data_Priv), GFP_KERNEL);
 

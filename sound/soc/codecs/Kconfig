@@ -578,6 +578,15 @@ config SND_SOC_TAS5086
 	tristate "Texas Instruments TAS5086 speaker amplifier"
 	depends on I2C
 
+config SND_SOC_TDA7729
+	bool "Autochips TDA7729 audio processor (AC8227L stock)"
+	depends on I2C
+	help
+	  ST TDA7729 audio processor driver of the Autochips kernels. Adds the
+	  TDA7729* mixer controls the Autochips audio HALs use, on every unit
+	  (as the stock AC8227L kernel); the chip itself only on a board whose
+	  device tree has an "autochips,tda7729" node.
+
 config SND_SOC_TLV320AIC23
 	tristate
 
