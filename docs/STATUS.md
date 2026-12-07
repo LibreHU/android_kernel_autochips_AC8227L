@@ -11,6 +11,7 @@ Rien n'est testé sur une unité. Ce tableau suit la compilation.
 | Images boot / recovery de test | `9478c2e` : `boot_ac8227l.img`, `recovery_test_ac8227l.img`, `recovery_ac8227l.img` (ramdisks stock, [BUILD.md](BUILD.md)) |
 | Boot menu | à faire ([PORTING.md](PORTING.md)) |
 | Pilotes Autochips (`drivers/misc/autochips/`, 11 pilotes) | compilés (07/12/2026, CI verte `r27-03c9783c2`, `zImage-dtb` 6 004 103 octets), pas essayés ([AUTOCHIPS.md](AUTOCHIPS.md)) |
+| Suite Autochips (07/12/2026) : libération des réserves (`free_memblock_runtime`), messages ARM2 → `mtkfb`, SD en veille rapide, TDA7729 | compilés, pas essayés ([AUTOCHIPS.md](AUTOCHIPS.md)) |
 | Caméra de recul TP9950 / TP9951 (`tp9950_yuv`, `MTK_IMGSENSOR`) | compilée sans avertissement (CI build 10, `25dd8ac`), pas essayée sur une unité ([CAMERA.md](CAMERA.md)) |
 | Démarrage sur une unité | pas essayé |
 

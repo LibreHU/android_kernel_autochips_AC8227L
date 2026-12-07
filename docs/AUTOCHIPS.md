@@ -122,8 +122,23 @@ Sur 363 noms de fonctions et variables ATC du `vmlinux` stock, 307 existent dans
 - `wch` : tâche de récupération des tampons (`wch_hw_thread_init`, `wch_hw_get_buf_thread`…) ;
 - `di` : tampons et vérification (`di_buffer_receive`, `di_vfy_fun`…).
 
-Hors de `drivers/misc/autochips/` :
-- `free_memblock_runtime` et `CONFIG_MEMBLK_RELEASE_POLICY` (libération des réserves après le recul) ;
+Hors de `drivers/misc/autochips/`, **fait** (suite du 07/12/2026, comme le stock) :
+- `free_memblock_runtime` (`CONFIG_MEMBLK_RELEASE_POLICY`, repris de l'AC8257) : `backcar` rend les réserves du
+  recul ARM2 quand Android affiche la caméra ; `mtkfb` rend la fin inutilisée du framebuffer du LK ;
+- `mtkfb` : messages de l'ARM2 à l'affichage (module 1 de `dualarm` : début, arrêt, sortie du recul,
+  `bArm2BackCarExit`) ;
+- eMMC / SD : notificateur `boot_state`, pas de scan de la carte SD pendant la mise en veille rapide ou l'arrêt ;
+- codec TDA7729 : contrôles mixeur `TDA7729*` ajoutés par le codec MT6323 (les HAL audio Autochips s'en
+  servent) ; la puce elle-même n'est pas sur les JCAC10003 / JCAC10S08 (BD37534 piloté par l'espace utilisateur).
+
+Hors de `drivers/misc/autochips/`, **reste** :
+- `displayPathSwitchMode` de `mtkfb` (passage direct-link → decouple après la sortie de l'ARM2) et l'usage de
+  `displayMode` dans le reste de `mtkfb` ;
+- USB : retouches Autochips du hub (`get_bs_event`, drapeaux `i_am_in_suspend` / `i_am_in_resume`, relance des
+  ports après reprise) et de `usb20` (`new_usb_set_vbus`, `atc_musb_*`) ;
+- CarPlay : pilote `carplay` (source AC8257), fonction gadget `iap2` sur `android_usb` (`/dev/iAP2Dev`,
+  `sys.usb.config=carplay` → `iap2,ncm`), crochets `musb` (détection de déconnexion, mise en veille), voie PCM
+  `mt_soc_pcm_carplay_call` (pas de source : à reconstruire), `/sys/atc2ctl/carplaystatus` ;
 - CMDQ MediaTek ;
 - retouches `ATC_AOSP_ENHANCEMENT` du noyau générique (145 fichiers dans l'AC8257) ;
 - TVE (`Autochips,tve`) : nœud présent, pas de pilote ;
