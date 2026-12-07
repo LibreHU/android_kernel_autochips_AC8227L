@@ -1370,6 +1370,12 @@
 			reg = <0 0x15008000 0 0x1000>;  /* SENINF_ADDR */
 		};
 
+		/* Stock AC8227L ODMDTBO target for the ADAU1701 node. */
+		adau1701: adau@15008000 {
+			compatible = "mediatek,adau_hw";
+			reg = <0 0x15008000 0 0x1000>;
+		};
+
 		venc@15009000 {
 			compatible = "mediatek,mt8127-venc";
 			reg = <0 0x15009000 0 0x1000>;
