@@ -69,6 +69,8 @@ pilote `metazone`). Un vrai pilote les remplace dès qu'il est compilé.
 ## Manque encore (par rapport au stock)
 Parties stock des pilotes Autochips absentes de l'AC8257 (chemin de recul côté Linux d'`avin`, morceaux de `tvd`,
 `wch`, `di`, zone réservée de la metazone), TVE, chemin LVDS, libération des réserves après le recul, CMDQ
-([AUTOCHIPS.md](AUTOCHIPS.md)), Jancar (`gpios`, `ir_tv`, `mfi_encrypt`), codec TDA7729, device tree AC8227L
-(compatibles `mediatek,ac8227l-*`), connectivité hors arbre. Tableau complet, fichier par fichier : [MISSING.md](MISSING.md) ; détail : [STOCK.md](STOCK.md) ; plan :
+([AUTOCHIPS.md](AUTOCHIPS.md)), Jancar (`ir_tv`, `mfi_encrypt`, keymap `rc-jancar` ; `gpios` fait), télécommande
+IR (`RC_CORE`, `IR_GPIO_CIR`, décodeurs : le stock les active, nœud `gpio-ir-receiver` de l'ODMDTBO), `MTK_BTCVSD`
+(son Bluetooth CVSD), `USB_NET_RNDIS_HOST`, connectivité hors arbre. Le device tree a été comparé au DT d'une
+unité stock en marche (07/12/2026) : voir [AUTOCHIPS.md](AUTOCHIPS.md#device-tree). Tableau complet, fichier par fichier : [MISSING.md](MISSING.md) ; détail : [STOCK.md](STOCK.md) ; plan :
 [PORTING.md](PORTING.md).

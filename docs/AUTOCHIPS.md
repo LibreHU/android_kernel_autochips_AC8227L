@@ -68,6 +68,11 @@ pilote le prend à la sonde et à la reprise, le rend à la mise en veille. La f
 Nœuds `wch`, `tvd`, `nr`, `di`, `dualarm` : registres et interruptions du DT stock (ils étaient en commentaire).
 `dualarm` reçoit `power-domains`, `backcar` sa broche.
 
+**Vérifié le 07/12/2026** contre le DT lu sur une JCAC10003 stock en marche (DTB du boot + surcouche ODMDTBO
+appliquée par le LK ; notre DTB + la même surcouche via `fdtoverlay`) : mémoire réservée et nœuds ATC identiques.
+Écarts corrigés (`ef00c997f`) : usb0 VBUS sur GPIO45 sans broche IDDIG, usb1 VBUS sur GPIO38 activé, HDMI coupé,
+carte SD sans UHS, nœud NFC nu, uart0 / uart3, interruption NFI, TVE (`reg`, horloges), nœud `gpio_ioctl`.
+
 ### Mémoire réservée : noms intouchables, carte propre au modèle
 
 Le **preloader** stock lit la partition `BOOTIMG` (en-tête `ANDROID!`), cherche dans le DT les nœuds
@@ -111,16 +116,23 @@ aussi. Ni le preloader ni le LK ne lisent les `compatible` (`atc-*`) : seuls les
 
 ## Ce qui manque encore
 
-Sur 363 noms de fonctions et variables ATC du `vmlinux` stock, 307 existent dans notre `vmlinux`. Les autres :
+Sur 363 noms de fonctions et variables ATC du `vmlinux` stock, 307 existent dans notre `vmlinux` (plus les 4 de
+la metazone ci-dessous). Une partie des autres n'est qu'un autre nom ou une fonction mise en ligne
+(`tvd_worker` = `tvd_worker_func`, `tvd_2d_setting` = `tvd_hal_2d_setting`…). Les vrais manques :
 - `avin` : `backcar_tvd_init` / `_start` / `_stop` / `_deinit`, `backcar_nr_deinit`, `backcar_di_init` /
   `_deinit`, `backcar_state`, et les adresses des réserves gardées en variables (`arm2_bc_frame_pa`…) : chemin de
   recul géré par Linux, absent de l'AC8257 ; à reconstruire depuis le binaire stock ;
-- `metazone` : `MetaZone_ReadReserved`, `_WriteReserved` et leurs variantes `_Offset` (zone réservée de la
-  metazone) ;
 - `tvd` : réglages et détection de norme (`tvd_mode_detect`, `tvd_2d_setting`, `tvd_3d_setting`,
   `tvd_color_process`…), tâche `tvd_worker` : le stock a un `tvd_driver.c` que l'AC8257 a découpé autrement ;
-- `wch` : tâche de récupération des tampons (`wch_hw_thread_init`, `wch_hw_get_buf_thread`…) ;
-- `di` : tampons et vérification (`di_buffer_receive`, `di_vfy_fun`…).
+- `wch` + `di` : le stock fait tourner le canal DI du `wch` en anneau de tampons comme le VDI ; l'interruption
+  réveille une tâche (`wch_hw_get_buf_thread`) qui passe les trames au DI, et le DI les rend par
+  `wch_hw_set_di_buf_status` (appelé par `avin`). L'AC8257 donne un seul tampon par déclenchement. Les deux
+  conceptions pilotent le même bloc ; on garde celle de l'AC8257 tant qu'aucun essai sur carte n'est possible
+  (désassemblage décodé, notes dans le vault).
+
+**Fait** dans `drivers/misc/autochips/` (suite du 07/12/2026) : `MetaZone_ReadReserved`, `_WriteReserved` et
+leurs variantes `_Offset` avec leurs ioctls ; `arm2_log` lit le journal ARM2 d'un bloc à chaque lecture
+(validation et parcours de l'anneau du stock) au lieu de le diffuser.
 
 Hors de `drivers/misc/autochips/`, **fait** (suite du 07/12/2026, comme le stock) :
 - `free_memblock_runtime` (`CONFIG_MEMBLK_RELEASE_POLICY`, repris de l'AC8257) : `backcar` rend les réserves du
@@ -128,6 +140,8 @@ Hors de `drivers/misc/autochips/`, **fait** (suite du 07/12/2026, comme le stock
 - `mtkfb` : messages de l'ARM2 à l'affichage (module 1 de `dualarm` : début, arrêt, sortie du recul,
   `bArm2BackCarExit`) ;
 - eMMC / SD : notificateur `boot_state`, pas de scan de la carte SD pendant la mise en veille rapide ou l'arrêt ;
+- Jancar `gpios` (`/dev/gpios_ioctl`, `/proc/jancar/app_mute`, LED de la broche 46 pilotée par la metazone),
+  reconstruit depuis le binaire stock ;
 - codec TDA7729 : contrôles mixeur `TDA7729*` ajoutés par le codec MT6323 (les HAL audio Autochips s'en
   servent) ; la puce elle-même n'est pas sur les JCAC10003 / JCAC10S08 (BD37534 piloté par l'espace utilisateur).
 
