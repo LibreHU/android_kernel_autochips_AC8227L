@@ -14,10 +14,12 @@ if ! test -r System.map; then
 	exit 0
 fi
 
+# Missing depmod is a warning, not an error (upstream 914b087, "kbuild: make missing
+# $DEPMOD a Warning instead of an Error").
 if ! command -v "$DEPMOD" >/dev/null 2>&1; then
-	echo "'make modules_install' requires $DEPMOD. Please install it." >&2
+	echo "Warning: 'make modules_install' requires $DEPMOD. Please install it." >&2
 	echo "This is probably in the kmod package." >&2
-	exit 1
+	exit 0
 fi
 
 # older versions of depmod don't support -P <symbol-prefix>
