@@ -60,8 +60,20 @@ struct pinctrl_state *pinctrl_iddig;
 struct pinctrl_state *pinctrl_drvvbus;
 struct pinctrl_state *pinctrl_drvvbus_low;
 struct pinctrl_state *pinctrl_drvvbus_high;
+
+/* Select a USB pin state only when both the pinctrl handle and the state exist. */
+static int usb_pinctrl_select(struct pinctrl_state *state, const char *name)
+{
+	if (IS_ERR_OR_NULL(pinctrl) || IS_ERR_OR_NULL(state)) {
+		DBG(0, "USB pinctrl: no %s state, skipped\n", name);
+		return -ENODEV;
+	}
+	return pinctrl_select_state(pinctrl, state);
+}
 #endif
 static int usb_iddig_number;
+/* True only after request_irq() succeeded for the external IDDIG interrupt. */
+static bool usb_iddig_irq_ready;
 
 static struct musb_fifo_cfg fifo_cfg_host[] = {
 { .hw_ep_num =  1, .style = MUSB_FIFO_TX,   .maxpacket = 512, .mode = MUSB_BUF_SINGLE},
@@ -102,7 +114,7 @@ void mt_usb_set_vbus(struct musb *musb, int is_on)
 		mt_set_gpio_out(drvvbus_pin, GPIO_OUT_ONE);
 #else
 		DBG(0, "****%s:%d Drive VBUS ON!!!!!\n", __func__, __LINE__);
-		pinctrl_select_state(pinctrl, pinctrl_drvvbus_high);
+		usb_pinctrl_select(pinctrl_drvvbus_high, "drvvbus_high");
 #endif
 #else
 		mt_set_gpio_mode(GPIO_OTG_DRVVBUS_PIN, GPIO_OTG_DRVVBUS_PIN_M_GPIO);
@@ -120,7 +132,7 @@ void mt_usb_set_vbus(struct musb *musb, int is_on)
 		mt_set_gpio_out(drvvbus_pin, GPIO_OUT_ZERO);
 #else
 		DBG(0, "****%s:%d Drive VBUS OFF!!!!!\n", __func__, __LINE__);
-		pinctrl_select_state(pinctrl, pinctrl_drvvbus_low);
+		usb_pinctrl_select(pinctrl_drvvbus_low, "drvvbus_low");
 #endif
 #else
 		mt_set_gpio_mode(GPIO_OTG_DRVVBUS_PIN, GPIO_OTG_DRVVBUS_PIN_M_GPIO);
@@ -161,6 +173,11 @@ void mt_usb_init_drvvbus(void)
 
 	DBG(0, "****%s:%d Init Drive VBUS!!!!!\n", __func__, __LINE__);
 
+	if (IS_ERR_OR_NULL(pinctrl)) {
+		dev_err(mtk_musb->controller, "No usb pinctrl, VBUS pins left as they are\n");
+		return;
+	}
+
 	pinctrl_drvvbus = pinctrl_lookup_state(pinctrl, "drvvbus_init");
 	if (IS_ERR(pinctrl_drvvbus)) {
 		ret = PTR_ERR(pinctrl_drvvbus);
@@ -179,7 +196,7 @@ void mt_usb_init_drvvbus(void)
 		dev_err(mtk_musb->controller, "Cannot find usb pinctrl drvvbus_high\n");
 	}
 
-	pinctrl_select_state(pinctrl, pinctrl_drvvbus);
+	usb_pinctrl_select(pinctrl_drvvbus, "drvvbus_init");
 	DBG(0, "****%s:%d end Init Drive VBUS KS!!!!!\n", __func__, __LINE__);
 #endif
 #else
@@ -277,6 +294,10 @@ void switch_int_to_device(struct musb *musb)
 	mt_eint_set_polarity(IDDIG_EINT_PIN, MT_EINT_POL_POS);
 	mt_eint_unmask(IDDIG_EINT_PIN);
 #else
+	if (!usb_iddig_irq_ready) {
+		DBG(0, "no iddig irq, switch_int_to_device skipped\n");
+		return;
+	}
 	irq_set_irq_type(usb_iddig_number, IRQF_TRIGGER_HIGH);
 	enable_irq(usb_iddig_number);
 	irq_set_irq_wake(usb_iddig_number, 1);
@@ -296,6 +317,10 @@ void switch_int_to_host(struct musb *musb)
 	mt_eint_set_polarity(IDDIG_EINT_PIN, MT_EINT_POL_NEG);
 	mt_eint_unmask(IDDIG_EINT_PIN);
 #else
+	if (!usb_iddig_irq_ready) {
+		DBG(0, "no iddig irq, switch_int_to_host skipped\n");
+		return;
+	}
 	irq_set_irq_type(usb_iddig_number, IRQF_TRIGGER_LOW);
 	enable_irq(usb_iddig_number);
 	irq_set_irq_wake(usb_iddig_number, 1);
@@ -315,6 +340,10 @@ void switch_int_to_host_and_mask(struct musb *musb)
 	mt_eint_set_polarity(IDDIG_EINT_PIN, MT_EINT_POL_NEG);
 	mt_eint_mask(IDDIG_EINT_PIN);
 #else
+	if (!usb_iddig_irq_ready) {
+		DBG(0, "no iddig irq, switch_int_to_host_and_mask skipped\n");
+		return;
+	}
 	irq_set_irq_wake(usb_iddig_number, 0);
 	irq_set_irq_type(usb_iddig_number, IRQF_TRIGGER_LOW);
 	disable_irq(usb_iddig_number);
@@ -475,6 +504,11 @@ static void otg_int_init(void)
 
 	DBG(0, "****%s:%d before Init IDDIG KS!!!!!\n", __func__, __LINE__);
 
+	if (IS_ERR_OR_NULL(pinctrl)) {
+		DBG(0, "USB_IDDIG: no usb pinctrl; IRQ not registered\n");
+		return;
+	}
+
 	/* No IDDIG state is valid when the board only describes VBUS states. */
 	pinctrl_iddig = pinctrl_lookup_state(pinctrl, "iddig_irq_init");
 	if (IS_ERR(pinctrl_iddig)) {
@@ -504,6 +538,7 @@ static void otg_int_init(void)
 		return;
 	}
 	DBG(0, "USB IDDIG IRQ LINE available!!\n");
+	usb_iddig_irq_ready = true;
 
 	ret = irq_set_irq_wake(usb_iddig_number, 1);
 	if (ret)
@@ -556,8 +591,10 @@ void mt_usb_otg_init(struct musb *musb)
 	}
 #if !defined(CONFIG_MTK_LEGACY)
 	pinctrl = devm_pinctrl_get(mtk_musb->controller);
-	if (IS_ERR(pinctrl))
-		DBG(0, "Cannot find usb pinctrl!\n");
+	if (IS_ERR(pinctrl)) {
+		DBG(0, "Cannot find usb pinctrl (%ld)!\n", PTR_ERR(pinctrl));
+		pinctrl = NULL;
+	}
 #endif
 #endif
 	DBG(0, "iddig_pin %x\n", iddig_pin);
