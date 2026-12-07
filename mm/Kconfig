@@ -651,3 +651,13 @@ config ZNDSWAP
 	  2ndswap with dynamic selection can help kernel to identify which swap
 	  area is better for swapped-out pages presently. This will be valid only
 	  when we have 2 or more swap areas in the system.
+
+config MEMBLK_RELEASE_POLICY
+	bool "Release reserved memblock regions at run time (Autochips)"
+	depends on (ARM || ARM64) && HAVE_MEMBLOCK && !ARCH_DISCARD_MEMBLOCK
+	default n
+	help
+	  free_memblock_runtime() gives a reserved region back to the page
+	  allocator once its user is done with it (Autochips: ARM2 rear camera
+	  UI and frame regions, LK framebuffer). Taken from the AC8257 kernel;
+	  the stock AC8227L kernel has it.

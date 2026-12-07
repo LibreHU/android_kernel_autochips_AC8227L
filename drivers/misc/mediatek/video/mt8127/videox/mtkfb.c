@@ -11,6 +11,8 @@
 #include <linux/rtpm_prio.h>
 #include <linux/vmalloc.h>
 #include <disp_assert_layer.h>
+#include <linux/interrupt.h>
+#include <linux/memblock.h>
 #include <linux/semaphore.h>
 #include <linux/mutex.h>
 #include <linux/file.h>
@@ -2739,6 +2741,66 @@ unsigned int vramsize = 0;
 phys_addr_t fb_base_pa = 0;
 unsigned long fb_base_va = 0;
 
+#ifdef CONFIG_MEMBLK_RELEASE_POLICY
+/*
+ * Stock AC8227L: once the display is up, give back the end of the LK
+ * framebuffer region that the frame buffers do not use (36 MiB reserved).
+ */
+static void mtkfb_fb_reserve_mem_free(void)
+{
+	unsigned int bpp = (DISP_GetScreenBpp() + 7) >> 3;
+	unsigned int used = ALIGN(DISP_GetScreenWidth() * DISP_GetScreenHeight() * 4 * bpp +
+				  DISP_GetFBRamSize() + DAL_GetLayerSize(), 0x100000);
+	int free_size;
+
+	if (!fb_base_pa || !vramsize)
+		return;
+	free_size = (int)(vramsize - used);
+	if (free_size > 0 && (unsigned int)free_size < vramsize) {
+		free_memblock_runtime(fb_base_pa + vramsize - free_size, free_size);
+		pr_err("[DISP/ERROR]fb_base_pa:%x vramsize:%x ,fb free size:%x\n",
+		       (unsigned int)fb_base_pa, vramsize, free_size);
+	}
+}
+#endif
+
+#ifdef CONFIG_ATC_DUALARM
+/* Messages of the ARM2 (fast rear camera) to the display, stock AC8227L. */
+#define ARM2_NOTIFY_DISPLAY_EXIT_BACKCAR	(0x0)
+#define ARM2_NOTIFY_DISPLAY_START_BACKCAR	(0x1)
+#define ARM2_NOTIFY_DISPLAY_STOP_BACKCAR	(0x2)
+extern int request_dualarm_irq(unsigned int module, irq_handler_t handler, unsigned long flags,
+			       const char *name, void *dev);
+extern void display_get_message(unsigned int *pu4P1, unsigned int *pu4P2, unsigned int *pu4P3,
+				unsigned int *pu4P4);
+
+/* Set when the ARM2 has left the rear camera and gave the display back to Linux. */
+bool bArm2BackCarExit;
+
+static irqreturn_t disp_dualarm_isr_handler(int irq, void *dev_id)
+{
+	unsigned int msg = 0, p1 = 0, p2 = 0, p3 = 0;
+
+	display_get_message(&msg, &p1, &p2, &p3);
+	pr_info("[disp_dualarm_isr_handler] get arm2 message, messageID is %d  \n", msg);
+	switch (msg) {
+	case ARM2_NOTIFY_DISPLAY_START_BACKCAR:
+		pr_info("[disp_dualarm_isr_handler] get arm2 notify start backcar message \n");
+		break;
+	case ARM2_NOTIFY_DISPLAY_STOP_BACKCAR:
+		pr_info("[disp_dualarm_isr_handler] get arm2 notify stop backcar message \n");
+		break;
+	case ARM2_NOTIFY_DISPLAY_EXIT_BACKCAR:
+		pr_info("[disp_dualarm_isr_handler] get arm2 notify exit backcar message \n");
+		bArm2BackCarExit = true;
+		break;
+	default:
+		break;
+	}
+	return IRQ_HANDLED;
+}
+#endif
+
 static int mtkfb_parse_tag_videolfb(void)
 {
 	struct tag_videolfb *videolfb_tag = NULL;
@@ -2942,6 +3004,10 @@ static int mtkfb_probe(struct platform_device *pdev)
 	/* DTS2017010401865  xingbin/xwx427571 20170104 end */
 	/* get parameter from lfb */
 	mtkfb_parse_tag_videolfb();
+#ifdef CONFIG_ATC_DUALARM
+	/* stock AC8227L: ARM2 display messages (module 1 of dualarm) */
+	request_dualarm_irq(1, disp_dualarm_isr_handler, 0, "DISPLAY", NULL);
+#endif
 	MTK_FB_XRES = DISP_GetScreenWidth();
 	MTK_FB_YRES = DISP_GetScreenHeight();
 	fb_xres_update = MTK_FB_XRES;
@@ -3098,6 +3164,10 @@ static int mtkfb_probe(struct platform_device *pdev)
 
 	wake_lock_init(&mtkfb_wake_lock, WAKE_LOCK_SUSPEND, "mtkfb_wake_lock");
 	is_wake_lock = false;
+
+#ifdef CONFIG_MEMBLK_RELEASE_POLICY
+	mtkfb_fb_reserve_mem_free();
+#endif
 
 	MSG_FUNC_LEAVE();
 	return 0;

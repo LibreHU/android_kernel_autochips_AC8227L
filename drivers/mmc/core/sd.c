@@ -943,6 +943,13 @@ static int mmc_sd_init_card(struct mmc_host *host, u32 ocr,
 	BUG_ON(!host);
 	WARN_ON(!host->claimed);
 
+	/* stock AC8227L: no scan while going to quick boot suspend / shutdown */
+	pr_info("[BS]bf start qb,!");
+	if (is_enter_qb()) {
+		pr_info("[BS]start qb,not need scan!");
+		return -1;
+	}
+
 	err = mmc_sd_get_cid(host, ocr, cid, &rocr);
 	if (err)
 		return err;
@@ -1326,6 +1333,11 @@ int mmc_attach_sd(struct mmc_host *host)
 #ifdef CONFIG_MMC_PARANOID_SD_INIT
 	retries = 5;
 	while (retries) {
+		if (is_enter_qb()) {
+			pr_info("[BS]start qb,not need scan,go to err!");
+			err = -1;
+			goto err;
+		}
 		err = mmc_sd_init_card(host, rocr, NULL);
 		if (err) {
 			retries--;
@@ -1340,6 +1352,11 @@ int mmc_attach_sd(struct mmc_host *host)
 		goto err;
 	}
 #else
+	if (is_enter_qb()) {
+		pr_info("[BS]start qb,not need scan,go to err!");
+		err = -1;
+		goto err;
+	}
 	err = mmc_sd_init_card(host, rocr, NULL);
 	if (err)
 		goto err;

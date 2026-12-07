@@ -904,6 +904,32 @@ void __init __free_pages_bootmem(struct page *page, unsigned long pfn,
 	__free_pages(page, order);
 }
 
+#ifdef CONFIG_MEMBLK_RELEASE_POLICY
+/*
+ * Autochips (AC8257 / stock AC8227L): like __free_pages_bootmem(), but at run
+ * time, for free_memblock_runtime().
+ */
+void __free_pages_memblock_later(struct page *page, unsigned int order)
+{
+	unsigned int nr_pages = 1 << order;
+	struct page *p = page;
+	unsigned int loop;
+
+	prefetchw(p);
+	for (loop = 0; loop < (nr_pages - 1); loop++, p++) {
+		prefetchw(p + 1);
+		__ClearPageReserved(p);
+		set_page_count(p, 0);
+	}
+	__ClearPageReserved(p);
+	set_page_count(p, 0);
+
+	page_zone(page)->managed_pages += nr_pages;
+	set_page_refcounted(page);
+	__free_pages(page, order);
+}
+#endif
+
 #ifdef CONFIG_CMA
 /* Free whole pageblock and set its migration type to MIGRATE_CMA. */
 void __init init_cma_reserved_pageblock(struct page *page)
@@ -6132,6 +6158,45 @@ int __meminit init_per_zone_wmark_min(void)
 	return 0;
 }
 module_init(init_per_zone_wmark_min)
+
+#ifdef CONFIG_MEMBLK_RELEASE_POLICY
+/* Run-time copies of the __meminit helpers above, for free_memblock_runtime(). */
+static void setup_per_zone_inactive_ratio_later(void)
+{
+	struct zone *zone;
+	unsigned int gb;
+
+	for_each_zone(zone) {
+		gb = zone->managed_pages >> (30 - PAGE_SHIFT);
+		zone->inactive_ratio = gb ? int_sqrt(10 * gb) : 1;
+	}
+}
+
+int init_per_zone_wmark_later(void)
+{
+	unsigned long lowmem_kbytes;
+	int new_min_free_kbytes;
+
+	lowmem_kbytes = nr_free_buffer_pages() * (PAGE_SIZE >> 10);
+	new_min_free_kbytes = int_sqrt(lowmem_kbytes * 16);
+
+	if (new_min_free_kbytes > user_min_free_kbytes) {
+		min_free_kbytes = new_min_free_kbytes;
+		if (min_free_kbytes < 128)
+			min_free_kbytes = 128;
+		if (min_free_kbytes > 65536)
+			min_free_kbytes = 65536;
+	} else {
+		pr_warn("min_free_kbytes is not updated to %d because user defined value %d is preferred\n",
+				new_min_free_kbytes, user_min_free_kbytes);
+	}
+	setup_per_zone_wmarks();
+	refresh_zone_stat_thresholds();
+	setup_per_zone_lowmem_reserve();
+	setup_per_zone_inactive_ratio_later();
+	return 0;
+}
+#endif
 
 /*
  * min_free_kbytes_sysctl_handler - just a wrapper around proc_dointvec() so

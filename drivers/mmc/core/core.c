@@ -51,6 +51,48 @@
 #include "sdio_ops.h"
 #include "../card/mt_mmc_block.h"
 
+#ifdef CONFIG_ATC_BOOT_STATE
+#include "../../misc/autochips/inc/boot_state.h"
+
+/*
+ * Stock AC8227L: no SD card scan while the unit goes to (quick boot) suspend
+ * or shutdown, again after resume (boot_state notifier).
+ */
+static bool b_is_enter_qb;
+
+bool is_enter_qb(void)
+{
+	pr_info("[BS]b_is_enter_qb is %d \n", b_is_enter_qb);
+	return b_is_enter_qb;
+}
+
+static int mmc_bs_event(struct notifier_block *nb, unsigned long event, void *data)
+{
+	pr_info("[BS] enter mmc_bs_event \n");
+	switch (event) {
+	case STATUS_SUSPEND_START:
+		b_is_enter_qb = true;
+		pr_info("[BS] mmc_bs_event STATUS_SUSPEND_START\n");
+		break;
+	case STATUS_RESUME_START:
+		b_is_enter_qb = false;
+		pr_info("[BS] mmc_bs_event STATUS_RESUME_START\n");
+		break;
+	case STATUS_SHUTDOWN_START:
+		b_is_enter_qb = true;
+		pr_info("[BS] mmc_bs_event STATUS_SHUTDOWN_START\n");
+		break;
+	default:
+		break;
+	}
+	return 0;
+}
+
+static struct notifier_block mmc_bs_nb = {
+	.notifier_call = mmc_bs_event,
+};
+#endif
+
 EXPORT_TRACEPOINT_SYMBOL_GPL(mmc_blk_erase_start);
 EXPORT_TRACEPOINT_SYMBOL_GPL(mmc_blk_erase_end);
 EXPORT_TRACEPOINT_SYMBOL_GPL(mmc_blk_rw_start);
@@ -3819,6 +3861,9 @@ static int __init mmc_init(void)
 	if (ret)
 		goto unregister_host_class;
 
+#ifdef CONFIG_ATC_BOOT_STATE
+	register_bs_notifer(&mmc_bs_nb);
+#endif
 	return 0;
 
 unregister_host_class:
@@ -3833,6 +3878,9 @@ destroy_workqueue:
 
 static void __exit mmc_exit(void)
 {
+#ifdef CONFIG_ATC_BOOT_STATE
+	unregister_bs_notifer(&mmc_bs_nb);
+#endif
 	sdio_unregister_bus();
 	mmc_unregister_host_class();
 	mmc_unregister_bus();

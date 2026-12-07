@@ -19,6 +19,10 @@
 #include <linux/debugfs.h>
 #include <linux/seq_file.h>
 #include <linux/memblock.h>
+#include <linux/kmemleak.h>
+#include <linux/mm.h>
+#include <linux/swap.h>
+#include <linux/ioport.h>
 
 #include <asm-generic/sections.h>
 #include <linux/io.h>
@@ -1581,6 +1585,148 @@ early_param("memblock", early_memblock);
 
 #if defined(CONFIG_DEBUG_FS) && !defined(CONFIG_ARCH_DISCARD_MEMBLOCK)
 
+#if defined(CONFIG_MEMBLK_RELEASE_POLICY)
+/*
+ * Autochips: give a reserved region back to the page allocator at run time
+ * (AC8257 4.9 code, back-ported to 3.18; same behaviour as the stock AC8227L
+ * kernel, where backcar and mtkfb call it).
+ */
+extern void __free_pages_memblock_later(struct page *page, unsigned int order);
+extern int init_per_zone_wmark_later(void);
+
+static void free_memblock_prepare(phys_addr_t base, phys_addr_t size)
+{
+	unsigned long cursor, end;
+
+	kmemleak_free_part(__va(base), size);
+	cursor = PFN_UP(base);
+	end = PFN_DOWN(base + size);
+
+	/* one page at a time, the buddy allocator merges them */
+	for (; cursor < end; cursor++) {
+		__free_pages_memblock_later(pfn_to_page(cursor), 0);
+		totalram_pages++;
+	}
+}
+
+static int check_pages_ranger(unsigned long start_pfn, unsigned long nr_pages, void *arg)
+{
+	unsigned long *onlined_pages = arg;
+
+	if (PageReserved(pfn_to_page(start_pfn)))
+		*onlined_pages += nr_pages;
+	return 0;
+}
+
+/* zone watermarks and zonelists after the pages came back */
+static int update_memory_perf_data(unsigned long pfn, unsigned long nr_pages)
+{
+	unsigned long onlined_pages = 0;
+	struct zone *zone = page_zone(pfn_to_page(pfn));
+	int ret;
+
+	mutex_lock(&zonelists_mutex);
+	if (!populated_zone(zone))
+		build_all_zonelists(NULL, zone);
+
+	ret = walk_system_ram_range(pfn, nr_pages, &onlined_pages, check_pages_ranger);
+	mutex_unlock(&zonelists_mutex);
+	if (ret) {
+		printk(KERN_DEBUG "online_pages [mem %#010llx-%#010llx] failed\n",
+		       (unsigned long long)pfn << PAGE_SHIFT,
+		       (((unsigned long long)pfn + nr_pages) << PAGE_SHIFT) - 1);
+		return ret;
+	}
+
+	init_per_zone_wmark_later();
+	vm_total_pages = nr_free_pagecache_pages();
+	return 0;
+}
+
+int free_memblock_runtime(phys_addr_t phy_addr, phys_addr_t size)
+{
+	free_memblock_prepare(phy_addr, size);
+	memblock_free(phy_addr, size);
+	update_memory_perf_data(__phys_to_pfn(phy_addr), size >> PAGE_SHIFT);
+	return 0;
+}
+EXPORT_SYMBOL(free_memblock_runtime);
+
+static int atc_release_reserved(struct seq_file *m)
+{
+	seq_printf(m, "release memblock done min_free_kbytes: 0x%08x\n", min_free_kbytes);
+	return 0;
+}
+
+enum {
+	_ALLOC_POLICY_START,
+	_ALLOC_ONE_PAGE,
+	_ALLOC_4M_PAGE,
+	_ALLOC_32M_PAGE,
+	_ALLOC_UNCON_4MPAGE,
+	_ALLOC_RELEASE_MEMBLK,
+	_ALLOC_POLICY_END,
+};
+
+static unsigned int alloc_4k = _ALLOC_ONE_PAGE;
+static unsigned int alloc_4m = _ALLOC_4M_PAGE;
+static unsigned int alloc_32m = _ALLOC_32M_PAGE;
+static unsigned int alloc_uncon = _ALLOC_UNCON_4MPAGE;
+static unsigned int release_reserved = _ALLOC_RELEASE_MEMBLK;
+
+/* debugfs test hooks of the AC8257 kernel (memblock/4k, 4m, 32m, release, 4kk) */
+static int atc_memblock_debug_show(struct seq_file *m, void *private)
+{
+	unsigned int *t = m->private;
+	struct page *p;
+	unsigned int i;
+
+	seq_printf(m, "get debug info type : %d \n", *t);
+	switch (*t) {
+	case _ALLOC_ONE_PAGE:
+		p = alloc_page(GFP_KERNEL);
+		seq_printf(m, "alloc_page 4k page %s \n", p ? "success" : "fail");
+		break;
+	case _ALLOC_4M_PAGE:
+		p = alloc_pages(GFP_KERNEL, 10);
+		seq_printf(m, "alloc_page 4M page %s \n", p ? "success" : "fail");
+		break;
+	case _ALLOC_32M_PAGE:
+		p = alloc_pages(GFP_KERNEL, 14);
+		seq_printf(m, "alloc_page 32M page %s \n", p ? "success" : "fail");
+		break;
+	case _ALLOC_RELEASE_MEMBLK:
+		atc_release_reserved(m);
+		break;
+	case _ALLOC_UNCON_4MPAGE:
+		for (i = 0; i < 1024; i++) {
+			p = alloc_page(GFP_KERNEL);
+			if (!p) {
+				seq_printf(m, "alloc fail, alloc p is NULL \n");
+				break;
+			}
+		}
+		seq_printf(m, "alloc 1024 pages done! \n");
+		break;
+	default:
+		break;
+	}
+	return 0;
+}
+
+static int memblock_debug_atc_func(struct inode *inode, struct file *file)
+{
+	return single_open(file, atc_memblock_debug_show, inode->i_private);
+}
+
+static const struct file_operations memblock_debug_atc = {
+	.open = memblock_debug_atc_func,
+	.read = seq_read,
+	.llseek = seq_lseek,
+	.release = single_release,
+};
+#endif /* CONFIG_MEMBLK_RELEASE_POLICY */
+
 static int memblock_debug_show(struct seq_file *m, void *private)
 {
 	struct memblock_type *type = m->private;
@@ -1624,6 +1770,13 @@ static int __init memblock_init_debugfs(void)
 	debugfs_create_file("reserved", S_IRUGO, root, &memblock.reserved, &memblock_debug_fops);
 #ifdef CONFIG_HAVE_MEMBLOCK_PHYS_MAP
 	debugfs_create_file("physmem", S_IRUGO, root, &memblock.physmem, &memblock_debug_fops);
+#endif
+#if defined(CONFIG_MEMBLK_RELEASE_POLICY)
+	debugfs_create_file("4k", S_IRUGO, root, &alloc_4k, &memblock_debug_atc);
+	debugfs_create_file("4m", S_IRUGO, root, &alloc_4m, &memblock_debug_atc);
+	debugfs_create_file("32m", S_IRUGO, root, &alloc_32m, &memblock_debug_atc);
+	debugfs_create_file("release", S_IRUGO, root, &release_reserved, &memblock_debug_atc);
+	debugfs_create_file("4kk", S_IRUGO, root, &alloc_uncon, &memblock_debug_atc);
 #endif
 
 	return 0;

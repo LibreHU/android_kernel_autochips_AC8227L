@@ -98,5 +98,11 @@ int mmc_run_queue_thread(void *data);
 int mmc_execute_tuning(struct mmc_card *card);
 int mmc_hs200_to_hs400(struct mmc_card *card);
 int mmc_hs400_to_hs200(struct mmc_card *card);
+#ifdef CONFIG_ATC_BOOT_STATE
+bool is_enter_qb(void);
+#else
+static inline bool is_enter_qb(void) { return false; }
+#endif
+
 #endif
 
