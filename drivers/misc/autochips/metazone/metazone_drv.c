@@ -1171,8 +1171,8 @@ u32 MetaZone_ReadInfo(PMETAZONE_INFO_T prInfo)
 }
 EXPORT_SYMBOL(MetaZone_ReadInfo);
 
-/*Discarding*/
-/*unsigned int MetaZone_ReadReserved(char *pbData, unsigned int u4Size)
+/* Present in the stock AC8227L kernel (used by MTZ_IOControl) */
+unsigned int MetaZone_ReadReserved(char *pbData, unsigned int u4Size)
 {
 	pr_info("[MTZ] Read Reserved u4Size(%d).\n", u4Size);
 
@@ -1189,7 +1189,7 @@ EXPORT_SYMBOL(MetaZone_ReadInfo);
 
 	if (u4Size >  MTZ_RES_MAX_SIZE)
 		u4Size =  MTZ_RES_MAX_SIZE;
-	memcpy_toio(pbData, _pbReserve + MTZ_RES_HEADER_OFF, u4Size);
+	memcpy_fromio(pbData, _pbReserve + MTZ_RES_HEADER_OFF, u4Size);
 	return (u4Size);
 
 }
@@ -1247,7 +1247,7 @@ u32 MetaZone_ReadReserved_Offset(char *pbData,unsigned int offset, unsigned int 
 	if((u4Size + offset) > MTZ_RES_MAX_SIZE)
 		u4Size = MTZ_RES_MAX_SIZE - offset;
 
-	memcpy_toio(pbData, _pbReserve + MTZ_RES_HEADER_OFF + offset, u4Size);
+	memcpy_fromio(pbData, _pbReserve + MTZ_RES_HEADER_OFF + offset, u4Size);
 
 	return u4Size;
 }
@@ -1285,7 +1285,6 @@ u32 MetaZone_WriteReserved_Offset(char *pbData, unsigned int offset, unsigned in
 	return MZ_SUCCESS;
 }
 EXPORT_SYMBOL(MetaZone_WriteReserved_Offset);
-*/
 
 #if 0
 unsigned int MetaZone_Read_MDP(unsigned int flag, char *pbData, unsigned int offset, unsigned int u4Size)
@@ -1704,7 +1703,7 @@ bool MTZ_IOControl(int context, int code, u8 *pInBuffer, int inSize, u8 *pOutBuf
 		u4Ret = MetaZone_WriteBinary(*(u32 *) pInBuffer, pOutBuffer, outSize);
 		break;
 
-	/*case IOCTL_MZ_READ_RESERVED:
+	case IOCTL_MZ_READ_RESERVED:
 		if ((!pOutBuffer) || (!outSize) || (!pOutSize))
 			return false;
 
@@ -1718,7 +1717,6 @@ bool MTZ_IOControl(int context, int code, u8 *pInBuffer, int inSize, u8 *pOutBuf
 
 		u4Ret = MetaZone_WriteReserved(pOutBuffer, outSize);
 		break;
-	*/
 
 	case IOCTL_MZ_READ_INFO:
 		if ((!pOutBuffer) || (sizeof(METAZONE_INFO_T) != outSize))
@@ -1729,7 +1727,7 @@ bool MTZ_IOControl(int context, int code, u8 *pInBuffer, int inSize, u8 *pOutBuf
 			*pOutSize = sizeof(METAZONE_INFO_T);
 		break;
 
-	/*case IOCTL_MZ_READ_RESERVED_OFFSET:
+	case IOCTL_MZ_READ_RESERVED_OFFSET:
 		if ((!pInBuffer) || (inSize != 4) || (!pOutBuffer) || (!outSize)|| (!pOutSize))
 			return false;
 		u4Ret = (int)MetaZone_ReadReserved_Offset((char *)pOutBuffer,*(u32 *) pInBuffer, (u32) outSize);
@@ -1742,7 +1740,7 @@ bool MTZ_IOControl(int context, int code, u8 *pInBuffer, int inSize, u8 *pOutBuf
 		u4Ret = MetaZone_WriteReserved_Offset((char *)pOutBuffer,*(u32 *) pInBuffer,(u32) outSize);
 		break;
 
-	case IOCTL_MZ_READ_MDP:
+	/*case IOCTL_MZ_READ_MDP:
 		if ((!pInBuffer) || (inSize != 8) || (!pOutBuffer) || (!outSize)|| (!pOutSize))
 			return false;
 		//u4Ret = (int)MetaZone_Read_MDP(*(u32 *) pInBuffer,(char *)pOutBuffer, *((u32 *) pInBuffer + 1), (u32) outSize);
@@ -2182,6 +2180,23 @@ static void __exit mtz_exit(void)
 
 	pr_info("[MTZ]exit mtz ok!\r\n");
 }
+
+/*
+ * Stock AC8227L kernel: reserved-memory early callback. Its compatible
+ * ("atc,metazone-mem") does not match the stock DT node ("atc-metazone-mem"),
+ * so it never runs on stock; kept for parity. The driver maps the zone in
+ * probe from the DT "reg" property.
+ */
+static int __init reserve_memory_metazone_fn(struct reserved_mem *rmem)
+{
+	pr_info(" name: %s, base: 0x%llx, size: 0x%llx\n", rmem->name,
+		(unsigned long long)rmem->base, (unsigned long long)rmem->size);
+	reser_phys_addr = rmem->base;
+	reser_size = rmem->size;
+	return 0;
+}
+RESERVEDMEM_OF_DECLARE(reserve_memory_metazone, "atc,metazone-mem",
+		       reserve_memory_metazone_fn);
 
 subsys_initcall(mtz_init);
 module_exit(mtz_exit);
