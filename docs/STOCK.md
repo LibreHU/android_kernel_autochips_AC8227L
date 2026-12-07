@@ -58,7 +58,8 @@ Le DT stock renomme chaque bloc MT8127 en `mediatek,ac8227l-*` et ajoute : `atc,
 `mediatek,ac8227l-backcar`, `atc,tvd`, `Autochips,de-interlance`, `Autochips,noisereduce`, `Autochips,tve`,
 `Autochips,writechannel`, `autochips,dualarm-dev`, `autochips,tda7729`, `autochips,xyaudio37xx`, sorties LVDS / TVE,
 mémoire réservée (ARM2 en `0x90000000`, write channel `0x90200000`, réduction de bruit `0x91A00000`, metazone
-`0x91E00000`…). Nœud `gpio_ioctl` (`mediatek,ac8227l-gpio-ioctl`, entrées `ac8227l_pin_N`), recul sur le GPIO 43 actif
+`0x91E00000`… : carte complète et différences entre modèles dans [AUTOCHIPS.md](AUTOCHIPS.md) ; le preloader lit
+ces nœuds par leur nom). Nœud `gpio_ioctl` (`mediatek,ac8227l-gpio-ioctl`, entrées `ac8227l_pin_N`), recul sur le GPIO 43 actif
 bas. Surcouche ODMDTBO : processeur audio BD37534 sur `i2c0` en `0x40`, tactile, puce MFi, touches, fstab.
 
 ## LK

@@ -10,14 +10,16 @@ Rien n'est testé sur une unité. Ce tableau suit la compilation.
 | `zImage-dtb` | OK : 5 878 678 octets, DTB ajouté `ac8227l_dtbo` ; `Linux version 3.18.79-g34a65672 (dokt@librehu) (gcc version 4.9.x 20150123 (prerelease))` |
 | Images boot / recovery de test | `9478c2e` : `boot_ac8227l.img`, `recovery_test_ac8227l.img`, `recovery_ac8227l.img` (ramdisks stock, [BUILD.md](BUILD.md)) |
 | Boot menu | à faire ([PORTING.md](PORTING.md)) |
+| Pilotes Autochips (`drivers/misc/autochips/`, 11 pilotes) | compilés (07/12/2026, en local avec la chaîne de la CI ; `zImage-dtb` 6 003 839 octets), pas essayés ([AUTOCHIPS.md](AUTOCHIPS.md)) |
 | Caméra de recul TP9950 / TP9951 (`tp9950_yuv`, `MTK_IMGSENSOR`) | compilée sans avertissement (CI build 10, `25dd8ac`), pas essayée sur une unité ([CAMERA.md](CAMERA.md)) |
 | Démarrage sur une unité | pas essayé |
 
 ## Avant un premier essai
 - **Écran et montage** (ajoutés le 06/12/2026, pas essayés) : pilote d'écran `cpt_1024_lvds` reconstruit du stock
-  (réglages par défaut 1024 × 600, la metazone n'est pas encore portée), nœuds DT `fstab` / `odm` (sans eux
+  (réglages par défaut 1024 × 600 ; écran 1024 × 600 confirmé sur une unité JCAC10003 le 07/12/2026), nœuds DT `fstab` / `odm` (sans eux
   l'ODMDTBO ne s'applique pas et Android ne monte pas `/system`), `clk_ignore_unused` dans la ligne de commande des
-  images. Si l'écran de l'unité n'est pas un 1024 × 600 VESA, il restera faux tant que la metazone n'est pas lue.
+  images. Le pilote `metazone` est compilé depuis le 07/12/2026 : l'écran prend les réglages de l'unité (taille,
+  VESA / JEIDA) s'il la lit bien, sinon les réglages par défaut.
   Détail : [MISSING.md](MISSING.md), section « Affichage et démarrage ».
 - **Signature des images** : les boot.img / recovery.img stock finissent par 256 octets de signature (vérification
   du LK MediaTek : chaînes `verified boot`, états green / yellow / orange / red). Nos images ne l'ont pas : un LK
@@ -25,6 +27,10 @@ Rien n'est testé sur une unité. Ce tableau suit la compilation.
   `orange` affiché au démarrage). La configuration de démarrage sécurisé est lue dans `SECRO`.
 - **Version** : `3.18.79-g34a65672` ; les modules stock de connectivité attendent `3.18.79+` (vermagic) : régler
   `LOCALVERSION` avant de les charger.
+- **Mémoire réservée** (07/12/2026) : carte du firmware JCAC10003 V1.1.80R6. Le preloader stock lit ces nœuds par
+  leur nom dans le DT du boot.img pour charger l'ARM2 et s'arrête s'il en manque un. Avant un essai, comparer
+  `adb shell ls /proc/device-tree/reserved-memory` de l'unité avec `mt8127.dts` : autre carte (autre modèle ou
+  autre version) = ne pas démarrer ce noyau ([AUTOCHIPS.md](AUTOCHIPS.md)).
 - **Device tree** : le DTB ajouté est le `ac8227l_dtbo.dts` d'Iscle (blocs `mediatek,mt8127-*`), pas le DT stock
   (`mediatek,ac8227l-*`) ; le LK lui applique la surcouche ODMDTBO stock, dont les symboles (`i2c0`, `lcm`, `mmc0`…)
   doivent exister.
@@ -56,11 +62,12 @@ essayés sur une unité, sauf la garde IDDIG et le nœud `adau1701` (banc de Reo
 
 ## Remplacés par des stubs faibles (`drivers/misc/mediatek/mt8127_stubs.c`)
 `Enable_BATDRV_LOG`, `mt_get_charger_type` (hôte USB standard), `get_dynamic_period` (période SPM par défaut),
-`vdec_power_on_off` (faux), `mt_irq_dump_status`, `MetaZone_Read` (échoue : le pilote d'écran garde ses réglages
-par défaut). Un vrai pilote les remplace dès qu'il est compilé.
+`vdec_power_on_off` (faux), `mt_irq_dump_status`, `MetaZone_Read` (remplacé depuis le 07/12/2026 par le vrai
+pilote `metazone`). Un vrai pilote les remplace dès qu'il est compilé.
 
 ## Manque encore (par rapport au stock)
-Pilotes Autochips (ARM2, metazone, recul, TVD / AV-in, désentrelaceur, réduction de bruit, write channel, TVE,
-chemin LVDS), Jancar (`gpios`, `ir_tv`, `mfi_encrypt`), codec TDA7729, device tree AC8227L
+Parties stock des pilotes Autochips absentes de l'AC8257 (chemin de recul côté Linux d'`avin`, morceaux de `tvd`,
+`wch`, `di`, zone réservée de la metazone), TVE, chemin LVDS, libération des réserves après le recul, CMDQ
+([AUTOCHIPS.md](AUTOCHIPS.md)), Jancar (`gpios`, `ir_tv`, `mfi_encrypt`), codec TDA7729, device tree AC8227L
 (compatibles `mediatek,ac8227l-*`), connectivité hors arbre. Tableau complet, fichier par fichier : [MISSING.md](MISSING.md) ; détail : [STOCK.md](STOCK.md) ; plan :
 [PORTING.md](PORTING.md).

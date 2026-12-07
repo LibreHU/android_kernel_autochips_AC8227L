@@ -13,8 +13,9 @@ platform code added. It does not boot on an AC8227L unit yet. Do not flash it.
 |---|---|---|
 | Core kernel, MediaTek ALPS O1 framework | [obraxys/kernel_3.18.79](https://github.com/obraxys/kernel_3.18.79) (commit `c1cd3e2`, 2018-09-09), merged as the second parent of the switch commit | MediaTek ALPS 3.18.79 for the MT6580, a 32-bit Cortex-A7 SoC like the MT8127. Same kernel version and Android release (O1 = 8.1) as the stock AC8227L kernel. The shared MediaTek makefiles already know `ARCH_MT8127`. |
 | MT8127 platform code (378 files) | [Iscle/android_kernel_autochips_ac8227l](https://github.com/Iscle/android_kernel_autochips_ac8227l) (commits `3e25118`, `947d777`, 2021) | `drivers/misc/mediatek/*/mt8127` (dramc, m4u, pmic_wrap, power, thermal, usb20, video, videocodec…), MT8127 sound (`sound/soc/mediatek/mt8127`), clocks, pinctrl, scpsys, MT6323 PMIC core, MMC host, keypad, `mt8127.dts`, `ac8227l_dtbo.dts`, `8227L_demo.dts`. |
-| `ac8227l_defconfig` | Stock Jancar config (IKCONFIG of `JCAC10003-OC2-V1.1.80R6`), through Iscle's defconfig | Platform `mt8127` instead of `ac8227l`. Autochips (`ATC_*`) and Jancar drivers are left out until they are ported. |
-| Panel | `cpt_clap070wp03xg_lvds` (1280×800 LVDS, from the MediaTek 3.18 tree Iscle started from) | Placeholder so the display driver builds. Stock units use `CPT_1024_LVDS` (1024×600). |
+| `ac8227l_defconfig` | Stock Jancar config (IKCONFIG of `JCAC10003-OC2-V1.1.80R6`), through Iscle's defconfig | Platform `mt8127` instead of `ac8227l`. Jancar drivers are left out until they are ported. |
+| Autochips drivers (`drivers/misc/autochips/`) | [android_kernel_autochips_ac8257_4.9](https://github.com/LibreHU/android_kernel_autochips_ac8257_4.9) (`stable-4.9.337`, `086ddcb8d`), same driver family as the stock kernel | ARM2 link (`dualarm`), config store (`metazone`), reverse camera (`backcar`), AV-in (`avin`), TV decoder (`tvd`), write channel, de-interlacer, noise reduction, `arm2_log`, `boot_state`, `libosal`. Back-ported to 3.18, stock device-tree names, stock `vdi` power domain, stock reserved-memory layout. Built, not tried on a unit: [docs/AUTOCHIPS.md](docs/AUTOCHIPS.md). |
+| Panel | `cpt_1024_lvds` | 1024×600 LVDS driver rebuilt from the stock one. |
 
 The previous base, the Amazon MT8127 kernel 3.10.96 with its CI, is kept on the branch
 [`mt8127-3.10.96`](https://github.com/LibreHU/android_kernel_autochips_ac8227l/tree/mt8127-3.10.96).
@@ -36,14 +37,15 @@ firmware analysis (boot.img, mounts, device tree), MCU protocol, porting plan fr
 
 ## Known gaps
 
-- Autochips drivers are not in this tree yet: ARM2 coprocessor link (`autochips,dualarm-dev`),
-  config store (`atc,metazone`), reverse camera (`backcar`), TV decoder / AV-in (`atc,tvd`),
-  de-interlacer, noise reduction, write channel, TVE, LVDS display path, TDA7729 audio.
-  The stock kernel has them in `drivers/misc/autochips/` with the same layout as
-  [android_kernel_autochips_ac8257_4.9](https://github.com/LibreHU/android_kernel_autochips_ac8257_4.9)
-  (`drivers/misc/autochips/`), which is where they will be ported from.
-- The device tree is still the MT8127 one. The stock AC8227L device tree renames every
-  MT8127 block to `mediatek,ac8227l-*` and adds the Autochips nodes and reserved memory.
+- Autochips drivers are built but not tried. Still missing: the Linux-side reverse-camera path of the stock
+  `avin` driver, part of `tvd`, `wch` and `di` (stock code the AC8257 tree does not have), memblock release
+  after the reverse camera, CMDQ, the `ATC_AOSP_ENHANCEMENT` core changes, TVE, TDA7729 audio
+  ([docs/AUTOCHIPS.md](docs/AUTOCHIPS.md)).
+- The reserved memory and the reverse-camera GPIO follow the JCAC10003 V1.1.80R6 firmware. Other models use
+  another layout (JCAC10S08 for example). The stock preloader reads the `/reserved-memory/` nodes by name from
+  the boot image and halts the unit if one is missing: never rename them.
+- The device tree is still the MT8127 one for the rest. The stock AC8227L device tree renames every
+  MT8127 block to `mediatek,ac8227l-*`.
 - Wi-Fi, Bluetooth, GPS and FM are out-of-tree MediaTek modules on stock units too
   (`wmt_drv.ko`, `wlan_drv_gen2.ko`, `bt_drv.ko`, `gps_drv.ko`, `fmradio_drv.ko`, combo chip
   `CONSYS_8127`, FM `MT6627`). This tree only has the connectivity adapter.
@@ -69,9 +71,9 @@ No boot image is packed yet.
 ## Next steps
 
 1. Get `main` building in CI.
-2. Port the Autochips drivers from the AC8257 4.9 tree.
-3. Write the AC8227L device tree from the stock one (base DTB + `ODMDTBO` overlay).
-4. Add the `CPT_1024_LVDS` panel and the TDA7729 codec.
+2. ~~Port the Autochips drivers from the AC8257 4.9 tree.~~ Built (07/12/2026); rebuild the stock-only parts.
+3. Write the AC8227L device tree from the stock one (base DTB + `ODMDTBO` overlay), one per model.
+4. ~~Add the `CPT_1024_LVDS` panel~~ (done); add the TDA7729 codec.
 
 ## License
 

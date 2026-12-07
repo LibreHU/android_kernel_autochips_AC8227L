@@ -16,7 +16,7 @@ Référence : noyau stock Jancar **V1.1.80R6** (AC8227L, PCB JAC10003, ALPS 3.18
 
 | Domaine | Fichiers absents | Fonctions | Fichiers incomplets | Fonctions manquantes |
 |---|---:|---:|---:|---:|
-| Autochips (ARM2, metazone, recul, AV-in, TVD, DI, NR, WCH) | 27 | 464 | 0 | 0 |
+| Autochips (ARM2, metazone, recul, AV-in, TVD, DI, NR, WCH) : **portés le 07/12/2026**, voir [AUTOCHIPS.md](AUTOCHIPS.md) | 27 | 464 | 0 | 0 |
 | Affichage (LCM, mtkfb, DDP, TVE, SMI, ION) | 10 | 189 | 7 | 18 |
 | Plateforme (broches, horloges, énergie, mémoire) | 7 | 59 | 11 | 26 |
 | Stockage (eMMC, SD) | 1 | 5 | 4 | 11 |
@@ -70,10 +70,10 @@ Même base que notre `cpt_clap070wp03xg_lvds` (même découpage en deux fichiers
 |---|---|---|---|
 | 1 | `CUSTOM_KERNEL_LCM="cpt_clap070wp03xg_lvds"`, `LCM_WIDTH` × `LCM_HEIGHT` = 1280 × 800 | avec un seul pilote compilé, `disp_hal.c` le prend quel que soit `lcm=` : réglages 1280 × 800 sur l'écran 1024 × 600 allumé par le LK | **fait** (06/12/2026) : pilote `drivers/misc/mediatek/lcm/cpt_1024_lvds/`, config `cpt_1024_lvds`, 1024 × 600 |
 | 2 | DT sans `firmware/android/fstab` (libellé `fstab`) ni `odm` (libellé `odm`) ; les 23 autres libellés visés par l'ODMDTBO existent | le LK ne peut pas appliquer l'ODMDTBO (`ufdt_apply_overlay() failed!`) : pas de fstab, donc Android ne monte ni `/system` ni `/vendor` ; pas de `lcm_power_gpio`, tactile, BD37534… | **fait** (06/12/2026) : 2 nœuds vides dans `ac8227l_dtbo.dts`, comme dans le DT stock |
-| 3 | pas de pilote metazone (`MetaZone_Read`) | réglages par défaut (1024 × 600) au lieu de ceux de l'unité ; faux si l'écran ou le mode VESA / JEIDA diffère | en partie : `MetaZone_Read` faible (`mt8127_stubs.c`) qui échoue, donc réglages par défaut ; le pilote garde la lecture metazone du stock. Reste : porter le pilote metazone (dépôt AC8257) |
+| 3 | pas de pilote metazone (`MetaZone_Read`) | réglages par défaut (1024 × 600) au lieu de ceux de l'unité ; faux si l'écran ou le mode VESA / JEIDA diffère | **fait** (07/12/2026) : pilote `metazone` porté du dépôt AC8257 ; le `MetaZone_Read` faible de `mt8127_stubs.c` ne sert plus |
 | 4 | `mtkfb` ne prend pas `reg-lvds` (`vio28`) | pas grave pour l'instant : `vio28` est `regulator-always-on` dans notre DT | ajouter `mtkfb_get_lvds_supply` / `_enable` / `_disable` (2,8 V) plus tard |
 | 5 | horloges d'affichage | une horloge DISP qu'aucun pilote ne prend est coupée à la fin du démarrage (`clk_disable_unused`) | **fait** (06/12/2026) : `clk_ignore_unused` dans la ligne de commande des images de la CI ; à retirer quand chaque horloge aura son pilote |
-| 6 | options `ATC_*` de `ac8227l_defconfig` (`ATC_METAZONE`, `ATC_BACKCAR`, `ATC_CONTROL_LVDS_SUPP`…) | sans effet : aucune n'existe dans notre arbre | elles serviront au portage des pilotes |
+| 6 | options `ATC_*` de `ac8227l_defconfig` (`ATC_METAZONE`, `ATC_BACKCAR`, `ATC_CONTROL_LVDS_SUPP`…) | sans effet : aucune n'existe dans notre arbre | **fait** (07/12/2026) : `drivers/misc/autochips/Kconfig` ; restent sans effet `ATC_AOSP_ENHANCEMENT` et `ATC_CONTROL_LVDS_SUPP` |
 | 7 | `DPI_ConfigLVDS` / `DPI_LVDS_Enable` : `LVDSTX_ANA_CTL2` = `0x00c10fb3` (MT8127) ; pas de mode JEIDA | le stock écrit `0x00c10fbf` ; en JEIDA (`lvds_ve_je_mode` = 1), il écrit `0x492492` dans `LVDS_R_SEL`, `G_SEL`, `B_SEL` | **fait** (06/12/2026) : comme le stock |
 
 Inconnu : ce que fait le LK quand l'ODMDTBO ne s'applique pas (il démarre peut-être sans). Les autres écarts de
@@ -91,6 +91,9 @@ config avec le stock sont listés dans [STATUS.md](STATUS.md) (GPU, codec vidéo
 ## Fichiers absents (113)
 
 ### Autochips (ARM2, metazone, recul, AV-in, TVD, DI, NR, WCH)
+
+Portés le 07/12/2026 depuis l'AC8257 (tableau gardé comme référence au commit `a17b44f`) : 307 des 363 noms ATC du
+`vmlinux` stock existent maintenant ; ce qui reste est dans [AUTOCHIPS.md](AUTOCHIPS.md).
 
 | Fichier stock | Fonctions | AC8257 4.9 |
 |---|---:|---|

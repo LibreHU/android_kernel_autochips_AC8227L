@@ -6,7 +6,7 @@ sources GPL Autochips de la même génération de pilotes que le stock AC8227L (
 
 | Élément AC8257 | Usage ici | Adaptation |
 |---|---|---|
-| `drivers/misc/autochips/` (dualarm, metazone, backcar, tvd, di, nr, wch, arm2_log, boot_state, libosal) | pilotes du stock AC8227L (liste DWARF) | API 4.9 → 3.18 (minuteries, `ktime`, DMA, `of_*`), compatibles `ac8257` → `ac8227l`, adresses du DT stock |
+| `drivers/misc/autochips/` (dualarm, metazone, backcar, avin, tvd, di, nr, wch, arm2_log, boot_state, libosal) | pilotes du stock AC8227L (liste DWARF) | **fait le 07/12/2026** ([AUTOCHIPS.md](AUTOCHIPS.md)) : API 4.9 → 3.18 (V4L2, `memremap`, ION, sync), noms du DT stock (`atc-*`) avant ceux de l'AC8257, domaine `vdi`, carte mémoire du DT stock |
 | `drivers/misc/jancar/jancar_gpios.c` (`/dev/gpios_ioctl`) | même périphérique côté Android (`ivi-services`, LibreHU-service) | broches du nœud `gpio_ioctl` stock (`ac8227l_pin_N`) |
 | `tools/ac8257/bootmenu/` (`/init` sans libc, écran, tactile, TWRP / fastboot / Android) | boot menu AC8227L | portage ARM32 (`svc #0`, numéro dans `r7`), écran 1024 × 600, tactile GT9xx, Android 8.1 sans system-as-root : chaîner vers l'`init` stock du ramdisk |
 | `tools/ac8257/repack_boot.py`, `bootmenu_image.py` | images CI | en-tête v0, page 2048, adresses du boot.img stock ([STOCK.md](STOCK.md)) |
@@ -18,6 +18,7 @@ sources GPL Autochips de la même génération de pilotes que le stock AC8227L (
 2. Device tree AC8227L : DT stock (base + ODMDTBO) avec les compatibles des pilotes de cet arbre ; eMMC en
    `soc/11230000.mmc` (fstab de l'ODMDTBO).
 3. Images CI : boot (noyau + ramdisk stock) et recovery de test ; console pstore pour lire le premier démarrage.
-4. Panneau `CPT_1024_LVDS`, puis pilotes Autochips (metazone et dualarm d'abord : l'ARM2 tient le recul rapide).
+4. Panneau `CPT_1024_LVDS` (fait), pilotes Autochips (compilés le 07/12/2026 ; reste les parties stock absentes de
+   l'AC8257, [AUTOCHIPS.md](AUTOCHIPS.md)).
 5. Boot menu ARM32.
 6. GPU Mali-450, caméra `tp9950_yuv`, codec TDA7729, connectivité.

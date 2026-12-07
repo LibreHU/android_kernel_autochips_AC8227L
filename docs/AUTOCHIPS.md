@@ -1,0 +1,130 @@
+# Pilotes Autochips (ATC)
+
+Pilotes `drivers/misc/autochips/` du stock AC8227L, portés depuis notre noyau AC8257 4.9
+([android_kernel_autochips_ac8257_4.9](https://github.com/LibreHU/android_kernel_autochips_ac8257_4.9), branche
+`stable-4.9.337`, commit `086ddcb8d`) le 07/12/2026. Même famille de code que le stock (mêmes fichiers, presque
+toutes les fonctions du stock existent dans l'AC8257). **Compilés, pas essayés sur une unité.**
+
+## Ce qui est compilé
+
+`CONFIG_ATC_SOLUTION` (menu `drivers/misc/autochips/Kconfig`) ouvre 11 options, toutes à `y` dans
+`ac8227l_defconfig` (les 12 options `ATC_*` du defconfig stock étaient jetées par `make` faute de Kconfig).
+
+| Pilote | Rôle | Adaptation AC8227L / 3.18 |
+|---|---|---|
+| `libosal` | couche OS commune (files de messages, mémoire) | aucune |
+| `boot_state` | état du démarrage pour l'espace utilisateur | aucune |
+| `arm2_log` | journal de l'ARM2 en mémoire réservée | réserve stock `atc-arm2-log-mem` |
+| `metazone` | réglages de l'unité (écran, USB, recul…) en eMMC | réserve stock `atc-metazone-mem` ; remplace le `MetaZone_Read` faible de `mt8127_stubs.c` |
+| `dualarm` | lien avec le 2ᵉ cœur ARM2 (recul rapide), `/dev/dualarm` | domaine d'alimentation `vdi` gardé allumé (runtime PM, comme le stock) ; adresse ARM2 `0x90000000` |
+| `backcar` | caméra de recul pendant le démarrage, `/dev/backcar` | réécrit pour coller au stock (version `01.01.01`), voir plus bas |
+| `avin` | entrée vidéo V4L2 | `vb2_v4l2_buffer` et `queue_setup` à la mode 3.18 ; noms des réserves stock |
+| `tvd` | décodeur TV (CVBS) | compatible stock `atc,tvd` en plus ; réserve `atc-tvd` ; en-têtes MediaTek |
+| `wch` | write channel (capture vers la mémoire) | réserve `atc-wchvdi` |
+| `di` | désentrelaceur | `memremap` remplacé par `ioremap_cache` (absent avant 4.3), `ion_import_dma_buf`, `sw_sync_timeline` de 3.18 |
+| `nr` | réduction de bruit | réserve `atc-noisereduce` ; garde le `-w` de l'AC8257 (sans lui : avertissements de format `printk` et de style) |
+
+Les pilotes cherchent d'abord le nom du DT stock, puis celui de l'AC8257 (`inc/atc_of.h`) :
+
+| AC8257 | Stock AC8227L |
+|---|---|
+| `autochips,wch-vdi` | `atc-wchvdi` |
+| `autochips,wch-di` | `atc-wchdi-disp` |
+| `autochips,nr` | `atc-noisereduce` |
+| `autochips,tvd` | `atc-tvd` |
+| `autochips,mdp` | `atc-arm2-mdp-out` |
+| `autochips,metazone` (réserve) | `atc-metazone-mem` |
+| `autochips,arm2-log` | `atc-arm2-log-mem` |
+| `autochips,arm2-backcar-ui` | `atc-arm2-backcar-ui` |
+| — | `atc-arm2-backcar-frame` |
+| `mediatek,ac8257-backcar` | `mediatek,ac8227l-backcar` |
+| `autochips,isp` | aucun (pas d'ISP sur ce chemin) |
+
+### `backcar`
+
+Comme le stock V1.1.80R6 :
+- broches lues dans le nœud `backcar` : `backcar_gpio` (signal de marche arrière, entrée), `backcar_mcu_notify_gpio`
+  (entrée, puis sortie à la même valeur), `backcar_SW1_gpio` (sortie, mise à 1). Seule la première existe sur
+  le JCAC10003 ;
+- réserves `atc-arm2-backcar-ui` et `atc-arm2-backcar-frame` ;
+- pas d'appel à l'ISP ni aux capteurs (`imgsensor_init`, `ISP_Init` de l'AC8257 retirés), pas de réservation de
+  CPU ;
+- quand l'appli de recul est prête : coupure des horloges CMDQ et libération des deux réserves. Notre arbre n'a ni
+  CMDQ (`CONFIG_MTK_CMDQ` coupé) ni `free_memblock_runtime` : ces deux étapes ne font rien, les 6 Mio restent
+  réservés.
+
+Les ioctls ont les numéros du stock (`0x01`, `0x06`, `0x07`, `0x11` à `0x15`) ; `0x16` (état de l'ARM2) vient de
+l'AC8257, en plus.
+
+### `dualarm` et domaine `vdi`
+
+Le stock met le nœud `dualarm` dans un domaine d'alimentation `vdi` (scpsys n° 5 : registre SPM `0x224`, état bit
+14, SRAM bits 8 à 11, acquittement bit 12). Ajouté à `mtk-scpsys-mt8127.c` (`MT8127_POWER_DOMAIN_VDI`) ; le
+pilote le prend à la sonde et à la reprise, le rend à la mise en veille. La fonction de démarrage de l'ARM2
+(`u4ARM2Start`) n'est jamais appelée : c'est le LK qui lance l'ARM2 ; le stock ne l'a pas.
+
+## Device tree
+
+Nœuds `wch`, `tvd`, `nr`, `di`, `dualarm` : registres et interruptions du DT stock (ils étaient en commentaire).
+`dualarm` reçoit `power-domains`, `backcar` sa broche.
+
+### Mémoire réservée : noms intouchables, carte propre au modèle
+
+Le **preloader** stock lit la partition `BOOTIMG` (en-tête `ANDROID!`), cherche dans le DT les nœuds
+`/reserved-memory/` `arm2`, `wch_rsv`, `wch_di_disp_rsv`, `noisereduce`, `metazone`, `framebuffer`,
+`arm2_backcar_ui`, `arm2_log`, `tvdbuffer` et `arm2_mdp_out`, puis charge le micrologiciel de l'ARM2 (chaînes du
+preloader : « Can not find %s node in DTS », « System halt for bad dts info! », « Load arm2 image fail »). **D'après ces
+messages, si un de ces nœuds manque ou change de nom, l'unité s'arrête dans le preloader**, avant le LK. Ne jamais les renommer.
+
+Le preloader tire donc la carte du DT de notre boot.img. Les micrologiciels ARM2 ont pourtant `0x92100000` et
+`0x95000000` en dur : le plus sûr reste la carte du firmware stock du même modèle. Trois cartes connues :
+
+| Nœud (`compatible`) | JCAC10003 V1.1.80R6 (18/11/2025), **dans `mt8127.dts`** | JCAC10S08 (noyau du 22/04/2020) | ancienne carte du dépôt (origine inconnue) |
+|---|---|---|---|
+| `arm2` (aucun) | `0x90000000`, 2 Mio | `0x90000000`, 4 Mio | `0x90000000` |
+| `wch_rsv` (`atc-wchvdi`) | `0x90200000`, 4 Mio | `0x90400000` | `0x90200000` |
+| `wch_di_disp_rsv` (`atc-wchdi-disp`) | `0x90600000`, 20 Mio | `0x90800000` | `0x90600000` |
+| `noisereduce` (`atc-noisereduce`) | `0x91a00000`, 4 Mio | `0x91c00000` | `0x91a00000` |
+| `metazone` (`atc-metazone-mem`) | `0x91e00000`, 1 Mio | `0x92000000` | `0x91e00000` |
+| `framebuffer` (`atc-framebuffer`) | `0x92100000`, 36 Mio | `0x92100000`, 32 Mio | `0x91f00000`, 32 Mio |
+| `arm2_backcar_ui` (`atc-arm2-backcar-ui`) | `0x94500000`, 4 Mio | `0x94100000` | `0x93f00000` |
+| `arm2_log` (`atc-arm2-log-mem`) | `0x94900000`, 3 Mio | `0x94500000` | `0x94300000` |
+| `tvdbuffer` (`atc-tvd`) | `0x94c00000`, 4 Mio | `0x94800000` | `0x94600000` |
+| `arm2_mdp_out` (`atc-arm2-mdp-out`) | `0x95000000`, 4 Mio | `0x94c00000` | `0x94a00000` |
+| `arm2_backcar_frame` (`atc-arm2-backcar-frame`) | `0x95400000`, 2 Mio | `0x95000000` | `0x94e00000` |
+
+Les deux micrologiciels ARM2 utilisent `0x92100000` (framebuffer) et `0x95000000`. L'ancienne carte du dépôt
+laissait `0x95000000`–`0x95600000` hors réserve.
+
+Broches de recul : JCAC10003 = GPIO 43 (actif bas) seule ; JCAC10S08 = GPIO 51 (actif bas), SW1 = GPIO 55,
+notification MCU = GPIO 119. Le reste des deux DT est identique, à part les broches de `gpio_ioctl`.
+
+**Avant un essai** : comparer la carte de l'unité à celle de `mt8127.dts` :
+
+```bash
+adb shell ls /proc/device-tree/reserved-memory
+```
+
+Si les adresses diffèrent (autre modèle, autre version du firmware), ne pas démarrer ce noyau : il faut d'abord un
+DT pour ce modèle. Le preloader a aussi une table de 11 noms qui ajoute `arm2_backcar_frame` : garder ce nœud
+aussi. Ni le preloader ni le LK ne lisent les `compatible` (`atc-*`) : seuls les pilotes du noyau s'en servent.
+
+## Ce qui manque encore
+
+Sur 363 noms de fonctions et variables ATC du `vmlinux` stock, 307 existent dans notre `vmlinux`. Les autres :
+- `avin` : `backcar_tvd_init` / `_start` / `_stop` / `_deinit`, `backcar_nr_deinit`, `backcar_di_init` /
+  `_deinit`, `backcar_state`, et les adresses des réserves gardées en variables (`arm2_bc_frame_pa`…) : chemin de
+  recul géré par Linux, absent de l'AC8257 ; à reconstruire depuis le binaire stock ;
+- `metazone` : `MetaZone_ReadReserved`, `_WriteReserved` et leurs variantes `_Offset` (zone réservée de la
+  metazone) ;
+- `tvd` : réglages et détection de norme (`tvd_mode_detect`, `tvd_2d_setting`, `tvd_3d_setting`,
+  `tvd_color_process`…), tâche `tvd_worker` : le stock a un `tvd_driver.c` que l'AC8257 a découpé autrement ;
+- `wch` : tâche de récupération des tampons (`wch_hw_thread_init`, `wch_hw_get_buf_thread`…) ;
+- `di` : tampons et vérification (`di_buffer_receive`, `di_vfy_fun`…).
+
+Hors de `drivers/misc/autochips/` :
+- `free_memblock_runtime` et `CONFIG_MEMBLK_RELEASE_POLICY` (libération des réserves après le recul) ;
+- CMDQ MediaTek ;
+- retouches `ATC_AOSP_ENHANCEMENT` du noyau générique (145 fichiers dans l'AC8257) ;
+- TVE (`Autochips,tve`) : nœud présent, pas de pilote ;
+- un DT par modèle (aujourd'hui un seul : JCAC10003 V1.1.80R6).
