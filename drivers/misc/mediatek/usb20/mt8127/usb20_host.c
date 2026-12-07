@@ -475,13 +475,19 @@ static void otg_int_init(void)
 
 	DBG(0, "****%s:%d before Init IDDIG KS!!!!!\n", __func__, __LINE__);
 
+	/* No IDDIG state is valid when the board only describes VBUS states. */
 	pinctrl_iddig = pinctrl_lookup_state(pinctrl, "iddig_irq_init");
 	if (IS_ERR(pinctrl_iddig)) {
 		ret = PTR_ERR(pinctrl_iddig);
-		DBG(0, "Cannot find usb pinctrl iddig_irq_init\n");
+		DBG(0, "USB_IDDIG: state unavailable (%d); IRQ not registered\n", ret);
+		return;
 	}
 
-	pinctrl_select_state(pinctrl, pinctrl_iddig);
+	ret = pinctrl_select_state(pinctrl, pinctrl_iddig);
+	if (ret < 0) {
+		DBG(0, "USB_IDDIG: cannot select state (%d); IRQ not registered\n", ret);
+		return;
+	}
 	DBG(0, "usb iddig_pin %d\n", iddig_pin);
 
 #if 0
@@ -493,12 +499,15 @@ static void otg_int_init(void)
 
 	ret = request_irq(usb_iddig_number, mt_usb_ext_iddig_int, IRQF_TRIGGER_LOW, "USB_IDDIG", NULL);
 
-	if (ret > 0)
-		DBG(0, "USB IDDIG IRQ LINE not available!!\n");
-	else
-		DBG(0, "USB IDDIG IRQ LINE available!!\n");
+	if (ret) {
+		DBG(0, "USB_IDDIG: IRQ request failed (%d); IRQ not enabled\n", ret);
+		return;
+	}
+	DBG(0, "USB IDDIG IRQ LINE available!!\n");
 
-	irq_set_irq_wake(usb_iddig_number, 1);
+	ret = irq_set_irq_wake(usb_iddig_number, 1);
+	if (ret)
+		DBG(0, "USB_IDDIG: could not enable IRQ wake (%d)\n", ret);
 #endif
 #else
 	u32 phy_id_pull = 0;
