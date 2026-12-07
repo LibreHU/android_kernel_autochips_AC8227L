@@ -37,7 +37,9 @@ essayés sur une unité, sauf la garde IDDIG et le nœud `adau1701` (banc de Reo
 - Thermique : erreurs de lecture remontées (#9), échec d'enregistrement d'une zone nettoyé (#10). `rq_stats` :
   plus de lecture d'une politique cpufreq non initialisée ni de division par zéro sans cpufreq (#11).
 - USB : si l'état pinctrl `iddig_irq_init` manque (l'ODMDTBO stock V1.1.80R6 ne garde que les 3 états VBUS de
-  `usb0`), l'IRQ IDDIG n'est pas demandée au lieu d'un oops dans `pinctrl_select_state()` (#13).
+  `usb0`), l'IRQ IDDIG n'est pas demandée au lieu d'un oops dans `pinctrl_select_state()` (#13). Suite (`1e8738b`) :
+  sans poignée pinctrl ou sans l'état voulu, VBUS est laissé tel quel ; sans IRQ IDDIG demandée, les bascules
+  hôte / périphérique ne touchent plus à l'IRQ (fini `enable_irq(0)`). Mêmes règles que le pilote USB de l'AC8257.
 - DT : nœud `adau1701` (libellé visé par l'ODMDTBO d'une autre version du firmware stock ; absent de celle de la
   V1.1.80R6), aucun pilote ne s'y attache (#13).
 - Divers : `aesbs-core.S` gardé entre deux builds (#1), en-tête videocodec (#6), modes de fichiers (#12),
