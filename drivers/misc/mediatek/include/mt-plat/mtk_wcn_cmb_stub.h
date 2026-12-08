@@ -150,6 +150,7 @@ extern int mt_combo_plt_exit_deep_idle(COMBO_IF src);
  */
 extern void mtk_wcn_cmb_stub_func_ctrl(unsigned int type, unsigned int on);
 extern int mtk_wcn_cmb_stub_query_ctrl(void);
+extern int mtk_wcn_cmb_stub_1vautok_for_dvfs(void);
 extern int board_sdio_ctrl(unsigned int sdio_port_num, unsigned int on);
 extern int mtk_wcn_sdio_irq_flag_set(int falg);
 

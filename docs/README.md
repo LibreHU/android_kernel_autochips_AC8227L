@@ -17,6 +17,7 @@ ARMv7 32 bits, GPU Mali-450 MP4). Le stock tourne sous Android 8.1 avec un noyau
 | [AUTOCHIPS.md](AUTOCHIPS.md) | pilotes Autochips (ARM2, metazone, recul, AV-in, TVD, WCH, DI, NR) : portage depuis l'AC8257, noms du DT, mémoire réservée par modèle, ce qui manque |
 | [PORTING.md](PORTING.md) | ce qu'on reprend du dépôt AC8257 (pilotes Autochips, Jancar, boot menu, CI) et dans quel ordre |
 | [CARPLAY.md](CARPLAY.md) | CarPlay : fonctionnement du stock ; faits : bascule de rôle, crochets MUSB, iAP2, NCM, rôle forcé, `dual_role_usb` ; reste : PCM des appels |
+| [TOUCH.md](TOUCH.md) | tactile : pilotes (GT928 Jancar, FocalTech), nouvelle tentative à l'allumage, calibration `gt9xx_props` et `pointercal.xml` |
 | [AUDIT.md](AUDIT.md) | audit du 08/12/2026 : config contre Android O-MR1 et le stock, vermagic des modules, bugs corrigés dans les pilotes |
 | [MISSING.md](MISSING.md) | tableau complet de ce qui manque par rapport au noyau stock : fichiers absents, fonctions manquantes, source AC8257 |
 | [../README.md](../README.md) | présentation, origines, branches |

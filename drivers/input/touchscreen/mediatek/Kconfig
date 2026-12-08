@@ -38,6 +38,9 @@ config TOUCHSCREEN_MTK_GT1151TB
 
 source "drivers/input/touchscreen/mediatek/GT1151TB/Kconfig"
 
+# FocalTech TPD driver (focaltech_touch of the stock AC8227L kernel, sources of the AC8257 4.9 tree)
+source "drivers/input/touchscreen/mediatek/focaltech_touch/Kconfig"
+
 config TOUCHSCREEN_MTK_GT928
 	tristate "GT928 Touchscreen"
 	help

@@ -21,9 +21,13 @@
  * Bridging from platform -> wmt_drv.ko
  ******************************************************************************/
 typedef int (*wmt_bridge_thermal_query_cb)(void);
+/* As in the stock AC8227L kernel: wmt_drv.ko of /vendor fills both, and the field is part of the CRC of
+ * wmt_export_platform_bridge_register (MODVERSIONS) */
+typedef int (*wmt_bridge_1vautok_for_dvfs_cb)(void);
 
 struct wmt_platform_bridge {
 	wmt_bridge_thermal_query_cb thermal_query_cb;
+	wmt_bridge_1vautok_for_dvfs_cb autok_cb;
 };
 
 void wmt_export_platform_bridge_register(struct wmt_platform_bridge *cb);

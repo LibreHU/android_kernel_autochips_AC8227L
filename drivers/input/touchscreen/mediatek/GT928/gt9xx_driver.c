@@ -1,27 +1,7 @@
-/* drivers/input/touchscreen/gt9xx_driver.c
- *
- * 2010 - 2012 Goodix Technology.
- *
- * This program is free software; you can redistribute it and/or modify
- * it under the terms of the GNU General Public License as published by
- * the Free Software Foundation; either version 2 of the License, or
- * (at your option) any later version.
- *
- * This program is distributed in the hope that it will be a reference
- * to you, when you are integrating the GOODiX's CTP IC into your system,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
- * General Public License for more details.
- *
- * Version:1.2
- *      V1.0:2012/08/31,first release.
- *      V1.2:2012/10/15,add force update,GT9110P pid map
- */
-
 #include "tpd.h"
 #define GUP_FW_INFO
 #include "tpd_custom_gt9xx.h"
-#include <mt_boot_common.h>
+//#include <mt_boot_common.h>
 
 
 #ifdef TPD_PROXIMITY
@@ -33,6 +13,7 @@
 /* #include <linux/mmprofile.h> */
 #include <linux/device.h>
 #include <linux/proc_fs.h>	/*proc */
+#include <linux/math64.h>
 
 
 #include <linux/gpio.h>
@@ -56,8 +37,13 @@ static int tpd_polling_time = 50;
 static DECLARE_WAIT_QUEUE_HEAD(waiter);
 static DEFINE_MUTEX(i2c_access);
 
+static int touchscreen_extern_flag = 0;
+
+extern int ti_touchscreen_flag;
+
 unsigned int tpd_rst_gpio_number = 0;
 unsigned int tpd_int_gpio_number = 0;
+
 
 #ifdef TPD_HAVE_BUTTON
 static int tpd_keys_local[TPD_KEY_COUNT] = TPD_KEYS;
@@ -86,8 +72,8 @@ static int tpd_wb_end_local[TPD_WARP_CNT] = TPD_WARP_END;
 #if (defined(TPD_HAVE_CALIBRATION) && !defined(TPD_CUSTOM_CALIBRATION))
 /* static int tpd_calmat_local[8]     = TPD_CALIBRATION_MATRIX; */
 /* static int tpd_def_calmat_local[8] = TPD_CALIBRATION_MATRIX; */
-static int tpd_def_calmat_local_normal[8] = TPD_CALIBRATION_MATRIX_ROTATION_NORMAL;
-static int tpd_def_calmat_local_factory[8] = TPD_CALIBRATION_MATRIX_ROTATION_FACTORY;
+//static int tpd_def_calmat_local_normal[8] = TPD_CALIBRATION_MATRIX_ROTATION_NORMAL;
+//static int tpd_def_calmat_local_factory[8] = TPD_CALIBRATION_MATRIX_ROTATION_FACTORY;
 #endif
 
 /* s32 gtp_send_cfg(struct i2c_client *client); */
@@ -132,6 +118,12 @@ static u8 tpd_proximity_detect = 1;	/* 0-->close ; 1--> far away */
 #define GTP_REG_REFRESH_RATE		0x8056
 #endif
 
+#ifdef SPECIAL_TOUCHPAD_ATC
+#define SPECIAL_TP_X 1080
+#define SPECIAL_TP_X_MIN 56
+#define SPECIAL_TP_X_MAX 1024
+#endif
+
 u32 gtp_eint_trigger_type = IRQF_TRIGGER_FALLING;
 
 struct i2c_client *i2c_client_point = NULL;
@@ -140,6 +132,14 @@ static unsigned short force[] = { 0, 0xBA, I2C_CLIENT_END, I2C_CLIENT_END };
 static const unsigned short *const forces[] = { force, NULL };
 
 /* static struct i2c_client_address_data addr_data = { .forces = forces,}; */
+
+
+extern void tpd_gpio_as_int(int pin);
+
+
+extern void tpd_gpio_output(int pin, int level);
+
+//extern void tpd_gpio_input(int pin, int level);
 
 
 
@@ -175,8 +175,17 @@ static int of_get_gt9xx_platform_data(struct device *dev)
 			return -ENODEV;
 		}
 	}
-	tpd_rst_gpio_number = of_get_named_gpio(dev->of_node, "rst-gpio", 0);
-	tpd_int_gpio_number = of_get_named_gpio(dev->of_node, "int-gpio", 0);
+	//tpd_rst_gpio_number = of_get_named_gpio(dev->of_node, "rst-gpio", 0);
+	//tpd_int_gpio_number = of_get_named_gpio(dev->of_node, "int-gpio", 0);
+#ifdef BUILD_JAC_BSP
+    tpd_rst_gpio_number = 151;
+    tpd_int_gpio_number = 42;
+#else
+    tpd_rst_gpio_number = 45;
+    tpd_int_gpio_number = 29;
+#endif
+
+
 	/*ret = of_property_read_u32(dev->of_node, "rst-gpio", &num);
 	if (!ret)
 		tpd_rst_gpio_number = num;
@@ -184,8 +193,8 @@ static int of_get_gt9xx_platform_data(struct device *dev)
 	if (!ret)
 		tpd_int_gpio_number = num;
   */
-	GTP_ERROR("g_vproc_en_gpio_number %d\n", tpd_rst_gpio_number);
-	GTP_ERROR("g_vproc_vsel_gpio_number %d\n", tpd_int_gpio_number);
+	pr_err("####g_vproc_en_gpio_number %d\n", tpd_rst_gpio_number);
+	pr_err("####g_vproc_vsel_gpio_number %d\n", tpd_int_gpio_number);
 	return 0;
 }
 #else
@@ -196,6 +205,10 @@ static int of_get_gt9xx_platform_data(struct device *dev)
 #endif
 static u8 config[GTP_CONFIG_MAX_LENGTH + GTP_ADDR_LENGTH]
 = { GTP_REG_CONFIG_DATA >> 8, GTP_REG_CONFIG_DATA & 0xff };
+
+//static u8 configback[GTP_CONFIG_MAX_LENGTH + GTP_ADDR_LENGTH]
+//= { GTP_REG_CONFIG_DATA >> 8, GTP_REG_CONFIG_DATA & 0xff };
+
 
 #ifdef GTP_CHARGER_DETECT
 static u8 config_charger[GTP_CONFIG_MAX_LENGTH + GTP_ADDR_LENGTH]
@@ -287,8 +300,50 @@ static ssize_t store_refresh_rate(struct device *dev, struct device_attribute *a
 
 static DEVICE_ATTR(tpd_refresh_rate, 0664, show_refresh_rate, store_refresh_rate);
 
+#ifdef CONFIG_JANCAR_SOLUTION
+/*
+ * Calibration of the Jancar UJC201 stock kernel, written by its factory app and by LibreHU-service through
+ * /sys/devices/platform/touch/gt9xx_props as "A B C D E F Div":
+ * x' = (A*x + B*y + C) / Div, y' = (D*x + E*y + F) / Div, on the coordinates read from the panel.
+ */
+static int gt9xx_ccal[7] = { 1, 0, 0, 0, 1, 0, 1 };
+
+static ssize_t gt9xx_props_show(struct device *dev, struct device_attribute *attr, char *buf)
+{
+	return sprintf(buf, "%d %d %d %d %d %d %d", gt9xx_ccal[0], gt9xx_ccal[1], gt9xx_ccal[2],
+		       gt9xx_ccal[3], gt9xx_ccal[4], gt9xx_ccal[5], gt9xx_ccal[6]);
+}
+
+static ssize_t gt9xx_props_store(struct device *dev, struct device_attribute *attr,
+				 const char *buf, size_t count)
+{
+	int c[7];
+	int ret = sscanf(buf, "%d %d %d %d %d %d %d", &c[0], &c[1], &c[2], &c[3], &c[4], &c[5], &c[6]);
+
+	pr_info("ctp calibration: nr=%d, count=%d, ccal[0]%d\n", ret, (int)count, c[0]);
+	if (ret != 7 || c[6] == 0)
+		return -EINVAL;
+	memcpy(gt9xx_ccal, c, sizeof(c));
+	return count;
+}
+
+static DEVICE_ATTR(gt9xx_props, 0664, gt9xx_props_show, gt9xx_props_store);
+
+static void gt9xx_calibrate(s32 *x, s32 *y)
+{
+	s64 cx = (s64)gt9xx_ccal[0] * *x + (s64)gt9xx_ccal[1] * *y + gt9xx_ccal[2];
+	s64 cy = (s64)gt9xx_ccal[3] * *x + (s64)gt9xx_ccal[4] * *y + gt9xx_ccal[5];
+
+	*x = div_s64(cx, gt9xx_ccal[6]);
+	*y = div_s64(cy, gt9xx_ccal[6]);
+}
+#endif
+
 static struct device_attribute *gt9xx_attrs[] = {
 	&dev_attr_tpd_refresh_rate,
+#ifdef CONFIG_JANCAR_SOLUTION
+	&dev_attr_gt9xx_props,
+#endif
 };
 
 /* ============================================================= */
@@ -395,6 +450,15 @@ static ssize_t gt91xx_config_read_proc(struct file *file, char *buffer, size_t c
 	}
 
 	ptr = page;
+#ifdef CONFIG_JANCAR_SOLUTION
+	/*
+	 * Panel id first, as the stock UJC201 kernel: config version, touch number, X max, Y max. Userspace
+	 * (ivi-services, LibreHU-service) picks the calibration of the panel in pointercal.xml by these 19 characters.
+	 */
+	ptr += sprintf(ptr, "%04d_%04d_%04d_%04d\n", config[GTP_ADDR_LENGTH], config[RESOLUTION_LOC + 4],
+		       config[RESOLUTION_LOC] | (config[RESOLUTION_LOC + 1] << 8),
+		       config[RESOLUTION_LOC + 2] | (config[RESOLUTION_LOC + 3] << 8));
+#endif
 	ptr += sprintf(ptr, "==== GT9XX config init value====\n");
 
 	for (i = 0; i < GTP_CONFIG_MAX_LENGTH; i++) {
@@ -523,6 +587,7 @@ static ssize_t gt91xx_config_write_proc(struct file *file, const char *buffer, s
 	abs_y_max = (config[RESOLUTION_LOC + 3] << 8) + config[RESOLUTION_LOC + 2];
 	int_type = (config[TRIGGER_LOC]) & 0x03;
 
+
 	if (ret < 0)
 		GTP_ERROR("send config failed.");
 
@@ -543,9 +608,13 @@ int i2c_read_bytes(struct i2c_client *client, u16 addr, u8 *rxbuf, int len)
 		 /* .addr = ((client->addr &I2C_MASK_FLAG) | (I2C_PUSHPULL_FLAG)), */
 		 .flags = 0,
 		 .buf = buffer,
+
+		 //.ext_flag = I2C_PUSHPULL_FLAG,
 		 .len = GTP_ADDR_LENGTH},
 		{
 		 .addr = (client->addr),
+
+		 //.ext_flag = I2C_PUSHPULL_FLAG,
 		 /* .addr = (client->addr &I2C_MASK_FLAG), */
 		 /* .ext_flag = I2C_ENEXT_FLAG, */
 		 /* .addr = ((client->addr &I2C_MASK_FLAG) | (I2C_PUSHPULL_FLAG)), */
@@ -555,7 +624,7 @@ int i2c_read_bytes(struct i2c_client *client, u16 addr, u8 *rxbuf, int len)
 	if (rxbuf == NULL)
 		return -1;
 
-	GTP_ERROR("i2c_read_bytes to device %02X address %04X len %d", client->addr, addr, len);
+	//GTP_ERROR("i2c_read_bytes to device %02X address %04X len %d", client->addr, addr, len);
 
 	while (left > 0) {
 		buffer[0] = ((addr + offset) >> 8) & 0xFF;
@@ -573,7 +642,7 @@ int i2c_read_bytes(struct i2c_client *client, u16 addr, u8 *rxbuf, int len)
 		}
 
 		if (i2c_transfer(client->adapter, &msg[0], 2) != 2) {
-			GTP_ERROR("I2C read 0x%X length=%d failed", addr + offset, len);
+			//GTP_ERROR("I2C read 0x%X length=%d failed", addr + offset, len);
 			return -1;
 		}
 	}
@@ -608,13 +677,14 @@ int i2c_write_bytes(struct i2c_client *client, u16 addr, u8 *txbuf, int len)
 		/* .addr = ((client->addr &I2C_MASK_FLAG) | (I2C_PUSHPULL_FLAG)), */
 		.flags = 0,
 		.buf = buffer,
+		//.ext_flag = I2C_PUSHPULL_FLAG,
 	};
 
 
 	if (txbuf == NULL)
 		return -1;
 
-	GTP_ERROR("i2c_write_bytes to device %02X address %04X len %d", client->addr, addr, len);
+	//GTP_ERROR("i2c_write_bytes to device %02X address %04X len %d", client->addr, addr, len);
 
 	while (left > 0) {
 		buffer[0] = ((addr + offset) >> 8) & 0xFF;
@@ -634,7 +704,7 @@ int i2c_write_bytes(struct i2c_client *client, u16 addr, u8 *txbuf, int len)
 		/* GTP_DEBUG("byte left %d offset %d", left, offset); */
 
 		if (i2c_transfer(client->adapter, &msg, 1) != 1) {
-			GTP_ERROR("I2C write 0x%X%X length=%d failed", buffer[0], buffer[1], len);
+			//GTP_ERROR("I2C write 0x%X%X length=%d failed", buffer[0], buffer[1], len);
 			return -1;
 		}
 	}
@@ -670,7 +740,11 @@ Output:
 *******************************************************/
 s32 gtp_send_cfg(struct i2c_client *client)
 {
-	s32 ret = 0;
+	/*
+	 * Nothing to send (config kept in the TP flash, GTP_DRIVER_SEND_CFG 0) is a success, as in the
+	 * Goodix reference driver: gtp_wakeup_sleep() waits for a positive value.
+	 */
+	s32 ret = 2;
 #if GTP_DRIVER_SEND_CFG
 	s32 retry = 0;
 
@@ -724,14 +798,13 @@ s32 gtp_read_version(struct i2c_client *client, u16 *version)
 	ret = gtp_i2c_read(client, buf, sizeof(buf));
 
 	if (ret < 0) {
-		GTP_ERROR("GTP read version failed");
 		return ret;
 	}
 
 	if (version)
 		*version = (buf[7] << 8) | buf[6];
 
-	tpd_info.vid = (buf[7] << 8) | buf[6];
+	tpd_info.vid = *version;
 	tpd_info.pid = 0x00;
 
 	/* for gt9xx series */
@@ -742,7 +815,7 @@ s32 gtp_read_version(struct i2c_client *client, u16 *version)
 		tpd_info.pid |= ((buf[i + 2] - 0x30) << ((2 - i) * 4));
 	}
 
-	GTP_INFO("IC VERSION:%c%c%c_%02x%02x", buf[2], buf[3], buf[4], buf[7], buf[6]);
+	GTP_DEBUG("TOUCH IC VERSION:%c%c%c_%02x%02x", buf[2], buf[3], buf[4], buf[7], buf[6]);
 
 	return ret;
 }
@@ -760,13 +833,14 @@ Output:
 static s32 gtp_init_panel(struct i2c_client *client)
 {
 	s32 ret = -1;
+    //u32 counter = 0;
 
 #if GTP_DRIVER_SEND_CFG
 	s32 i;
 	u8 check_sum = 0;
 	u8 rd_cfg_buf[16];
 
-	u8 cfg_info_group1[] = CTP_CFG_GROUP1;
+    u8 cfg_info_group1[] = CTP_CFG_GROUP1;
 	u8 cfg_info_group2[] = CTP_CFG_GROUP2;
 	u8 cfg_info_group3[] = CTP_CFG_GROUP3;
 	u8 *send_cfg_buf[3] = { cfg_info_group1, cfg_info_group2, cfg_info_group3 };
@@ -787,26 +861,33 @@ static s32 gtp_init_panel(struct i2c_client *client)
 			cfg_len = cfg_info_len[i];
 	}
 
-	GTP_DEBUG("len1=%d,len2=%d,len3=%d,get_len=%d", cfg_info_len[0], cfg_info_len[1],
+	GTP_DEBUG("\n\n len1=%d,len2=%d,len3=%d,get_len=%d \n", cfg_info_len[0], cfg_info_len[1],
 		  cfg_info_len[2], cfg_len);
 
-	if ((!cfg_info_len[1]) && (!cfg_info_len[2])) {
-		rd_cfg_buf[GTP_ADDR_LENGTH] = 0;
+	//if ((!cfg_info_len[1]) && (!cfg_info_len[2])) {
+        //GTP_ERROR("both len1 and len2 are zero \n");
+    if (!cfg_info_len[2]) {
+        GTP_DEBUG("len2 are zero \n");
+        if(1/*tpd_id_gpio_level == 0*/){
+	    rd_cfg_buf[GTP_ADDR_LENGTH] = 0;
+        }else{
+        rd_cfg_buf[GTP_ADDR_LENGTH] = 1;
+        }
 	} else {
 		rd_cfg_buf[0] = GTP_REG_SENSOR_ID >> 8;
 		rd_cfg_buf[1] = GTP_REG_SENSOR_ID & 0xff;
 		ret = gtp_i2c_read(client, rd_cfg_buf, 3);
 
 		if (ret < 0) {
-			GTP_ERROR("Read SENSOR ID failed,default use group1 config!");
+			GTP_ERROR("Read SENSOR ID failed,default use group1 config!\n");
 			rd_cfg_buf[GTP_ADDR_LENGTH] = 0;
 			goto out;
 		}
-
+        GTP_ERROR("read TOUCH SENSOR ID:%d \n", rd_cfg_buf[GTP_ADDR_LENGTH]);
 		rd_cfg_buf[GTP_ADDR_LENGTH] &= 0x03;
 	}
 
-	GTP_INFO("SENSOR ID:%d", rd_cfg_buf[GTP_ADDR_LENGTH]);
+	GTP_DEBUG("TOUCH SENSOR ID:%d \n", rd_cfg_buf[GTP_ADDR_LENGTH]);
 	memset(&config[GTP_ADDR_LENGTH], 0, GTP_CONFIG_MAX_LENGTH);
 	memcpy(&config[GTP_ADDR_LENGTH], send_cfg_buf[rd_cfg_buf[GTP_ADDR_LENGTH]], cfg_len);
 #ifdef GTP_CHARGER_DETECT
@@ -830,10 +911,16 @@ static s32 gtp_init_panel(struct i2c_client *client)
 
 	check_sum = 0;
 
+
+	GTP_DEBUG("cfg_len = %d \n", cfg_len);
+
 	for (i = GTP_ADDR_LENGTH; i < cfg_len; i++)
 		check_sum += config[i];
 
 	config[cfg_len] = (~check_sum) + 1;
+
+
+	GTP_DEBUG("config[cfg_len] = %d \n", config[cfg_len]);
 #ifdef GTP_CHARGER_DETECT
 	check_sum = 0;
 
@@ -863,20 +950,40 @@ static s32 gtp_init_panel(struct i2c_client *client)
 	abs_y_max = (config[RESOLUTION_LOC + 3] << 8) + config[RESOLUTION_LOC + 2];
 	int_type = (config[TRIGGER_LOC]) & 0x03;
 
+
+	GTP_DEBUG("abs_x_max = %d,abs_y_max = %d,int_type = 0x%02x", abs_x_max, abs_y_max, int_type);
+
 	if ((!abs_x_max) || (!abs_y_max)) {
-		GTP_ERROR("GTP resolution & max_touch_num invalid, use default value!");
+		GTP_ERROR("GTP resolution & max_touch_num invalid, use default value!\n");
 		abs_x_max = GTP_MAX_WIDTH;
 		abs_y_max = GTP_MAX_HEIGHT;
 	}
 
+    //GTP_ERROR("dump config data \n");
+
+    //gtp_i2c_read(client, configback, GTP_CONFIG_MAX_LENGTH + GTP_ADDR_LENGTH);
+    //for (counter = 0;counter < GTP_CONFIG_MAX_LENGTH + GTP_ADDR_LENGTH;counter++ )
+    //{
+    //    if (counter %16 == 0)
+    //        GTP_DEBUG("\n");
+    //}
+
+    //GTP_DEBUG("\n");
+
+
 	ret = gtp_send_cfg(client);
+
+#ifdef SPECIAL_TOUCHPAD_ATC
+	if (abs_x_max == SPECIAL_TP_X)
+		touchscreen_extern_flag = 1;
+#endif
 
 	if (ret < 0) {
 		GTP_ERROR("Send config error.");
 		goto out;
 	}
-
 	GTP_DEBUG("X_MAX = %d,Y_MAX = %d,TRIGGER = 0x%02x", abs_x_max, abs_y_max, int_type);
+	GTP_DEBUG(KERN_ALERT"abs_x_max = %d,abs_y_max = %d,int_type = 0x%02x", abs_x_max, abs_y_max, int_type);
 
 	msleep(20);
  out:
@@ -894,7 +1001,7 @@ static s8 gtp_i2c_test(struct i2c_client *client)
 
 	while (retry++ < 5) {
 		ret = i2c_read_bytes(client, GTP_REG_HW_INFO, (u8 *) &hw_info, sizeof(hw_info));
-
+		GTP_DEBUG("###GTP_REG_HW_INFO : %08X", hw_info);
 		if ((!ret) && (hw_info == 0x00900600)) {	/* 20121212 */
 			return ret;
 		}
@@ -917,20 +1024,28 @@ Note:
 *******************************************************/
 void gtp_int_sync(void)
 {
-	GTP_DEBUG("There is pull up resisitor attached on the INT pin~!");
-	gpio_direction_output(tpd_int_gpio_number, 0);
+	//gpio_direction_output(tpd_int_gpio_number, 0);
+    tpd_gpio_output(1,0);
 	msleep(50);
-	gpio_direction_input(tpd_int_gpio_number);
+	//gpio_direction_input(29);
+    tpd_gpio_as_int(1);
 }
 
 void gtp_reset_guitar(struct i2c_client *client, s32 ms)
 {
-	GTP_INFO("GTP RESET! %d\n", client->addr);
-	gpio_direction_output(tpd_rst_gpio_number, 0);
+	pr_err("GTP RESET! %d\n", client->addr);
+	//gpio_direction_output(tpd_rst_gpio_number, 0);
+    tpd_gpio_output(0,0);
+
+
 	msleep(ms);
-	gpio_direction_output(tpd_int_gpio_number, client->addr == 0x14);
+	//gpio_direction_output(tpd_int_gpio_number, client->addr == 0x14);
+
+    tpd_gpio_output(1,client->addr == 0x14);
 	msleep(20);
-	gpio_direction_output(tpd_rst_gpio_number, 1);
+	//gpio_direction_output(tpd_rst_gpio_number, 1);
+
+    tpd_gpio_output(0,1);
 	msleep(20);
 	gtp_int_sync();
 
@@ -943,25 +1058,29 @@ static int tpd_power_on(struct i2c_client *client)
 	/* int i=0; */
 
  reset_proc:
-	gpio_direction_output(tpd_int_gpio_number, 0);
-	gpio_direction_output(tpd_rst_gpio_number, 0);
+	//gpio_direction_output(tpd_int_gpio_number, 0);
+    tpd_gpio_output(1,0);
+	//gpio_direction_output(tpd_rst_gpio_number, 0);
+    tpd_gpio_output(0,0);
+
 	msleep(20);
+
+#if 0
 	/* power on, need confirm with SA */
-	GTP_ERROR("turn on power reg-vgp6\n");
 	ret = regulator_enable(tpd->reg);
 	if (ret != 0)
-		TPD_DMESG("Failed to enable reg-vgp6: %d\n", ret);
+		GTP_ERROR("Failed to enable reg-vgp3: %d\n", ret);
 
-	GTP_ERROR("turn on power reg-vgp4\n");
-	ret = regulator_enable(tpd->io_reg);
-	if (ret != 0)
-		TPD_DMESG("Failed to enable reg-vgp4: %d\n", ret);
+	//GTP_ERROR("turn on power reg-vgp4\n");
+	//ret = regulator_enable(tpd->io_reg);
+	//if (ret != 0)
+	//	GTP_ERROR("Failed to enable reg-vgp4: %d\n", ret);
 
-
+#endif
 
 
 	gtp_reset_guitar(client, 20);
-	GTP_ERROR("tpd_int_gpio_number:0x%x, tpd_rst_gpio_number:0x%x", tpd_int_gpio_number, tpd_rst_gpio_number);
+	pr_err("tpd_int_gpio_number:0x%x, tpd_rst_gpio_number:0x%x", tpd_int_gpio_number, tpd_rst_gpio_number);
 	ret = gtp_i2c_test(client);
 
 	if (ret < 0) {
@@ -1041,16 +1160,25 @@ static int tpd_irq_registration(void)
 {
 	struct device_node *node = NULL;
 	int ret = 0;
+	u32 ints[2] = { 0, 0 };
 
 	TPD_DEBUG("Device Tree Tpd_irq_registration!");
 
-	node = of_find_compatible_node(NULL, NULL, "mediatek,cap_touch");
+	//node = of_find_compatible_node(NULL, NULL, "mediatek,cap_touch");
+	node = of_find_matching_node(node, touch_of_match);
 
 	if (node) {
+		of_property_read_u32_array(node, "debounce", ints, ARRAY_SIZE(ints));
+		GTP_DEBUG("debounce = %d %d\n", ints[0],ints[1]);
+
+		gpio_set_debounce(ints[0], ints[1]);
+		//gpio_set_debounce(29, 0);
+
 		/*touch_irq = gpio_to_irq(tpd_int_gpio_number);*/
-		touch_irq = irq_of_parse_and_map(node, 0);
-		TPD_DEBUG("touch_irq number %d\n", touch_irq);
+		touch_irq = irq_of_parse_and_map(node, 0);//40
 		if (!int_type) {/* EINTF_TRIGGER */
+
+            GTP_DEBUG("int_type=  %d\n", int_type);
 			ret =
 			    request_irq(touch_irq, tpd_interrupt_handler, IRQF_TRIGGER_RISING,
 					TPD_DEVICE, NULL);
@@ -1058,6 +1186,7 @@ static int tpd_irq_registration(void)
 			if (ret > 0)
 				GTP_ERROR("tpd request_irq IRQ LINE NOT AVAILABLE!.");
 		} else {
+            GTP_DEBUG("###int_type=  %d\n", int_type);
 			ret =
 			    request_irq(touch_irq, tpd_interrupt_handler,
 					IRQF_TRIGGER_FALLING, TPD_DEVICE, NULL);
@@ -1072,6 +1201,79 @@ static int tpd_irq_registration(void)
 
 	return ret;
 }
+#if 0
+
+static int ti_write(struct i2c_client *client,char addr, char *buf, int len)
+{
+	struct i2c_msg msg = {0};
+	char retries;
+	char ret;
+
+	msg.flags = 0;
+	msg.addr = addr;
+	msg.buf = buf;
+	msg.len = len;
+
+	for (retries = 0; retries < 2; retries++) {
+		ret = i2c_transfer(client->adapter, &msg, 1);
+		if (ret == 1) {
+			return 0;
+		}
+		GTP_INFO("no success, retry = %d\n", retries);
+	}
+
+
+	GTP_INFO("Transfer fail!\n");
+	return -1;
+}
+
+#define NO_LINK_SUPPORT_ACK		0x1
+#define NO_LINK_SUPPORT_NOACK	0x2
+#define LINK_SUPPORT_ACK		0x3
+#define LINK_SUPPORT_NOACK		0x4
+
+static int init_ti_link(struct i2c_client *client)
+{
+	char buffer[8];
+	int ret = 0;
+	int ti_link = 0;
+	int ti_serializer, ti_deserializer;
+
+	ret = device_property_read_u32(&client->dev,
+			"ti-link", &ti_link);
+
+	ret = device_property_read_u32(&client->dev,
+			"ti-serializer", &ti_serializer);
+
+	ret = device_property_read_u32(&client->dev,
+			"ti-deserializer", &ti_deserializer);
+
+
+	printk("%s,%d, ti-link = %d, ti_serializer = 0x%x, ti_deserializer = 0x%x\n",
+			__func__,__LINE__, ti_link, ti_serializer, ti_deserializer);
+	GTP_INFO("%s,%d, ti-link = %d, ti_serializer = 0x%x, ti_deserializer = 0x%x\n",
+			__func__,__LINE__, ti_link, ti_serializer, ti_deserializer);
+	/* serializer */
+	buffer[0] = 0x1e;
+	buffer[1] = 0x1;
+
+	GTP_INFO("write 0x%x to 0x%x\n", buffer[1], buffer[0]);
+	ret = ti_write(client, ti_serializer, buffer, 2);
+	if (!ret) {
+		GTP_INFO("write 0x%x to 0x%x finish! \n", buffer[1], buffer[0]);
+		if (ti_link)
+			return LINK_SUPPORT_ACK;
+		else
+			return NO_LINK_SUPPORT_ACK;
+	} else {
+		GTP_INFO("write 0x%x to 0x%x fail! \n", buffer[1], buffer[0]);
+		if (ti_link)
+			return LINK_SUPPORT_NOACK;
+		else
+			return NO_LINK_SUPPORT_NOACK;
+	}
+}
+#endif
 
 static s32 tpd_i2c_probe(struct i2c_client *client, const struct i2c_device_id *id)
 {
@@ -1088,6 +1290,7 @@ static s32 tpd_i2c_probe(struct i2c_client *client, const struct i2c_device_id *
 #endif
 
 	of_get_gt9xx_platform_data(&client->dev);
+#if 0
 	/* configure the gpio pins */
 	ret = gpio_request_one(tpd_rst_gpio_number, GPIOF_OUT_INIT_LOW,
 				 "touchp_reset");
@@ -1102,10 +1305,38 @@ static s32 tpd_i2c_probe(struct i2c_client *client, const struct i2c_device_id *
 		gpio_free(tpd_rst_gpio_number);
 		return -1;
 	}
+#if 1
+    ret = gpio_request_one(tpd_id_gpio_number, GPIOF_IN,
+				 "tpd_id");
+	if (ret < 0) {
+		GTP_ERROR("Unable to request gpio tpd_id\n");
+		gpio_free(tpd_id_gpio_number);
+		return -1;
+	}
+#endif
+#endif
+
 	i2c_client_point = client;
 
+	if (ti_touchscreen_flag) {
+		dev_err(&client->dev, "Ti link support, break!\n");
+		return 0;
+	}
 
+#if 0
+	ret = init_ti_link(client);
+	if (ret == NO_LINK_SUPPORT_ACK) {
+		dev_err(&client->dev, "No Ti link support but ack, goodix probe finish!\n");
+		printk("No Ti link support but ack, goodix probe finish!\n");
+		return ret;
+	}
 
+	if (ret == LINK_SUPPORT_NOACK) {
+		dev_err(&client->dev, "Ti link support but noack, goodix probe finish!\n");
+		printk("Ti link support but noack, goodix probe finish!\n");
+		return ret;
+	}
+#endif
 	ret = tpd_power_on(client);
 
 	if (ret < 0) {
@@ -1135,17 +1366,20 @@ static s32 tpd_i2c_probe(struct i2c_client *client, const struct i2c_device_id *
 #ifdef VELOCITY_CUSTOM
 	tpd_v_magnify_x = TPD_VELOCITY_CUSTOM_X;
 	tpd_v_magnify_y = TPD_VELOCITY_CUSTOM_Y;
-
 #endif
 
 	ret = gtp_read_version(client, &version_info);
 
 	if (ret < 0) {
-		GTP_ERROR("Read version failed.");
 		goto out;
 	}
 
-	ret = gtp_init_panel(client);
+
+    //tpd_gpio_input(tpd_id_gpio_number,1);
+    //tpd_id_gpio_level = gpio_get_value(tpd_id_gpio_number);
+    //GTP_DEBUG("tpd_id_gpio_level=%d-------",tpd_id_gpio_level);
+
+    ret = gtp_init_panel(client);
 
 	if (ret < 0) {
 		GTP_ERROR("GTP init panel failed.");
@@ -1178,11 +1412,8 @@ static s32 tpd_i2c_probe(struct i2c_client *client, const struct i2c_device_id *
 
 #endif
 
-
 	tpd_irq_registration();
-	/*enable_irq(touch_irq);*/
-
-
+	//enable_irq(touch_irq);
 #ifdef TPD_PROXIMITY
 	/* obj_ps.self = cm3623_obj; */
 	obj_ps.polling = 0;	/* 0--interrupt mode;1--polling mode; */
@@ -1199,6 +1430,7 @@ static s32 tpd_i2c_probe(struct i2c_client *client, const struct i2c_device_id *
 	gtp_esd_check_workqueue = create_workqueue("gtp_esd_check");
 	queue_delayed_work(gtp_esd_check_workqueue, &gtp_esd_check_work, TPD_ESD_CHECK_CIRCLE);
 #endif
+
 
 #ifdef GTP_CHARGER_DETECT
 	INIT_DELAYED_WORK(&gtp_charger_check_work, gtp_charger_check_func);
@@ -1220,6 +1452,8 @@ static s32 tpd_i2c_probe(struct i2c_client *client, const struct i2c_device_id *
 static irqreturn_t tpd_interrupt_handler(int irq, void *dev_id)
 {
 	TPD_DEBUG_PRINT_INT;
+
+    //pr_err("tpd_interrupt_handler is called \n");
 
 	tpd_flag = 1;
 
@@ -1352,7 +1586,11 @@ static void tpd_down(s32 x, s32 y, s32 size, s32 id)
 	}
 
 	input_report_key(tpd->dev, BTN_TOUCH, 1);
+#ifdef BUILD_JAC_BSP
+	input_report_abs(tpd->dev, ABS_MT_POSITION_X, 1024-x);
+#else
 	input_report_abs(tpd->dev, ABS_MT_POSITION_X, x);
+#endif
 	input_report_abs(tpd->dev, ABS_MT_POSITION_Y, y);
 	input_mt_sync(tpd->dev);
 	TPD_DEBUG_SET_TIME;
@@ -1363,8 +1601,8 @@ static void tpd_down(s32 x, s32 y, s32 size, s32 id)
 	/* MMProfileLogEx(MMP_TouchPanelEvent, MMProfileFlagPulse, 1, x + y); */
 #ifdef TPD_HAVE_BUTTON
 
-	if (FACTORY_BOOT == get_boot_mode() || RECOVERY_BOOT == get_boot_mode())
-		tpd_button(x, y, 1);
+	//if (FACTORY_BOOT == get_boot_mode() || RECOVERY_BOOT == get_boot_mode())
+	//	tpd_button(x, y, 1);
 #endif
 }
 
@@ -1382,12 +1620,13 @@ static void tpd_up(s32 x, s32 y, s32 id)
 
 #ifdef TPD_HAVE_BUTTON
 
-	if (FACTORY_BOOT == get_boot_mode() || RECOVERY_BOOT == get_boot_mode())
-		tpd_button(x, y, 0);
+	//if (FACTORY_BOOT == get_boot_mode() || RECOVERY_BOOT == get_boot_mode())
+	//	tpd_button(x, y, 0);
 #endif
 }
 
 /*Coordination mapping*/
+#if 0
 static void tpd_calibrate_driver(int *x, int *y)
 {
 	int tx;
@@ -1398,10 +1637,25 @@ static void tpd_calibrate_driver(int *x, int *y)
 	*y = ((tpd_def_calmat[3] * (*x)) + (tpd_def_calmat[4] * (*y)) + (tpd_def_calmat[5])) >> 12;
 	*x = tx;
 }
+#endif
+
+#ifdef SPECIAL_TOUCHPAD_ATC
+static void special_tp(int *x, int *y)
+{
+	int input_x = *x;
+
+	if (abs_x_max == SPECIAL_TP_X) {
+		if (input_x > SPECIAL_TP_X_MAX)
+			input_x = SPECIAL_TP_X_MAX;
+		input_x = input_x > SPECIAL_TP_X_MAX ? input_x - SPECIAL_TP_X_MAX: SPECIAL_TP_X_MAX - input_x;
+	}
+	*x = input_x;
+}
+#endif
 
 static int touch_event_handler(void *unused)
 {
-	struct sched_param param = {.sched_priority = 4 };
+	struct sched_param param = {.sched_priority = 4};
 	u8 end_cmd[3] = { GTP_READ_COOR_ADDR >> 8, GTP_READ_COOR_ADDR & 0xFF, 0 };
 	u8 point_data[2 + 1 + 8 * GTP_MAX_TOUCH + 1] = { GTP_READ_COOR_ADDR >> 8,
 		GTP_READ_COOR_ADDR & 0xFF };
@@ -1443,14 +1697,14 @@ static int touch_event_handler(void *unused)
 
 		if (tpd_halt) {
 			mutex_unlock(&i2c_access);
-			GTP_DEBUG("return for interrupt after suspend...  ");
+			//GTP_DEBUG("return for interrupt after suspend...  ");
 			continue;
 		}
 
 		ret = gtp_i2c_read(i2c_client_point, point_data, 12);
 
 		if (ret < 0) {
-			GTP_ERROR("I2C transfer error. errno:%d ", ret);
+			//GTP_ERROR("I2C transfer error. errno:%d ", ret);
 			goto exit_work_func;
 		}
 
@@ -1461,14 +1715,14 @@ static int touch_event_handler(void *unused)
 			enable_irq(touch_irq);
 
 			mutex_unlock(&i2c_access);
-			GTP_ERROR("buffer not ready");
+			//GTP_ERROR("buffer not ready");
 			continue;
 		}
 #ifdef TPD_PROXIMITY
 
 		if (tpd_proximity_flag == 1) {
 			proximity_status = point_data[GTP_ADDR_LENGTH];
-			GTP_DEBUG("REG INDEX[0x814E]:0x%02X", proximity_status);
+			//GTP_DEBUG("REG INDEX[0x814E]:0x%02X", proximity_status);
 
 			if (proximity_status & 0x60) {	/* proximity or large touch detect,enable hwm_sensor. */
 				tpd_proximity_detect = 0;
@@ -1479,8 +1733,8 @@ static int touch_event_handler(void *unused)
 			}
 
 			/* get raw data */
-			GTP_DEBUG(" ps change");
-			GTP_DEBUG("PROXIMITY STATUS:0x%02X", tpd_proximity_detect);
+			//GTP_DEBUG(" ps change");
+			//GTP_DEBUG("PROXIMITY STATUS:0x%02X", tpd_proximity_detect);
 			/* map and store data to hwm_sensor_data */
 			sensor_data.values[0] = tpd_get_ps_value();
 			sensor_data.value_divide = 1;
@@ -1489,14 +1743,14 @@ static int touch_event_handler(void *unused)
 			ret = hwmsen_get_interrupt_data(ID_PROXIMITY, &sensor_data);
 
 			if (ret)
-				GTP_ERROR("Call hwmsen_get_interrupt_data fail = %d", err);
+				//GTP_ERROR("Call hwmsen_get_interrupt_data fail = %d", err);
 		}
 #endif
 
 		touch_num = finger & 0x0f;
 
 		if (touch_num > GTP_MAX_TOUCH) {
-			GTP_ERROR("Bad number of fingers!");
+			//GTP_ERROR("Bad number of fingers!");
 			goto exit_work_func;
 		}
 
@@ -1516,7 +1770,7 @@ static int touch_event_handler(void *unused)
 				if (key_value & (0x01 << i)) {	/* key=1 menu ;key=2 home; key =4 back; */
 					input_x = touch_key_point_maping_array[i].point_x;
 					input_y = touch_key_point_maping_array[i].point_y;
-					GTP_DEBUG("button =%d %d", input_x, input_y);
+					//GTP_DEBUG("button =%d %d", input_x, input_y);
 
 					tpd_down(input_x, input_y, 0, 0);
 				}
@@ -1531,7 +1785,7 @@ static int touch_event_handler(void *unused)
 #endif
 		pre_key = key_value;
 
-		GTP_DEBUG("pre_touch:%02x, finger:%02x.", pre_touch, finger);
+		//GTP_DEBUG("pre_touch:%02x, finger:%02x.", pre_touch, finger);
 
 		if (touch_num) {
 			for (i = 0; i < touch_num; i++) {
@@ -1542,29 +1796,35 @@ static int touch_event_handler(void *unused)
 				input_y = coor_data[3] | coor_data[4] << 8;
 				input_w = coor_data[5] | coor_data[6] << 8;
 
-				GTP_DEBUG("Original touch point : [X:%04d, Y:%04d]", input_x,
-					  input_y);
+				//GTP_DEBUG("Original touch point : [X:%04d, Y:%04d]", input_x,
+				//	  input_y);
 
 				input_x = TPD_WARP_X(abs_x_max, input_x);
 				input_y = TPD_WARP_Y(abs_y_max, input_y);
-				tpd_calibrate_driver(&input_x, &input_y);
+				//tpd_calibrate_driver(&input_x, &input_y);
+#ifdef CONFIG_JANCAR_SOLUTION
+				gt9xx_calibrate(&input_x, &input_y);
+#endif
 
-				GTP_DEBUG("Touch point after calibration: [X:%04d, Y:%04d]",
-					  input_x, input_y);
+
+				//GTP_DEBUG("Touch point after calibration: [X:%04d, Y:%04d]",
+				//	  input_x, input_y);
 
 #if GTP_CHANGE_X2Y
 				temp = input_x;
 				input_x = input_y;
 				input_y = temp;
 #endif
-
+#ifdef SPECIAL_TOUCHPAD_ATC
+				special_tp(&input_x, &input_y);
+#endif
 				tpd_down(input_x, input_y, input_w, id);
 			}
 		} else if (pre_touch) {
-			GTP_DEBUG("Touch Release!");
+			//GTP_DEBUG("Touch Release!");
 			tpd_up(0, 0, 0);
 		} else {
-			GTP_DEBUG("Additional Eint!");
+			//GTP_DEBUG("Additional Eint!");
 		}
 		pre_touch = touch_num;
 		/* input_report_key(tpd->dev, BTN_TOUCH, (touch_num || key_value)); */
@@ -1577,8 +1837,8 @@ static int touch_event_handler(void *unused)
 		if (!gtp_rawdiff_mode) {
 			ret = gtp_i2c_write(i2c_client_point, end_cmd, 3);
 
-			if (ret < 0)
-				GTP_INFO("I2C write end_cmd  error!");
+			//if (ret < 0)
+				//GTP_INFO("I2C write end_cmd  error!");
 		}
 
 		enable_irq(touch_irq);
@@ -1592,29 +1852,32 @@ static int touch_event_handler(void *unused)
 
 static int tpd_local_init(void)
 {
+#if 0
 	int retval;
 
 	tpd->reg = regulator_get(tpd->tpd_dev, "vtouch");
-	tpd->io_reg = regulator_get(tpd->tpd_dev, "vtouchio");
-	retval = regulator_set_voltage(tpd->reg, 3300000, 3300000);
+	//tpd->io_reg = regulator_get(tpd->tpd_dev, "vtouchio");
+	retval = regulator_set_voltage(tpd->reg, 1800000, 1800000);
 	if (retval != 0) {
-		TPD_DMESG("Failed to set reg-vgp6 voltage: %d\n", retval);
+		TPD_DMESG("Failed to set reg-vgp3 voltage: %d\n", retval);
 		return -1;
 	}
-	retval = regulator_set_voltage(tpd->io_reg, 1800000, 1800000);
-	if (retval != 0) {
-		TPD_DMESG("Failed to set reg-vgp4 voltage: %d\n", retval);
-		return -1;
-	}
+	//retval = regulator_set_voltage(tpd->io_reg, 1800000, 1800000);
+	//if (retval != 0) {
+	//	TPD_DMESG("Failed to set reg-vgp4 voltage: %d\n", retval);
+	//	return -1;
+	//}
+#endif
 
+    pr_err("tpd_local_init called \n");
 	if (i2c_add_driver(&tpd_i2c_driver) != 0) {
-		GTP_INFO("unable to add i2c driver.");
+		pr_err("unable to add i2c driver.\n");
 		return -1;
 	}
 
 	if (tpd_load_status == 0) {
 		/* if(tpd_load_status == 0) disable auto load touch driver for linux3.0 porting */
-		GTP_INFO("add error touch panel driver.");
+		pr_err("add error touch panel driver.\n");
 		i2c_del_driver(&tpd_i2c_driver);
 		return -1;
 	}
@@ -1632,15 +1895,15 @@ static int tpd_local_init(void)
 #if (defined(TPD_HAVE_CALIBRATION) && !defined(TPD_CUSTOM_CALIBRATION))
 	/* memcpy(tpd_calmat, tpd_def_calmat_local, 8 * 4); */
 	/* memcpy(tpd_def_calmat, tpd_def_calmat_local, 8 * 4); */
-	if (FACTORY_BOOT == get_boot_mode()) {
-		TPD_DEBUG("Factory mode is detected!\n");
-		memcpy(tpd_calmat, tpd_def_calmat_local_factory, 8 * 4);
-		memcpy(tpd_def_calmat, tpd_def_calmat_local_factory, 8 * 4);
-	} else {
-		TPD_DEBUG("Normal mode is detected!\n");
-		memcpy(tpd_calmat, tpd_def_calmat_local_normal, 8 * 4);
-		memcpy(tpd_def_calmat, tpd_def_calmat_local_normal, 8 * 4);
-	}
+	//if (FACTORY_BOOT == get_boot_mode()) {
+	//	TPD_DEBUG("Factory mode is detected!\n");
+	//	memcpy(tpd_calmat, tpd_def_calmat_local_factory, 8 * 4);
+	//	memcpy(tpd_def_calmat, tpd_def_calmat_local_factory, 8 * 4);
+	//} else {
+	//	TPD_DEBUG("Normal mode is detected!\n");
+	//	memcpy(tpd_calmat, tpd_def_calmat_local_normal, 8 * 4);
+	//	memcpy(tpd_def_calmat, tpd_def_calmat_local_normal, 8 * 4);
+	//}
 #endif
 
 	/* set vendor string */
@@ -1648,7 +1911,11 @@ static int tpd_local_init(void)
 	tpd->dev->id.product = tpd_info.pid;
 	tpd->dev->id.version = tpd_info.vid;
 
-	GTP_INFO("end %s, %d", __func__, __LINE__);
+	if (touchscreen_extern_flag) {
+		tpd->dev->name = "Mtk Extern Touchscreen";
+	}
+
+	pr_err("MTK68554 debug end %s, %d\n", __func__, __LINE__);
 	tpd_type_cap = 1;
 
 	return 0;
@@ -1672,7 +1939,8 @@ static s8 gtp_enter_sleep(struct i2c_client *client)
 	s8 retry = 0;
 	u8 i2c_control_buf[3] = { (u8) (GTP_REG_SLEEP >> 8), (u8) GTP_REG_SLEEP, 5 };
 
-	gpio_direction_output(tpd_int_gpio_number, 0);
+	//gpio_direction_output(tpd_int_gpio_number, 0);
+    tpd_gpio_output(1,0);
 	msleep(20);
 
 	while (retry++ < 5) {
@@ -1688,11 +1956,15 @@ static s8 gtp_enter_sleep(struct i2c_client *client)
 
 #else
 
-	gpio_direction_output(tpd_int_gpio_number, 0);
-	gpio_direction_output(tpd_rst_gpio_number, 0);
+	//gpio_direction_output(tpd_int_gpio_number, 0);
+    tpd_gpio_output(1,0);
+
+	//gpio_direction_output(tpd_rst_gpio_number, 0);
+
+    tpd_gpio_output(0,0);
 	msleep(20);
 
-
+#if 0
 	ret = regulator_disable(tpd->io_reg);
 	if (ret != 0)
 		TPD_DMESG("Failed to disable reg-vgp4: %d\n", ret);
@@ -1700,7 +1972,7 @@ static s8 gtp_enter_sleep(struct i2c_client *client)
 	ret = regulator_disable(tpd->reg);
 	if (ret != 0)
 		TPD_DMESG("Failed to disable reg-vgp6: %d\n", ret);
-
+#endif
 	GTP_INFO("GTP enter sleep!");
 	return 0;
 
@@ -1725,14 +1997,16 @@ static s8 gtp_wakeup_sleep(struct i2c_client *client)
 	s8 ret = -1;
 
 
-	GTP_INFO("GTP wakeup begin.");
+	GTP_ERROR("GTP wakeup begin.");
 #if GTP_POWER_CTRL_SLEEP
 
 	while (retry++ < 5) {
 		ret = tpd_power_on(client);
 
-		if (ret < 0)
+		if (ret < 0) {
 			GTP_ERROR("I2C Power on ERROR!");
+			continue;
+		}
 
 		ret = gtp_send_cfg(client);
 
@@ -1745,9 +2019,11 @@ static s8 gtp_wakeup_sleep(struct i2c_client *client)
 #else
 
 	while (retry++ < 10) {
-		gpio_direction_output(tpd_int_gpio_number, 1);
+		//gpio_direction_output(tpd_int_gpio_number, 1);
+        tpd_gpio_output(1,1);
 		msleep(20);
-		gpio_direction_output(tpd_int_gpio_number, 0);
+		//gpio_direction_output(tpd_int_gpio_number, 0);
+        tpd_gpio_output(1,0);
 		msleep(20);
 		ret = gtp_i2c_test(client);
 
@@ -1856,13 +2132,17 @@ static void tpd_on(void)
 	while (retry++ < 5) {
 		ret = tpd_power_on(i2c_client_point);
 
-		if (ret < 0)
+		if (ret < 0) {
 			GTP_ERROR("I2C Power on ERROR!");
+			continue;
+		}
 
 		ret = gtp_send_cfg(i2c_client_point);
 
-		if (ret > 0)
+		if (ret > 0) {
 			GTP_DEBUG("Wakeup sleep send config success.");
+			break;
+		}
 	}
 	if (ret < 0)
 		GTP_ERROR("GTP later resume failed.");
@@ -1891,7 +2171,7 @@ static struct tpd_driver_t tpd_device_driver = {
 /* called when loaded into kernel */
 static int __init tpd_driver_init(void)
 {
-	GTP_INFO("MediaTek gt91xx touch panel driver init");
+	GTP_INFO("MTK68554 debug MediaTek gt928 touch panel driver init");
 
 	tpd_get_dts_info();
 	if (tpd_driver_add(&tpd_device_driver) < 0)

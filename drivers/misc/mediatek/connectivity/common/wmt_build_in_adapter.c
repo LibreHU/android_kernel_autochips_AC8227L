@@ -73,6 +73,7 @@ void wmt_export_platform_bridge_register(struct wmt_platform_bridge *cb)
 	if (unlikely(!cb))
 		return;
 	bridge.thermal_query_cb = cb->thermal_query_cb;
+	bridge.autok_cb = cb->autok_cb;
 	CONNADP_INFO_FUNC("\n");
 }
 EXPORT_SYMBOL(wmt_export_platform_bridge_register);
@@ -92,6 +93,16 @@ int mtk_wcn_cmb_stub_query_ctrl(void)
 		return -1;
 	} else
 		return bridge.thermal_query_cb();
+}
+
+/* Stock AC8227L: 1 V auto-K of the SDIO bus for DVFS, through wmt_drv.ko */
+int mtk_wcn_cmb_stub_1vautok_for_dvfs(void)
+{
+	if (unlikely(!bridge.autok_cb)) {
+		CONNADP_WARN_FUNC("1v autok not registered\n");
+		return -1;
+	}
+	return bridge.autok_cb();
 }
 
 /*******************************************************************************

@@ -1,0 +1,47 @@
+# Tactile AC8227L
+
+État du 08/12/2026, fait comme le noyau LibreHU AC8257 4.9 (`stable-4.9.337`). Compilé, pas essayé sur une unité.
+
+## Pilotes
+
+`mtk_tpd` essaie les pilotes dans l'ordre de l'édition de liens ; le premier qui trouve sa puce gagne.
+
+| Pilote | Puces | D'où |
+|---|---|---|
+| `GT928` (`TOUCHSCREEN_MTK_GT928`) | Goodix GT9xx, dont le **GT911** de l'unité JCAC10003 du propriétaire (`cap_touch@5d` sur `i2c1`) | version Jancar du noyau AC8257 : calibration `gt9xx_props` |
+| `focaltech_touch` (`TOUCHSCREEN_MTK_FOCALTECH_TS`) | FocalTech FT5xxx / FT8201… | noyau AC8257 (même liste de fichiers que le noyau stock AC8227L) |
+
+`GT1151` n'est plus compilé d'office (le noyau stock ne l'a pas). Le pilote reconnaît aussi le nom de nœud stock
+`mediatek,ac8227l-touch`.
+
+Pilotes du noyau stock V1.1.21R7 encore absents (pas de sources ; panneaux d'autres unités) : Hynitron
+`hyn_driver_release_mtk` (CST226SE, CST3240, CST3xx, CST66xx, CST7xx, CST8xxT, CST92xx) et `hyn_cst3xx` /
+`cst3xes` (dans le dossier GT928 du stock), Jadard JD9366T (`jdchipset`), Synaptics DSX. Le pilote Hynitron
+CST3xx du noyau AC8257 (`hynitron_cstxxx.c`, rétroporté de Linux 6.x) demande les fonctions `touchscreen_*` de
+Linux 4.x, absentes de la 3.18.
+
+## Démarrage contact coupé
+
+Comme sur l'AC8257 : si aucun pilote ne trouve sa puce au démarrage (puce pas encore alimentée), `mtk_tpd` réessaie
+1 s après chaque allumage de l'écran, 20 fois au plus, et sur demande :
+
+```bash
+adb shell "echo 1 > /sys/module/mtk_tpd/parameters/retry_probe"
+```
+
+Android voit alors arriver le périphérique d'entrée `mtk-tpd` à chaud.
+
+## Calibration (`gt9xx_props`)
+
+Le noyau stock et ce noyau appliquent `x' = (A·x + B·y + C) / Div`, `y' = (D·x + E·y + F) / Div` sur les
+coordonnées lues sur la puce. Écriture : `A B C D E F Div` dans `/sys/devices/soc/soc:touch@/gt9xx_props` (chemin
+du DT stock ; `gt9xx_props` est un attribut du périphérique `mtk-tpd`).
+
+Les valeurs viennent de `/jancar/config/pointercal.xml` (et `pointercal-<largeur>x<hauteur>.xml`) : un nœud
+`<node touch="…">` par panneau, items `A` à `F` et `Div`. Exemples de la partition `jancar` de l'unité JCAC10003 :
+`A=-1 C=1024 E=1 Div=1` = axe X inversé sur un écran de 1024 points. Sous le firmware stock, c'est `ivi-services`
+qui les écrit ; sous LibreHU, le service `librehu_touchcal` de la ROM (AC8257) ou LibreHU-service.
+
+Interfaces du noyau stock lues par les applis Jancar et pas encore refaites : `/proc/gt9xx_config` (configuration
+de la puce ; le début identifie le panneau), `/proc/gt9xx_disabletp` (couper le tactile),
+`/sys/hynitron_debug/hynfwupdate` et `hyntpfwver` (Hynitron).

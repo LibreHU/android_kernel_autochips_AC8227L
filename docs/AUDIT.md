@@ -63,7 +63,9 @@ texte des déclarations, pas la taille) :
 | `struct mmc_card`, `struct mmc_host`, `struct mmc_host_ops` (fonctions `sdio_*` du module Wi-Fi) | champs Autochips du stock : `disk` ; `simulate_status`, `sw_wp_enable`, `scan_retry_times`, `mmc_func`, `cd_method` ; `init_card_status` | `MMC_ATC_STOCK_ABI` (nouvelle option, champs à la même place que le stock, rien ne les remplit encore) |
 
 Après correction, les 291 symboles exportés par les fichiers compilés en local ont tous le CRC attendu par les
-modules V1.1.21R7 (0 écart). La CI de ce commit publie le `Module.symvers` complet ([STATUS.md](STATUS.md)).
+modules V1.1.21R7 (0 écart). Build CI `r37-7edec276a` : **1 écart sur 573**, `wmt_export_platform_bridge_register`
+(`struct wmt_platform_bridge` du stock a un 2e rappel, `autok_cb`, et le noyau stock a
+`mtk_wcn_cmb_stub_1vautok_for_dvfs()`) : ajoutés ; CRC vérifié en local (`0x84d2c007`, celui de `wmt_drv.ko`).
 
 Référence : les modules V1.1.21R7 contre le noyau stock V1.1.80R6 donnent 3 écarts (`wake_up_process`,
 `set_user_nice`, `sched_setscheduler`, `struct task_struct` changée entre les deux firmwares). La table visée est
