@@ -37,8 +37,11 @@
 #define RR_IR_TV_SEND_CODE	_IOW('j', 0x40, int)	/* 0x40046a40 */
 #define RR_IR_TV_SEND_TOUCH	_IOW('j', 0x41, int)	/* 0x40046a41 */
 
-/* microseconds taken off each delay */
-static int GPIO_SET_TIME = 15;
+/*
+ * Microseconds taken off each delay. A global variable as in the stock kernel: static, GCC folds it to a
+ * constant and udelay(9000 - 15) becomes a link error (__bad_udelay, constant delays are limited to 2 ms).
+ */
+int GPIO_SET_TIME = 15;
 
 /* -EINVAL until read from the DT: GPIO 0 is a real pin, never drive it by mistake */
 static int gpio_pin_ctrl = -EINVAL;
