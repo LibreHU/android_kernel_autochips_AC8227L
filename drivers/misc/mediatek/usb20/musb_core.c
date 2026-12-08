@@ -206,6 +206,24 @@ int musb_debug = 0;
 int musb_uart_debug = 0;
 int musb_speed = 1;
 struct musb *mtk_musb = NULL;
+
+#ifdef CONFIG_ATC_CARPLAY_FEATURE
+/*
+ * CarPlay session state, as in the stock AC8227L kernel (AC8257 code): g_carplay_setalt is set by the iAP2
+ * gadget function when the iPhone (USB host) selects its interface.
+ */
+bool g_carplay_setalt;
+EXPORT_SYMBOL(g_carplay_setalt);
+u8 carplay_suspend_flag;
+static struct delayed_work musb_carplay_work;
+static struct kobject *atc2ctl_kobj;
+
+extern void setCarplayConnectStatus(bool status);
+extern bool getCarplayConnectStatus(void);
+extern void startCarplayWork(void);
+extern int carplay_suspend(void);
+extern int carplay_resume(void);
+#endif
 u32 usb_irq_number = 0;		/* add for kernel 3.10 */
 bool mtk_usb_power = false;
 
@@ -602,6 +620,12 @@ static void musb_otg_timer_func(unsigned long data)
 		musb->otg_event = OTG_EVENT_HNP_FAILED;
 		schedule_work(&musb->otg_notifier_work);
 #endif
+#ifdef CONFIG_ATC_CARPLAY_FEATURE
+		if (getCarplayConnectStatus()) {
+			startCarplayWork();
+			setCarplayConnectStatus(false);
+		}
+#endif
 		musb_g_disconnect(musb);
 		musb->xceiv->state = OTG_STATE_B_PERIPHERAL;
 		musb->is_active = 0;
@@ -972,6 +996,24 @@ static irqreturn_t musb_stage0_irq(struct musb *musb, u8 int_usb, u8 devctl)
 		case OTG_STATE_B_PERIPHERAL:
 			musb_g_suspend(musb);
 			musb->is_active = otg->gadget->b_hnp_enable;
+#ifdef CONFIG_ATC_CARPLAY_FEATURE
+			/*
+			 * CarPlay: the iPhone suspends the bus when the session ends (or for a short pause). Check the
+			 * SOF frame counter a little later (musb_carplay_dis_detected) instead of waiting for HNP.
+			 * Only while a CarPlay session is up; other gadget sessions keep the generic behaviour.
+			 */
+			if (getCarplayConnectStatus()) {
+				musb->is_active = 1;
+				musb->xceiv->state = OTG_STATE_B_WAIT_ACON;
+				if (carplay_suspend_flag == 0) {
+					carplay_suspend_flag = 1;
+					if (g_carplay_setalt && musb->g.speed != USB_SPEED_UNKNOWN)
+						schedule_delayed_work(&musb_carplay_work, 10 * HZ / 1000);
+					else
+						schedule_delayed_work(&musb_carplay_work, 100 * HZ / 1000);
+				}
+			} else
+#endif
 			if (musb->is_active) {
 				musb->xceiv->state = OTG_STATE_B_WAIT_ACON;
 				DBG(2, "HNP: Setting timer for b_ase0_brst\n");
@@ -2012,12 +2054,18 @@ EXPORT_SYMBOL_GPL(musb_dma_completion);
 #endif
 
 /*-------------------------------------------------------------------------*/
+/*
+ * MediaTek ALPS turned the MUSB attributes off here. The stock AC8227L kernel has them (mode, vbus, srp...)
+ * and its CarPlay init scripts write "mode": keep them with ATC_CARPLAY_FEATURE.
+ */
+#ifndef CONFIG_ATC_CARPLAY_FEATURE
 #undef CONFIG_SYSFS
+#endif
 #ifdef CONFIG_SYSFS
 
 static ssize_t musb_mode_show(struct device *dev, struct device_attribute *attr, char *buf)
 {
-	struct musb *musb = dev_to_musb(dev);
+	struct musb *musb = mtk_musb;	/* not dev_to_musb(): also used under /sys/atc2ctl */
 	unsigned long flags;
 	int ret = -EINVAL;
 
@@ -2031,14 +2079,20 @@ static ssize_t musb_mode_show(struct device *dev, struct device_attribute *attr,
 static ssize_t
 musb_mode_store(struct device *dev, struct device_attribute *attr, const char *buf, size_t n)
 {
-	struct musb *musb = dev_to_musb(dev);
+	struct musb *musb = mtk_musb;	/* not dev_to_musb(): also used under /sys/atc2ctl */
 	unsigned long flags;
 	int status;
 
 	spin_lock_irqsave(&musb->lock, flags);
-	if (sysfs_streq(buf, "host"))
+	/* "a_host" / "b_peripheral": names of the stock AC8227L kernel (written by its init scripts for CarPlay) */
+	if (sysfs_streq(buf, "host") || sysfs_streq(buf, "a_host")) {
+#ifdef CONFIG_ATC_CARPLAY_FEATURE
+		/* reset the CarPlay set_alt state and the suspend count */
+		g_carplay_setalt = false;
+		carplay_suspend_flag = 0;
+#endif
 		status = musb_platform_set_mode(musb, MUSB_HOST);
-	else if (sysfs_streq(buf, "peripheral"))
+	} else if (sysfs_streq(buf, "peripheral") || sysfs_streq(buf, "b_peripheral"))
 		status = musb_platform_set_mode(musb, MUSB_PERIPHERAL);
 	else if (sysfs_streq(buf, "otg"))
 		status = musb_platform_set_mode(musb, MUSB_OTG);
@@ -2054,7 +2108,7 @@ static DEVICE_ATTR(mode, 0644, musb_mode_show, musb_mode_store);
 static ssize_t
 musb_vbus_store(struct device *dev, struct device_attribute *attr, const char *buf, size_t n)
 {
-	struct musb *musb = dev_to_musb(dev);
+	struct musb *musb = mtk_musb;	/* not dev_to_musb(): also used under /sys/atc2ctl */
 	unsigned long flags;
 	unsigned long val;
 
@@ -2077,7 +2131,7 @@ musb_vbus_store(struct device *dev, struct device_attribute *attr, const char *b
 
 static ssize_t musb_vbus_show(struct device *dev, struct device_attribute *attr, char *buf)
 {
-	struct musb *musb = dev_to_musb(dev);
+	struct musb *musb = mtk_musb;	/* not dev_to_musb(): also used under /sys/atc2ctl */
 	unsigned long flags;
 	unsigned long val;
 	int vbus;
@@ -2101,11 +2155,11 @@ static DEVICE_ATTR(vbus, 0644, musb_vbus_show, musb_vbus_store);
 static ssize_t
 musb_srp_store(struct device *dev, struct device_attribute *attr, const char *buf, size_t n)
 {
-	struct musb *musb = dev_to_musb(dev);
-	unsigned short srp;
+	struct musb *musb = mtk_musb;	/* not dev_to_musb(): also used under /sys/atc2ctl */
+	unsigned long srp;	/* was unsigned short, written as a long by kstrtol() (stack overwrite) */
 
 	/* if (sscanf(buf, "%hu", &srp) != 1 || (srp != 1)) { */
-	if (kstrtol(buf, 10, &srp) != 0 || (srp != 1)) {	/* KS format requirement, sscanf -> kstrtol */
+	if (kstrtoul(buf, 10, &srp) != 0 || (srp != 1)) {	/* KS format requirement, sscanf -> kstrtoul */
 		DBG(0, "SRP: Value must be 1\n");
 		return -EINVAL;
 	}
@@ -2237,6 +2291,55 @@ static void musb_free(struct musb *musb)
  * @ctrl: virtual address of controller registers,
  *	not yet corrected for platform-specific offsets
  */
+#ifdef CONFIG_ATC_CARPLAY_FEATURE
+/*
+ * The bus is suspended during a CarPlay session: if the SOF frame counter stops, the iPhone has gone, so report
+ * carplay=disconnect (AC8257 / stock AC8227L code).
+ */
+static void musb_carplay_dis_detected(struct work_struct *data)
+{
+	u16 frame_old, frame_new;
+	u8 i, count;
+
+	DBG(0, "musb_carplay_dis_detected\n");
+
+	frame_old = musb_readw(mtk_musb->mregs, MUSB_FRAME);
+	DBG(0, "frame_old = %d\n", frame_old);
+
+	/* USB-IF said 3ms later SOF will restart */
+	msleep(8);
+
+	frame_new = musb_readw(mtk_musb->mregs, MUSB_FRAME);
+	DBG(0, "frame_new = %d\n", frame_new);
+	if (frame_old == frame_new) {
+		if (g_carplay_setalt && mtk_musb->g.speed != USB_SPEED_UNKNOWN)
+			count = 3;
+		else
+			count = 10;
+
+		for (i = 1; i <= count; i++) {
+			msleep(50);
+			frame_new = musb_readw(mtk_musb->mregs, MUSB_FRAME);
+			DBG(0, "again frame_new = %d %d/%d\n", frame_new, i, count);
+			if (frame_old != frame_new)
+				break;
+		}
+
+		if (frame_old == frame_new) {
+			g_carplay_setalt = false;
+			mtk_musb->g.speed = USB_SPEED_UNKNOWN;
+			/* only while the gadget driver is bound and the port is in device mode */
+			if (mtk_musb->is_active && mtk_musb->gadget_driver && !mtk_musb->is_host) {
+				DBG(0, "send carplay disconnect event!!\n");
+				startCarplayWork();
+				setCarplayConnectStatus(false);
+			}
+		}
+	}
+	carplay_suspend_flag = 0;
+}
+#endif
+
 #ifdef CONFIG_OF
 static int
 musb_init_controller(struct device *dev, int nIrq, void __iomem *ctrl, void __iomem *ctrlp)
@@ -2368,6 +2471,11 @@ static int musb_init_controller(struct device *dev, int nIrq, void __iomem *ctrl
 
 	/* Init IRQ workqueue before request_irq */
 	INIT_WORK(&musb->irq_work, musb_irq_work);
+#ifdef CONFIG_ATC_CARPLAY_FEATURE
+	INIT_DELAYED_WORK(&musb_carplay_work, musb_carplay_dis_detected);
+	g_carplay_setalt = false;
+	carplay_suspend_flag = 0;
+#endif
 	pr_debug("musb irq number: %d", musb->nIrq);
 
 #if defined(CONFIG_USBIF_COMPLIANCE)
@@ -2425,6 +2533,12 @@ static int musb_init_controller(struct device *dev, int nIrq, void __iomem *ctrl
 	status = sysfs_create_group(&musb->controller->kobj, &musb_attr_group);
 	if (status)
 		goto fail4;
+#ifdef CONFIG_ATC_CARPLAY_FEATURE
+	/* /sys/atc2ctl: the same attributes (mode, vbus, srp), path used by the stock CarPlay init scripts */
+	atc2ctl_kobj = kobject_create_and_add("atc2ctl", NULL);
+	if (atc2ctl_kobj && sysfs_create_group(atc2ctl_kobj, &musb_attr_group))
+		DBG(0, "atc2ctl attributes not created\n");
+#endif
 #endif
 
 	pm_runtime_put(musb->controller);
@@ -2665,6 +2779,10 @@ static int musb_suspend_noirq(struct device *dev)
 	usb_pre_clock(false);
 
 	/*spin_unlock_irqrestore(&musb->lock, flags); */
+#ifdef CONFIG_ATC_CARPLAY_FEATURE
+	/* clear the CarPlay state before the device suspends, as the stock kernel does */
+	carplay_suspend();
+#endif
 	return 0;
 }
 
@@ -2684,6 +2802,9 @@ static int musb_resume_noirq(struct device *dev)
 	/*Turn off USB clock, after finishing writing regs */
 	usb_enable_clock(false);
 	mtk_usb_power = false;
+#ifdef CONFIG_ATC_CARPLAY_FEATURE
+	carplay_resume();
+#endif
 
 	return 0;
 }

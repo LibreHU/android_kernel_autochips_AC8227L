@@ -162,7 +162,7 @@ Portés le 07/12/2026 depuis l'AC8257 (tableau gardé comme référence au commi
 
 | Fichier stock | Fonctions | AC8257 4.9 |
 |---|---:|---|
-| `drivers/misc/mediatek/usb20/ac8227l/carplay.c` | 22 | `drivers/misc/mediatek/usb20/ac8257/carplay.c` (0) |
+| `drivers/misc/mediatek/usb20/ac8227l/carplay.c` | 22 | `drivers/misc/mediatek/usb20/ac8257/carplay.c` : mêmes noms de fonctions ; **porté le 08/12/2026** (`usb20/mt8127/carplay.c`, [CARPLAY.md](CARPLAY.md)) |
 | `drivers/misc/mediatek/usb20/musb_debugfs.c` | 9 | `drivers/misc/mediatek/usb20/musb_debugfs.c` (2) |
 | `drivers/misc/mediatek/usb21/ac8227l/usb20.c` | 35 | non |
 | `drivers/misc/mediatek/usb21/ac8227l/usb20_phy.c` | 13 | non |

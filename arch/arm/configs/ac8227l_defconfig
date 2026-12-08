@@ -1269,3 +1269,5 @@ CONFIG_IR_GPIO_CIR=y
 CONFIG_VIDEO_IR_I2C=y
 CONFIG_JANCAR_IR_TV=y
 CONFIG_JANCAR_MFI_ENCRYPT=y
+# CarPlay helpers of the stock kernel (role switch, /sys/carplay, /sys/atc2ctl)
+CONFIG_ATC_CARPLAY_FEATURE=y

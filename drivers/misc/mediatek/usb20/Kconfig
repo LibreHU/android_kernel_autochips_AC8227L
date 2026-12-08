@@ -53,6 +53,19 @@ config MTK_MUSB_CARPLAY_SUPPORT
 	help
 	  Say Y here if your want to use carplay.
 
+config ATC_CARPLAY_FEATURE
+	bool "AutoChips CarPlay support (role switch, /sys/carplay, /sys/atc2ctl)"
+	depends on USB_MTK_HDRC && USB
+	default n
+	help
+	  CarPlay helpers of the stock AC8227L kernel (same option name):
+	  the "carplay" USB driver asks an iPhone on the OTG port to switch
+	  to USB host (Apple vendor requests 0x53 / 0x51) through
+	  /sys/carplay/role, reports carplay=connect / carplay=disconnect
+	  uevents, and the MUSB core detects the end of a CarPlay session
+	  in device mode. /sys/atc2ctl gets the MUSB attributes (mode: a_host,
+	  b_peripheral, otg) as in the stock kernel.
+
 config MTK_MUSB_SW_WITCH_MODE
     	bool "MediaTek MUSB provide user space interface to switch usb role without id pin"
     	help
