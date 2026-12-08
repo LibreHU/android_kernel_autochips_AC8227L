@@ -1,5 +1,7 @@
 
 # LED Core
+# Jancar backlight range (MetaZone), see led-core.c
+ccflags-$(CONFIG_ATC_METAZONE)	+= -I$(srctree)/drivers/misc/autochips/inc
 obj-$(CONFIG_NEW_LEDS)			+= led-core.o
 obj-$(CONFIG_LEDS_CLASS)		+= led-class.o
 obj-$(CONFIG_LEDS_TRIGGERS)		+= led-triggers.o

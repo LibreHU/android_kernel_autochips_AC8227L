@@ -19,6 +19,48 @@
 #include <linux/rwsem.h>
 #include "leds.h"
 
+#ifdef CONFIG_ATC_METAZONE
+#include "metazone/metazone.h"
+#include "metazone/metazone_ioctl.h"
+
+/*
+ * Jancar backlight range (stock 3.18.79 kernel of the AC8227L units, rebuilt from the binary).
+ * MetaZone 0x101D7 = 0x51525354 marks a valid range, 0x101D8 = top, 0x101D9 = bottom (0..255).
+ * Written by the min_brightness / max_brightness attributes of led-class.c (percent, 0..100):
+ * top = 255 - min_brightness * 255 / 100, bottom = 255 - max_brightness * 255 / 100.
+ * The stock firmware writes them from /jancar/config/jac_settings.json (recovery and factory settings).
+ * Without the marker the stock defaults stay: top 202, bottom 0.
+ */
+#define MZ_JANCAR_BL_MAGIC_IDX	0x101D7
+#define MZ_JANCAR_BL_TOP_IDX	0x101D8
+#define MZ_JANCAR_BL_BOTTOM_IDX	0x101D9
+#define MZ_JANCAR_BL_MAGIC	0x51525354
+
+unsigned int led_jancar_top = 202;
+EXPORT_SYMBOL_GPL(led_jancar_top);
+unsigned int led_jancar_bottom;
+EXPORT_SYMBOL_GPL(led_jancar_bottom);
+static bool led_jancar_loaded;
+
+void led_jancar_load_range(void)
+{
+	unsigned int magic = 0;
+
+	if (led_jancar_loaded)
+		return;
+	/* The stock kernel tries once; retry while the MetaZone driver is not up yet. */
+	if (MetaZone_Read(MZ_JANCAR_BL_MAGIC_IDX, &magic) == MZ_NO_INIT)
+		return;
+	led_jancar_loaded = true;
+	if (magic != MZ_JANCAR_BL_MAGIC)
+		return;
+	MetaZone_Read(MZ_JANCAR_BL_TOP_IDX, &led_jancar_top);
+	MetaZone_Read(MZ_JANCAR_BL_BOTTOM_IDX, &led_jancar_bottom);
+	pr_info("leds: Jancar backlight range %u..%u\n", led_jancar_bottom, led_jancar_top);
+}
+EXPORT_SYMBOL_GPL(led_jancar_load_range);
+#endif
+
 DECLARE_RWSEM(leds_list_lock);
 EXPORT_SYMBOL_GPL(leds_list_lock);
 

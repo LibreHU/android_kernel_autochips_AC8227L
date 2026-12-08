@@ -17,11 +17,26 @@
 #include <linux/rwsem.h>
 #include <linux/leds.h>
 
+#ifdef CONFIG_ATC_METAZONE
+/*
+ * Jancar backlight range, as in the stock 3.18.79 kernel of the AC8227L units (rebuilt from the binary):
+ * every brightness is mapped into [bottom, top] read from MetaZone 0x101D9 / 0x101D8 (see led-core.c).
+ */
+extern unsigned int led_jancar_top, led_jancar_bottom;
+void led_jancar_load_range(void);
+#endif
+
 static inline void __led_set_brightness(struct led_classdev *led_cdev,
 					enum led_brightness value)
 {
 	if (value > led_cdev->max_brightness)
 		value = led_cdev->max_brightness;
+#ifdef CONFIG_ATC_METAZONE
+	led_jancar_load_range();
+	/* signed: a range written upside down (bottom > top) stays inside 0..255 */
+	value = (int)led_jancar_bottom +
+		(int)value * ((int)led_jancar_top - (int)led_jancar_bottom) / 255;
+#endif
 	led_cdev->brightness = value;
 	if (!(led_cdev->flags & LED_SUSPENDED))
 		led_cdev->brightness_set(led_cdev, value);

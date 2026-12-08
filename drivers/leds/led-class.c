@@ -21,6 +21,9 @@
 #include <linux/spinlock.h>
 #include <linux/timer.h>
 #include "leds.h"
+#ifdef CONFIG_ATC_METAZONE
+#include "metazone/metazone.h"
+#endif
 
 static struct class *leds_class;
 
@@ -54,6 +57,54 @@ static ssize_t brightness_store(struct device *dev,
 }
 static DEVICE_ATTR_RW(brightness);
 
+#ifdef CONFIG_ATC_METAZONE
+/*
+ * Jancar min_brightness / max_brightness (stock 3.18.79 kernel, rebuilt from the binary): write a percent
+ * (0..100), stored as 255 - percent * 255 / 100 in MetaZone (see led-core.c); read gives the stored 0..255 value.
+ * The stock kernel replaces the generic read-only max_brightness with this one.
+ */
+static ssize_t led_jancar_store(const char *buf, size_t size, unsigned int idx, unsigned int *dst)
+{
+	unsigned long pct;
+	int ret = kstrtoul(buf, 10, &pct);
+
+	if (ret)
+		return ret;
+	if (pct > 100)
+		return size;
+	*dst = 255 - pct * 255 / 100;
+	MetaZone_Write(0x101D7, 0x51525354);
+	MetaZone_Write(idx, *dst);
+	MetaZone_Flush(1);
+	return size;
+}
+
+static ssize_t min_brightness_show(struct device *dev,
+		struct device_attribute *attr, char *buf)
+{
+	return sprintf(buf, "%u\n", led_jancar_top);
+}
+
+static ssize_t min_brightness_store(struct device *dev,
+		struct device_attribute *attr, const char *buf, size_t size)
+{
+	return led_jancar_store(buf, size, 0x101D8, &led_jancar_top);
+}
+static DEVICE_ATTR_RW(min_brightness);
+
+static ssize_t max_brightness_show(struct device *dev,
+		struct device_attribute *attr, char *buf)
+{
+	return sprintf(buf, "%u\n", led_jancar_bottom);
+}
+
+static ssize_t max_brightness_store(struct device *dev,
+		struct device_attribute *attr, const char *buf, size_t size)
+{
+	return led_jancar_store(buf, size, 0x101D9, &led_jancar_bottom);
+}
+static DEVICE_ATTR_RW(max_brightness);
+#else
 static ssize_t max_brightness_show(struct device *dev,
 		struct device_attribute *attr, char *buf)
 {
@@ -62,6 +113,7 @@ static ssize_t max_brightness_show(struct device *dev,
 	return sprintf(buf, "%u\n", led_cdev->max_brightness);
 }
 static DEVICE_ATTR_RO(max_brightness);
+#endif
 
 #ifdef CONFIG_LEDS_TRIGGERS
 static DEVICE_ATTR(trigger, 0644, led_trigger_show, led_trigger_store);
@@ -77,6 +129,9 @@ static const struct attribute_group led_trigger_group = {
 static struct attribute *led_class_attrs[] = {
 	&dev_attr_brightness.attr,
 	&dev_attr_max_brightness.attr,
+#ifdef CONFIG_ATC_METAZONE
+	&dev_attr_min_brightness.attr,
+#endif
 	NULL,
 };
 
