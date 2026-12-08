@@ -65,7 +65,11 @@ texte des déclarations, pas la taille) :
 Après correction, les 291 symboles exportés par les fichiers compilés en local ont tous le CRC attendu par les
 modules V1.1.21R7 (0 écart). Build CI `r37-7edec276a` : **1 écart sur 573**, `wmt_export_platform_bridge_register`
 (`struct wmt_platform_bridge` du stock a un 2e rappel, `autok_cb`, et le noyau stock a
-`mtk_wcn_cmb_stub_1vautok_for_dvfs()`) : ajoutés ; CRC vérifié en local (`0x84d2c007`, celui de `wmt_drv.ko`).
+`mtk_wcn_cmb_stub_1vautok_for_dvfs()`) : ajoutés. Build CI `r39-721f73c60` : **0 écart sur 573**.
+
+Le CRC ne couvre pas le device tree : `wmt_drv.ko` ne cherche que `mediatek,ac8227l-consys` (et des noms d'autres
+puces), pas `mediatek,mt8127-consys` ; le nœud `consys` porte maintenant les deux noms. `wlan_drv_gen2.ko` cherche
+`mediatek,wifi`, `gps_drv.ko` `mediatek,gps` : présents.
 
 Référence : les modules V1.1.21R7 contre le noyau stock V1.1.80R6 donnent 3 écarts (`wake_up_process`,
 `set_user_nice`, `sched_setscheduler`, `struct task_struct` changée entre les deux firmwares). La table visée est

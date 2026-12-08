@@ -17,8 +17,8 @@ Rien n'est testé sur une unité. Ce tableau suit la compilation.
 | CarPlay, partie 1 (08/12/2026) : bascule de rôle `carplay.c`, crochets MUSB, attributs MUSB + `/sys/atc2ctl` | CI verte (r34-ae74b6308), pas essayé ([CARPLAY.md](CARPLAY.md)) |
 | CarPlay, partie 2 (08/12/2026) : fonctions gadget `iap2` + `ncm` (`android.c`), rôle USB forcé (`set_mode`), `/sys/class/dual_role_usb/otg` | CI verte (r35-090182a7d), pas essayé ([CARPLAY.md](CARPLAY.md)) |
 | Dump de l'unité JCAC10003 V1.1.21R7 (08/12/2026) : images de test avec les ramdisks V1.1.21R7, `Module.symvers` publié | CI verte `r36-380d7f0a9` ([STOCK.md](STOCK.md)) |
-| CRC des modules stock Wi-Fi / BT / GPS / FM (08/12/2026) : `BLK_DEV_BSG` et `DEBUG_BUGVERBOSE` coupés, champs Autochips de `super_block` et des structures MMC | r36 : 212 écarts sur 573 symboles ; r37-7edec276a : 1 ; corrigé (pont WMT), CI à suivre ([AUDIT.md](AUDIT.md)) |
-| Tactile (08/12/2026) : GT928 Jancar (GT911 de l'unité, calibration `gt9xx_props`), FocalTech, nouvelle tentative à l'allumage, compatible `mediatek,ac8227l-touch` | compilé en local, CI à suivre ([TOUCH.md](TOUCH.md)) |
+| CRC des modules stock Wi-Fi / BT / GPS / FM (08/12/2026) : `BLK_DEV_BSG` et `DEBUG_BUGVERBOSE` coupés, champs Autochips de `super_block` et des structures MMC | r36 : 212 écarts sur 573 symboles ; r37-7edec276a : 1 ; **r39-721f73c60 : 0** ([AUDIT.md](AUDIT.md)). Nœud DT `consys` : nom stock `mediatek,ac8227l-consys` ajouté (seul nom que cherche `wmt_drv.ko`), CI à suivre |
+| Tactile (08/12/2026) : GT928 Jancar (GT911 de l'unité, calibration `gt9xx_props`), FocalTech, nouvelle tentative à l'allumage, compatible `mediatek,ac8227l-touch` | CI verte `r39-721f73c60`, pas essayé ([TOUCH.md](TOUCH.md)) |
 | Démarrage sur une unité | pas essayé |
 
 ## Avant un premier essai

@@ -1451,7 +1451,8 @@
 		};
 
 		consys: consys@18070000 {
-			compatible = "mediatek,mt8127-consys";
+			/* stock name first: the stock wmt_drv.ko of /vendor/lib/modules looks for mediatek,ac8227l-consys */
+			compatible = "mediatek,ac8227l-consys", "mediatek,mt8127-consys";
 			reg = <0 0x18070000 0 0x0200>,  /*CONN_MCU_CONFIG_BASE      */
 			      <0 0x10001000 0 0x1000>;  /*TOPCKGEN_BASE             */
 			clocks = <&infracfg CLK_INFRA_CONNMCU>;
