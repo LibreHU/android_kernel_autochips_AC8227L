@@ -48,7 +48,7 @@ ne coupe pas les horloges qu'aucun pilote ne prend (celles de l'écran allumé p
 | Image (16 Mio, taille des partitions du scatter stock) | Contenu | Partition |
 |---|---|---|
 | `boot_ac8227l.img` | ce noyau + ramdisk Android stock V1.1.21R7 | `boot` |
-| `recovery_test_ac8227l.img` | la même image | `recovery` : un plantage finit par un démarrage normal sur le noyau stock |
+| `recovery_test_ac8227l.img` | même noyau et même ramdisk, outils de mise au point actifs (ci-dessous) | `recovery` : un plantage finit par un démarrage normal sur le noyau stock |
 | `recovery_ac8227l.img` | ce noyau + ramdisk de recovery stock V1.1.21R7 | `recovery` |
 
 Ramdisks : `tools/ac8227l/stock/`, publiés avec l'accord du propriétaire du projet. La CI prend ceux de
@@ -58,3 +58,66 @@ Ramdisks : `tools/ac8227l/stock/`, publiés avec l'accord du propriétaire du pr
 `Module.symvers` est publié avec chaque build : il sert à vérifier que les modules stock de `/vendor/lib/modules`
 (Wi-Fi, Bluetooth, GPS, FM, compilés avec `MODVERSIONS`) acceptent notre noyau (CRC des symboles, [AUDIT.md](AUDIT.md)).
 Non testé ; voir les points à vérifier dans [STATUS.md](STATUS.md).
+
+## Tester un noyau (méthode recovery_test)
+
+Même méthode que le noyau AC8257 / UJC201 (`drivers/misc/librehu/bringup_reboot.c` de
+`android_kernel_autochips_ac8257_4.9`) : le noyau à tester va dans `RECOVERY`, le noyau stock reste dans `BOOTIMG`.
+Un plantage doit finir sur un démarrage normal stock, qui garde le journal du noyau testé.
+
+### Pourquoi des outils dans le noyau
+Le LK V1.1.21R7 démarre `RECOVERY` si, dans cet ordre ([LK.md](LK.md)) :
+1. le drapeau recovery de la RTC est mis (`RTC_PDN1` bits 4-5 = 1, posé par `reboot recovery` dans `arch_reset`) :
+   le LK le lit mais ne l'efface jamais ; `fastboot oem reboot-recovery` ne le pose pas (« Not support this function
+   (need RTC porting) ») ;
+2. le compteur MetaZone `0x101A2` dépasse 4 (+1 à chaque démarrage par le LK, remis à 0 par l'Android stock
+   démarré) ;
+3. `MISC` commence par `boot-recovery`.
+
+Rien de cela ne dépend de la façon dont le démarrage précédent a fini. Avec le noyau de test dans `RECOVERY`, une
+seule de ces demandes restée en place = boucle sur le noyau de test, et la seule sortie (poignée de main FASTBOOT
+du preloader après coupure d'alimentation) perd la RAM, donc le journal.
+
+### Outils (`drivers/misc/librehu/ac8227l_bringup.c`, `CONFIG_AC8227L_BRINGUP`)
+Compilés dans tous les noyaux, actifs seulement avec `ac8227l_bringup.enable=1` sur la ligne de commande : la CI
+l'ajoute à `recovery_test_ac8227l.img` seulement (avec `initcall_debug ignore_loglevel log_buf_len=2M`), jamais à
+`boot_ac8227l.img`. Ligne de commande différente : `workflow_dispatch`, champ `test_cmdline`.
+- Efface tôt les trois demandes : drapeau RTC à l'initcall tardif, compteur et `MISC` dès que la MetaZone et l'eMMC
+  répondent (toutes les 2 s pendant 30 s). Seule une commande AOSP `boot-…` est effacée (`bootonce-bootloader` du LK
+  modifié reste).
+- Panique minutée après `CONFIG_AC8227L_BRINGUP_PANIC_SECS` (150 s) : un noyau bloqué (écran noir, pas d'adb)
+  redémarre quand même. `CONFIG_PANIC_TIMEOUT=1` : reset à chaud par le chien de garde, la DRAM garde la console RAM
+  MediaTek (`0x83F00000`) et pstore (`0x83F10000`).
+- Redémarrages demandés par Android changés en panique (Android qui se relance en recovery après des plantages
+  relancerait le noyau de test). L'extinction n'est pas touchée.
+- `CONFIG_DEBUG_BUGVERBOSE=y` : fichier et ligne des `BUG()`.
+
+Réglages en marche (root), `/sys/module/ac8227l_bringup/parameters/` : `panic_secs` (écrire N = panique dans N s,
+0 = désarmée), `time_left`, `intercept_reboot` (0 = redémarrages normaux, pour `adb reboot bootloader`), et en
+lecture `enable`, `retry`, `retry_secs`, `oneshot`.
+
+Autres modes (ligne de commande, non testés) :
+- `ac8227l_bringup.retry=1` : les demandes restent jusqu'à ce que le démarrage ait duré `retry_secs` (90 s) ; un
+  démarrage qui se bloque avant relance le noyau de test, qui montre alors le journal du précédent. Boucle tant
+  qu'aucun démarrage ne tient ; sortie : FASTBOOT, `misc-zero.img`, recovery stock, coupure d'alimentation (le
+  drapeau RTC vit dans le domaine RTC).
+- `ac8227l_bringup.oneshot=1` : noyau de test dans `BOOTIMG` ; écrit `boot-recovery` dans `MISC` et l'y laisse :
+  le démarrage suivant prend `RECOVERY`, qui doit contenir un noyau qui démarre (une `recovery_test` d'un bon build,
+  qui efface la demande).
+
+### Marche à suivre
+1. Sauvegardes : `BOOTIMG`, `RECOVERY`, `MISC`, `METAZONE`, `LK` (et `jancar`). Retour possible : poignée de main
+   FASTBOOT du preloader (`tools/mtk_fastboot.py` de l'arbre device) puis `fastboot flash`.
+2. `fastboot flash recovery recovery_test_ac8227l.img`.
+3. Entrer en recovery depuis Android stock : `adb reboot recovery` (drapeau RTC), ou `misc-recovery.img`
+   (`boot-recovery` en tête) écrit dans `MISC` puis `fastboot reboot`.
+4. S'il démarre : `adb shell cat /proc/version` (`dokt@librehu`), `adb shell dmesg`, `adb logcat`. Couper la
+   panique pour travailler : `echo 0 > /sys/module/ac8227l_bringup/parameters/panic_secs`.
+5. S'il plante ou se bloque : l'unité repart sur le stock ; journal du noyau testé dans `/proc/last_kmsg` (ou
+   `/sys/fs/pstore/console-ramoops*`), à prendre avant tout autre redémarrage.
+6. Une image `recovery_test` d'avant ces outils ne les a pas : boucle possible, sortie par FASTBOOT +
+   `misc-zero.img` (+ `METAZONE` sauvegardée si le compteur a dépassé 4).
+
+Non fait : console pstore précoce (l'AC8257 copie le journal dès `setup_arch`) : ici la console RAM MediaTek
+s'enregistre à `console_initcall`, assez tôt pour presque tout ; un plantage dans `setup_arch` ne laisse rien.
+

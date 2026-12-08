@@ -87,6 +87,13 @@ adb shell cat /proc/cmdline
   `TOOBTSAF` sur son port USB VCOM (0e8d:2000) et passe ce mode. Script : `tools/mtk_fastboot.py` de l'arbre device
   8227L (branche `main`). Fastboot du LK : USB 0bb4:0c01.
 - Mode usine (`FACTORY`) refusé.
+- **Ordre des demandes de recovery** (21R7, `0x81e03340`, lu le 08/12/2026), quand le preloader ne passe pas de mode :
+  (1) drapeau recovery de la RTC (`0x81e06bf0` : `RTC_PDN1` lu par le PMIC wrap, bits 4-5 = 1, posé par
+  `reboot recovery`), (2) compteur MetaZone `0x101A2` (`0x81e23ecc`), (3) commande `boot-recovery` de `MISC`
+  (`0x81e21174`). Aucun test de la cause du redémarrage précédent (panique, chien de garde). Le LK ne fait que lire le
+  drapeau RTC ; seul `fastboot oem reboot-recovery` saurait le poser (`0x81e25ba0` → `0x81e06c38`), mais il est
+  coupé (« Not support this function (need RTC porting) ») : la commande répond OKAY et redémarre normalement.
+  Pour tester un noyau depuis `RECOVERY` : [BUILD.md](BUILD.md), « Tester un noyau ».
 - **Compteur de démarrages vers le recovery** : à chaque démarrage, le LK lit l'index MetaZone `0x101A2`
   (`INTO_RECOVERY_COUNT_INDEX`), l'augmente de 1 et l'écrit. **Au-delà de 4, il démarre le recovery.** Sous le
   stock, Android remet ce compteur à 0 une fois démarré (ivi-settings). Conséquence pour une ROM LibreHU / LineageOS :

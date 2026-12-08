@@ -366,6 +366,23 @@ void rtc_mark_recovery(void)
 	spin_unlock_irqrestore(&rtc_lock, flags);
 }
 
+/*
+ * LibreHU: clear the recovery flag set by rtc_mark_recovery(). The LK of the AC8227L units only
+ * reads it (RTC_PDN1 bits 4-5), so it stays set until someone clears it. Returns true if it was set.
+ */
+bool rtc_clear_recovery(void)
+{
+	unsigned long flags;
+	u16 was;
+
+	spin_lock_irqsave(&rtc_lock, flags);
+	was = hal_rtc_get_spare_register(RTC_FAC_RESET);
+	if (was)
+		hal_rtc_set_spare_register(RTC_FAC_RESET, 0);
+	spin_unlock_irqrestore(&rtc_lock, flags);
+	return was != 0;
+}
+
 #if defined(CONFIG_MTK_KERNEL_POWER_OFF_CHARGING)
 void rtc_mark_kpoc(void)
 {

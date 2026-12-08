@@ -1,0 +1,29 @@
+#
+# LibreHU additions for the AC8227L units (JCAC10003, UJC201 family).
+#
+menu "LibreHU (AC8227L) additions"
+	depends on ARCH_MT8127
+
+config AC8227L_BRINGUP
+	bool "Bring-up aids for test kernels"
+	depends on MTK_RTC && ATC_METAZONE
+	default y
+	help
+	  Tools for trying a new kernel from the RECOVERY partition (recovery_test image) without
+	  losing the unit or the log. Built in, but inactive unless "ac8227l_bringup.enable=1" is on
+	  the kernel command line (the CI adds it to the recovery_test image only):
+	   - clears the recovery requests of the LK (RTC flag, MetaZone 0x101A2 boot counter, "boot-"
+	     command of the MISC partition) so that a crash ends in a normal boot of the BOOTIMG
+	     partition (stock kernel) instead of the test kernel again;
+	   - timed panic, so that a test kernel stuck in userspace reboots with its log kept in the
+	     RAM console (/proc/last_kmsg) and pstore of the next boot;
+	   - reboots requested by userspace turned into the same panic (Android rebooting into
+	     recovery after crashes would start the test kernel again).
+	  See docs/BUILD.md, "Tester un noyau".
+
+config AC8227L_BRINGUP_PANIC_SECS
+	int "Seconds before the timed panic"
+	depends on AC8227L_BRINGUP
+	default 150
+
+endmenu

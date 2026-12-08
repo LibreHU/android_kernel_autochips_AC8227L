@@ -13,6 +13,11 @@ on:
       - '**.md'
       - 'docs/**'
   workflow_dispatch:
+    inputs:
+      test_cmdline:
+        description: 'Added to the recovery_test image command line (empty = default bring-up line)'
+        required: false
+        default: ''
 
 env:
   # LineageOS mirror of AOSP prebuilts/gcc/linux-x86/arm/arm-linux-androideabi-4.9 (branch lineage-17.1)
@@ -91,6 +96,8 @@ jobs:
           echo "commit ${GITHUB_SHA}" >> dist/BUILD_INFO.txt
 
       - name: Boot images (stock V1.1.21R7 ramdisks)
+        env:
+          TEST_CMDLINE: ${{ github.event.inputs.test_cmdline }}
         run: |
           K=out/arch/arm/boot/zImage-dtb
           [ -f "$K" ] || K=out/arch/arm/boot/zImage
@@ -104,8 +111,12 @@ jobs:
           CMD="buildvariant=userdebug"
           # boot partition: this kernel + the stock Android ramdisk
           python3 tools/ac8227l/mkbootimg.py "$K" $ST/boot_ramdisk_$RD.cpio.gz dist/boot_ac8227l.img --size 16777216 --cmdline "$CMD" --cmdline-append "$EXTRA"
-          # recovery partition, for testing: same image, so a crash ends with a normal boot on the stock kernel
-          cp dist/boot_ac8227l.img dist/recovery_test_ac8227l.img
+          # recovery partition, for testing: same kernel and ramdisk, plus the bring-up tools of
+          # drivers/misc/librehu/ac8227l_bringup.c (clears the LK recovery requests so that a crash ends with a
+          # normal boot on the stock kernel, timed panic, restarts turned into a panic) and a verbose log
+          TEST="${TEST_CMDLINE:-ac8227l_bringup.enable=1 initcall_debug ignore_loglevel log_buf_len=2M}"
+          python3 tools/ac8227l/mkbootimg.py "$K" $ST/boot_ramdisk_$RD.cpio.gz dist/recovery_test_ac8227l.img --size 16777216 --cmdline "$CMD" --cmdline-append "$EXTRA $TEST"
+          echo "recovery_test cmdline append: $EXTRA $TEST" >> dist/BUILD_INFO.txt
           # recovery partition: this kernel + the stock recovery ramdisk (stock recovery UI)
           python3 tools/ac8227l/mkbootimg.py "$K" $ST/recovery_ramdisk_$RD.cpio.gz dist/recovery_ac8227l.img --size 16777216 --cmdline "$CMD" --cmdline-append "$EXTRA"
           sha256sum dist/* | tee -a dist/BUILD_INFO.txt
@@ -133,7 +144,7 @@ jobs:
             echo
             echo "- \`zImage-dtb\`: kernel with the device tree appended ($DEFCONFIG)"
             echo "- \`boot_ac8227l.img\`: boot partition (16 MiB), this kernel + stock V1.1.21R7 Android ramdisk"
-            echo "- \`recovery_test_ac8227l.img\`: the same, for the recovery partition (a crash ends with a normal stock boot)"
+            echo "- \`recovery_test_ac8227l.img\`: the same kernel and ramdisk for the recovery partition, with the bring-up tools on (\`ac8227l_bringup.enable=1\`: a crash or a hang ends with a normal stock boot, log in \`/proc/last_kmsg\`; docs/BUILD.md)"
             echo "- \`recovery_ac8227l.img\`: recovery partition, this kernel + stock V1.1.21R7 recovery ramdisk"
             echo "- \`config\`, \`System.map\`, \`Module.symvers\`, \`build.log\`, \`BUILD_INFO.txt\`"
           } > notes.md

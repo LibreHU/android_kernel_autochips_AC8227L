@@ -47,6 +47,7 @@ extern void rtc_enable_writeif(void);
 extern void rtc_disable_writeif(void);
 
 extern void rtc_mark_recovery(void);
+extern bool rtc_clear_recovery(void);
 #if defined(CONFIG_MTK_KERNEL_POWER_OFF_CHARGING)
 extern void rtc_mark_kpoc(void);
 #endif/*if defined(CONFIG_MTK_KERNEL_POWER_OFF_CHARGING)*/
@@ -69,6 +70,7 @@ extern void mt_power_off(void);
 #define rtc_enable_writeif()		do {} while (0)
 #define rtc_disable_writeif()		do {} while (0)
 #define rtc_mark_recovery()             do {} while (0)
+#define rtc_clear_recovery()            ({ false; })
 #if defined(CONFIG_MTK_KERNEL_POWER_OFF_CHARGING)
 #define rtc_mark_kpoc()                 do {} while (0)
 #endif/*if defined(CONFIG_MTK_KERNEL_POWER_OFF_CHARGING)*/

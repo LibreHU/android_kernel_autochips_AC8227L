@@ -81,6 +81,8 @@ CONFIG_ATC_CONTROL_LVDS_SUPP=y
 CONFIG_ATC_DI=y
 CONFIG_ATC_LIB_OSAL=y
 CONFIG_ATC_METAZONE=y
+CONFIG_AC8227L_BRINGUP=y
+CONFIG_AC8227L_BRINGUP_PANIC_SECS=150
 CONFIG_ATC_NR=y
 CONFIG_ATC_SOLUTION=y
 CONFIG_ATC_TVD=y
@@ -1254,7 +1256,7 @@ CONFIG_SND_SOC_TDA7729=y
 # CONFIG_BLK_DEV_BSG is not set
 # Off as in the stock kernel: it adds file and line to struct bug_entry, which struct module points to, so it
 # changes the CRC of nearly every exported symbol (module_layout first)
-# CONFIG_DEBUG_BUGVERBOSE is not set
+CONFIG_DEBUG_BUGVERBOSE=y
 # Autochips fields of struct super_block (CONFIG_STORAGE_FULL_WRITE_FORBIDDEN, stock value above, Kconfig added
 # on 08/12/2026) and of struct mmc_card / mmc_host / mmc_host_ops, as in the stock kernel (same CRC reason)
 CONFIG_MMC_ATC_STOCK_ABI=y
