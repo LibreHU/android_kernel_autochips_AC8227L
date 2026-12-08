@@ -79,6 +79,10 @@ adb shell cat /proc/cmdline
   system want to reboot to Fastboot » et continue : l'unité redémarre normalement. Restent le menu « Select Boot Mode »
   (touches Volume du clavier `kpd`, absentes en façade sur la JCAC10003 a priori) et le mode META / usine demandé par
   le preloader (arguments `0x504C504C`, outil USB MediaTek).
+- **Fastboot par le preloader** (trouvé le 08/12/2026) : le LK 21R7 accepte aussi le mode 99 (FASTBOOT) venu du
+  preloader (`0x81e21118` : modes 1, 2, 4, 5, 6, 7, 99). Le preloader JCAC10003 (20210324) répond à `FASTBOOT` par
+  `TOOBTSAF` sur son port USB VCOM (0e8d:2000) et passe ce mode. Script : `tools/mtk_fastboot.py` de l'arbre device
+  8227L (branche `main`). Fastboot du LK : USB 0bb4:0c01.
 - Mode usine (`FACTORY`) refusé.
 - **Compteur de démarrages vers le recovery** : à chaque démarrage, le LK lit l'index MetaZone `0x101A2`
   (`INTO_RECOVERY_COUNT_INDEX`), l'augmente de 1 et l'écrit. **Au-delà de 4, il démarre le recovery.** Sous le
