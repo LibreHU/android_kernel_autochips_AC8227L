@@ -39,7 +39,8 @@ static DEFINE_MUTEX(i2c_access);
 
 static int touchscreen_extern_flag = 0;
 
-extern int ti_touchscreen_flag;
+/* set by the Autochips TI link touch manager (atc_touchpad_menager.c of the AC8257 tree), not in this tree */
+int __weak ti_touchscreen_flag;
 
 unsigned int tpd_rst_gpio_number = 0;
 unsigned int tpd_int_gpio_number = 0;
