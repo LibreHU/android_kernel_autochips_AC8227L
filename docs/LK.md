@@ -54,7 +54,8 @@ Source : AOSP oreo-mr1-release, [`init/Android.mk`](https://android.googlesource
 - La signature stock = 256 octets bruts juste après la dernière page. Le LK sait aussi sauter une signature au
   format AOSP (bloc DER qui commence par `0x30`) à cet endroit pour calculer la taille de l'image.
 - `fastboot boot` (image envoyée en mémoire, rien d'écrit) : aucun appel aux fonctions de vérification trouvé dans
-  ce chemin ; il ajoute `androidboot.selinux=disabled`. L'accès à fastboot sur l'unité reste à trouver.
+  ce chemin ; il ajoute `androidboot.selinux=disabled`. Accès à fastboot sur l'unité : pas par `reboot bootloader`
+  (voir « Choix du mode de démarrage »).
 - Unité JCAC10003 : `androidboot.verifiedbootstate=green` (ligne de commande relevée le 07/12/2026). Ça ne dit pas
   si la vérification est active : les images stock sont signées, donc vertes dans les deux cas.
 - Premier essai le plus sûr : TWRP (ou une image de test) dans **recovery** seulement, `boot` stock intact. Si le LK
@@ -73,7 +74,11 @@ adb shell cat /proc/cmdline
 
 ## Choix du mode de démarrage
 - Menu texte « Select Boot Mode » (Recovery / Fastboot / Normal) avec Volume + / Volume − (touches `kpd`).
-- Retour en fastboot demandé par un drapeau RTC (`reboot bootloader`).
+- **`reboot bootloader` ne mène pas à fastboot** (corrigé le 08/12/2026, LK 80R6 et 21R7) : à la place du test du
+  drapeau RTC de MediaTek, `boot_mode_select` (21R7 : `0x81e03340`) affiche seulement « close Check RTC to know if
+  system want to reboot to Fastboot » et continue : l'unité redémarre normalement. Restent le menu « Select Boot Mode »
+  (touches Volume du clavier `kpd`, absentes en façade sur la JCAC10003 a priori) et le mode META / usine demandé par
+  le preloader (arguments `0x504C504C`, outil USB MediaTek).
 - Mode usine (`FACTORY`) refusé.
 - **Compteur de démarrages vers le recovery** : à chaque démarrage, le LK lit l'index MetaZone `0x101A2`
   (`INTO_RECOVERY_COUNT_INDEX`), l'augmente de 1 et l'écrit. **Au-delà de 4, il démarre le recovery.** Sous le
