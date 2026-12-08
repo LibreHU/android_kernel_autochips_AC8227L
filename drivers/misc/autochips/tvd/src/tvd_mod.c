@@ -226,6 +226,7 @@ static ssize_t tvd_write_reg_proc(struct file *pFile, const char __user *pBuffer
 		tvd_err("copy_from_user() fail.");
 		return -EFAULT;
 	}
+	RegBuf[CopyBufSize] = '\0';
 
 	if (sscanf(RegBuf, "%x %x", &Addr, &Data) == 2) {
 		TVD_WRITE32((Addr), Data);

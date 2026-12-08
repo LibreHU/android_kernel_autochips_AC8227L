@@ -1221,3 +1221,30 @@ CONFIG_ZRAM_DEBUG=y
 CONFIG_ZRAM_LZ4K_COMPRESS=y
 CONFIG_ZSMALLOC=y
 CONFIG_SND_SOC_TDA7729=y
+
+#
+# Kernel audit 2026-12-08: same values as the stock Jancar AC8227L kernel (V1.1.80R6 and V1.1.21R7 have the
+# same config) and the Android O-MR1 android-3.18 base config.
+# - stock vermagic "3.18.79+ SMP preempt mod_unload modversions ARMv7": no "-g<sha>" suffix, no "p2v8"
+#   (fixed PHYS_OFFSET), so the stock /vendor/lib/modules/*.ko can load (MODVERSIONS CRCs also need the
+#   SLUB_DEBUG / DEBUG_PREEMPT layout of the stock kernel)
+# - DEVMEM, DEVKMEM, USELIB, INET_LRO: must be off (android-base.cfg)
+# - frame pointers instead of the ARM unwinder, VT / PS2 / mousedev off, as in the stock kernel
+#
+# CONFIG_LOCALVERSION_AUTO is not set
+# CONFIG_ARM_PATCH_PHYS_VIRT is not set
+# CONFIG_ARM_UNWIND is not set
+# CONFIG_SLUB_DEBUG is not set
+# CONFIG_DEBUG_PREEMPT is not set
+# CONFIG_DEVMEM is not set
+# CONFIG_DEVKMEM is not set
+# CONFIG_USELIB is not set
+# CONFIG_INET_LRO is not set
+# CONFIG_VT is not set
+# CONFIG_SERIO is not set
+# CONFIG_INPUT_MOUSE is not set
+# CONFIG_INPUT_MOUSEDEV is not set
+# CONFIG_KEYBOARD_ATKBD is not set
+# CONFIG_CORE_DUMP_DEFAULT_ELF_HEADERS is not set
+# USB tethering from an Android phone (RNDIS host), as in the stock kernel
+CONFIG_USB_NET_RNDIS_HOST=y

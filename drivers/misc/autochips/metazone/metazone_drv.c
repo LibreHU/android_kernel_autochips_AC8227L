@@ -1830,6 +1830,12 @@ static int mtz_release(struct inode *inode, struct file *file)
 }
 
 
+/*
+ * Largest buffer one ioctl may ask for: the whole metazone region of the DT (1 MiB). Stops a user size
+ * from reaching kzalloc() unchecked (page allocator warnings for huge orders).
+ */
+#define MTZ_IOCTL_MAX_BUF	0x100000
+
 static long mtz_ioctl(struct file *filp, unsigned int cmd, unsigned long arg)
 {
 	void *private_data = NULL;
@@ -1843,7 +1849,7 @@ static long mtz_ioctl(struct file *filp, unsigned int cmd, unsigned long arg)
 	u8 alloc_byte_returned = 0;
 	long ret = 0;
 	unsigned long l_size = 0;
-	pr_info("[MTZ] enter mtz_ioctl.\n");
+	pr_debug("[MTZ] enter mtz_ioctl.\n");
 
 	private_data = filp->private_data;
 	if (!private_data) {
@@ -1855,6 +1861,10 @@ static long mtz_ioctl(struct file *filp, unsigned int cmd, unsigned long arg)
 		pr_err("[MTZ] copy source ioctl parameter failed.\n");
 		ret = -4;
 		goto ioctl_err;
+	}
+	if (win_ioctl.InSize > MTZ_IOCTL_MAX_BUF || win_ioctl.OutSize > MTZ_IOCTL_MAX_BUF) {
+		pr_err("[MTZ] ioctl buffer too large (in %u, out %u).\n", win_ioctl.InSize, win_ioctl.OutSize);
+		return -EINVAL;
 	}
 	pInBuf = win_ioctl.pInBuf;
 	pOutBuf = win_ioctl.pOutBuf;

@@ -246,19 +246,22 @@ static ssize_t tda7729_debug_write_proc(struct file *file, const char __user *bu
     size_t mode_num;
 
     char mode_str[15] = { 0 };
-    unsigned int para1,para2,para3;
+    unsigned int para1 = 0, para2 = 0, para3 = 0;
 
-    u8 mode_cfg[TDA7729_PROC_MODE_MAX];
+    char mode_cfg[TDA7729_PROC_MODE_MAX];
 
-    mode_num = (TDA7729_PROC_MODE_MAX < count) ? TDA7729_PROC_MODE_MAX : count;
+    /* keep room for the NUL: sscanf() needs a terminated string */
+    mode_num = (TDA7729_PROC_MODE_MAX - 1 < count) ? TDA7729_PROC_MODE_MAX - 1 : count;
 
     if (copy_from_user(mode_cfg, buffer, mode_num)) {
         pr_err("<tda7729_debug_write_proc> : fetch config mode fail !!! \n");
         return count;
     }
+    mode_cfg[mode_num] = '\0';
 
-    if (sscanf(mode_cfg, "%s %x %x %x", (char *)&mode_str, &para1, &para2, &para3) == -1)
-        return -1;
+    /* %14s: mode_str holds 14 characters and the NUL */
+    if (sscanf(mode_cfg, "%14s %x %x %x", mode_str, &para1, &para2, &para3) < 1)
+        return -EINVAL;
 
     pr_info("tda7729_debug_write_proc: cmd : (%s), para1(0x%x), para2(0x%x), para3(0x%x). \n",
                                             mode_str,para1, para2, para3 );

@@ -16,6 +16,7 @@ ARMv7 32 bits, GPU Mali-450 MP4). Le stock tourne sous Android 8.1 avec un noyau
 | [MCU.md](MCU.md) | MCU des unités AC8227L (JCCM10 / JCCM20 / JCMM30, JCST_8229E2) : protocole, commandes |
 | [AUTOCHIPS.md](AUTOCHIPS.md) | pilotes Autochips (ARM2, metazone, recul, AV-in, TVD, WCH, DI, NR) : portage depuis l'AC8257, noms du DT, mémoire réservée par modèle, ce qui manque |
 | [PORTING.md](PORTING.md) | ce qu'on reprend du dépôt AC8257 (pilotes Autochips, Jancar, boot menu, CI) et dans quel ordre |
+| [AUDIT.md](AUDIT.md) | audit du 08/12/2026 : config contre Android O-MR1 et le stock, vermagic des modules, bugs corrigés dans les pilotes |
 | [MISSING.md](MISSING.md) | tableau complet de ce qui manque par rapport au noyau stock : fichiers absents, fonctions manquantes, source AC8257 |
 | [../README.md](../README.md) | présentation, origines, branches |
 | [../LIBREHU.md](../LIBREHU.md) | notes LibreHU (assemblage, référence stock) |

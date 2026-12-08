@@ -1,0 +1,73 @@
+# Audit du noyau AC8227L (08/12/2026)
+
+Audit de `main` à `9ed7cdf26` : configuration, points d'entrée des pilotes ajoutés (ioctl, `/proc`, sysfs, mmap),
+code porté dans `mm/`, avertissements du build CI. Rien n'est essayé sur une unité : les corrections sont
+compilées avec la toolchain de la CI (GCC 4.9 AOSP), pas testées.
+
+## Références
+
+- Configuration requise par Android 8.1 pour un noyau 3.18 : `o-mr1/android-3.18/android-base.cfg` du dépôt AOSP
+  [kernel/configs](https://android.googlesource.com/kernel/configs/+/refs/heads/pie-release/o-mr1/android-3.18/).
+  Le dossier o-mr1 n'a pas de `android-recommended.cfg` pour la 3.18 ; celui de `p/android-4.4` sert d'indication.
+- Configuration du noyau stock Jancar (`/proc/config.gz` intégré) : V1.1.80R6 et V1.1.21R7 (unité JCAC10003) ont la
+  **même** configuration (0 option différente).
+- Modules stock de `/vendor/lib/modules` (`wmt_drv`, `wmt_chrdev_wifi`, `wlan_drv_gen2`, `bt_drv`, `gps_drv`,
+  `fmradio_drv`) : `vermagic=3.18.79+ SMP preempt mod_unload modversions ARMv7`.
+
+## Configuration
+
+| Constat | Avant | Après |
+|---|---|---|
+| `android-base.cfg` o-mr1 3.18 (154 options) | 4 écarts : `DEVMEM`, `DEVKMEM`, `USELIB`, `INET_LRO` actifs (valeurs par défaut du Kconfig, pas dans le defconfig) | **0 écart** |
+| Version du noyau | `3.18.79-g<sha>` (`LOCALVERSION_AUTO`) | `3.18.79+`, comme le stock |
+| vermagic | `… ARMv7 p2v8` (`ARM_PATCH_PHYS_VIRT`) : les modules stock sont refusés | `… modversions ARMv7`, comme le stock (`PHYS_OFFSET=0x80000000` fixe) |
+| Mise en page des structures (CRC MODVERSIONS) | `SLUB_DEBUG`, `DEBUG_PREEMPT` actifs (absents du stock) | coupés comme le stock |
+| Pile d'appels | `ARM_UNWIND` (10 avertissements `EXIDX` à l'édition de liens) | pointeurs de cadre (`FRAME_POINTER`), comme le stock |
+| Console texte, PS/2 | `VT`, `SERIO`, `INPUT_MOUSE`, `INPUT_MOUSEDEV`, `KEYBOARD_ATKBD` actifs | coupés comme le stock |
+| Partage de connexion USB d'un téléphone Android | `USB_NET_RNDIS_HOST` absent | actif, comme le stock |
+
+Les valeurs sont dans un bloc commenté à la fin de `arch/arm/configs/ac8227l_defconfig`.
+
+Écarts restants avec le stock (95 options), connus et suivis ailleurs :
+- noms de plateforme : `ARCH_MT8127`, `COMMON_CLK_MT8127`, `PINCTRL_MT8127`, `MTK_SCPSYS_MT8127`, `MTK_PLATFORM="mt8127"`
+  au lieu des noms `AC8227L` (même matériel, [TREE.md](TREE.md)) ;
+- pilotes stock pas encore là : `MTK_GPU_SUPPORT`, `MTK_VIDEOCODEC_DRIVER`, `MTK_TVE`, `MTK_BTCVSD`, `MTK_USBFSH`,
+  `MTK_DRAMC`, `MTK_LASTPC`, `ATC_CARPLAY_FEATURE` (+ `USB_F_NCM`), `ATC_CONTROL_LVDS_SUPP`, `MMC_ATC_SW_WP`,
+  `STORAGE_FULL_WRITE_FORBIDDEN`, `ATC_AOSP_ENHANCEMENT` ([MISSING.md](MISSING.md)) ;
+- télécommande IR : le stock a `MEDIA_RC_SUPPORT`, `RC_CORE`, `IR_GPIO_CIR` et les décodeurs NEC, RC5, RC6, Sony…
+  (à reprendre avec le pilote `ir_tv`) ;
+- options en plus chez nous, sans effet sur l'unité : pilotes Ethernet PCI, SCSI CD-ROM (`BLK_DEV_SR`), UDF, `HWMON`.
+
+## Code
+
+Les pilotes Autochips viennent du noyau AC8257 4.9 ; le stock a le même code, donc les mêmes défauts. Les nœuds de
+débogage `/proc/driver/*` sont créés en mode 0 (lecture seule) : seul root peut y écrire.
+
+| Fichier | Constat | Correction |
+|---|---|---|
+| `sound/soc/codecs/tda7729.c` (`/proc` de débogage, 0660) | `sscanf("%s")` dans `char mode_str[15]` : débordement de pile avec un mot de plus de 14 caractères ; tampon copié sans `\0` final ; paramètres non initialisés | `%14s`, tampon terminé, paramètres à 0, `-EINVAL` si rien n'est lu |
+| `drivers/misc/mediatek/emi_mpu/mt8127/emi_mpu.c` | `aee_kernel_exception()` appelée sans le nom du module : le format devenait le module et l'entier `dbg_s` le format (plantage probable à la première violation EMI MPU) ; seul avertissement de compilation C | nom du module `"EMI MPU"` ajouté |
+| `mm/memblock.c` | `free_memblock_runtime()` dans le bloc `CONFIG_DEBUG_FS` : sans debugfs, `backcar` et `mtkfb` ne se lient plus | fonction sortie du bloc ; seuls les fichiers de test debugfs y restent |
+| `drivers/misc/jancar/gpios/gpios.c` (`/proc/jancar/app_mute`, 0666 comme le stock) | 4 octets copiés même pour une écriture de 1 octet ; sans nœud DT, les broches valaient 0 et `app_mute` pilotait le GPIO 0 | copie de `count` octets, broches à `-EINVAL` tant que le DT ne les donne pas, `gpio_is_valid()` avant chaque accès |
+| `drivers/misc/autochips/metazone/metazone_drv.c` (ioctl `/dev/metazone`) | `InSize` / `OutSize` de l'appelant passés tels quels à `kzalloc()` ; une ligne de journal à chaque ioctl | 1 Mio au plus (la taille de la réserve DT), sinon `-EINVAL` ; journal en `pr_debug` |
+| `drivers/misc/autochips/wch/wch_drv.c` (`/proc/driver/wch_misc`) | `%10s` coupait `wch_disable` et `garbage_log` (11 caractères) : ces commandes ne marchaient jamais ; `garbage_log` testait 2 valeurs lues au lieu de 3 ; tampon sans `\0` | `%19s`, test à 3, tampon terminé |
+| `drivers/misc/autochips/tvd/src/tvd_mod.c` (`/proc/driver/tvd_reg`) | tampon sans `\0` avant `sscanf()` | tampon terminé |
+
+Vérifié sans changement :
+- ioctl metazone : chaque commande contrôle la taille d'entrée et les index ; lectures et écritures de la zone réservée
+  bornées à `MTZ_RES_MAX_SIZE` (le total ne déborde pas : les tailles sont limitées par `kzalloc()`).
+- `free_memblock_runtime()` : les zones rendues (fin du framebuffer, `arm2_backcar_ui`, `arm2_backcar_frame`) sont
+  en mémoire basse (`vmalloc=496M`) et sans `no-map`, comme dans le DT stock.
+- `/dev/gpios_ioctl` : pilote seulement les broches `ac8227l_pin_N` du nœud DT ; droits fixés par l'init
+  (`system 0660`).
+
+À reprendre plus tard (code Autochips, comportement du stock gardé) :
+- `/proc/driver/tvd_reg` et `wch_reg` écrivent à une adresse donnée par l'utilisateur sans borne (outil de débogage
+  réservé à root).
+- `MetaZone_ReadBinary()` lit la taille de l'élément avec `memcpy_toio()` vers une variable locale (marche sur ARM,
+  mais c'est le sens inverse de l'API).
+
+## Avertissements du build CI (run 47939842053)
+
+20 lignes uniques : 9 `-Wmaybe-uninitialized` dans du code Linux générique (faux positifs connus de GCC 4.9),
+1 dans `emi_mpu.c` (corrigé), 10 `EXIDX` du linker (disparus avec `ARM_UNWIND` coupé).

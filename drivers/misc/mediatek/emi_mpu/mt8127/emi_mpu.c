@@ -328,7 +328,7 @@ static irqreturn_t mpu_violation_irq(int irq, void *dev_id)
 
 #ifdef CONFIG_MTK_AEE_FEATURE
 
-	aee_kernel_exception(
+	aee_kernel_exception("EMI MPU",
 				"EMI MPU violation.\nEMP_MPUS = 0x%x, EMI_MPUT = 0x%x, module is %s.\n",
 				dbg_s, dbg_t + EMI_PHY_OFFSET, master_name);
 #endif

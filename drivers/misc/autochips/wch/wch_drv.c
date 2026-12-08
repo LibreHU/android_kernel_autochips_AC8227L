@@ -238,6 +238,7 @@ static ssize_t wch_write_reg_proc(struct file *pFile, const char __user *pBuffer
 		WCH_LOG(WCH_LOG_LVL_ERR, "copy_from_user() fail.\r\n");
 		return -EFAULT;
 	}
+	RegBuf[CopyBufSize] = '\0';
 	WCH_LOG(WCH_LOG_LVL_INFO, "copy_from_user() RegBuf: %s\r\n", RegBuf);
 
 	ret_cnt = sscanf(RegBuf, "%d %d %d", (int *)&wch_id, (int *)&Addr, (int *)&Data);
@@ -291,9 +292,10 @@ static ssize_t wch_misc_proc(struct file *pFile, const char __user *pBuffer, siz
 		WCH_LOG(WCH_LOG_LVL_ERR, "copy_from_user() fail.\r\n");
 		return -EFAULT;
 	}
+	RegBuf[CopyBufSize] = '\0';
 	WCH_LOG(WCH_LOG_LVL_INFO, "copy_from_user() RegBuf: %s\r\n", RegBuf);
 
-	ret_cnt = sscanf(RegBuf, "%10s %d %d", cmd, (int *)&wch_id, (int *)&Data);
+	ret_cnt = sscanf(RegBuf, "%19s %d %d", cmd, (int *)&wch_id, (int *)&Data);
 	if ((wch_id > WCH_DI) || (ret_cnt < 2)) {
 		WCH_LOG(WCH_LOG_LVL_INFO, "Error Cmd: %s\r\n", RegBuf);
 		return ((ssize_t)Count);
@@ -305,7 +307,7 @@ static ssize_t wch_misc_proc(struct file *pFile, const char __user *pBuffer, siz
 		wch_hw_disable(wch_id);
 		WCH_LOG(WCH_LOG_LVL_INFO, "wch(%d) disable\r\n", wch_id);
 	} else if (0 == strcmp(cmd, "garbage_log")) {
-		if (2 == ret_cnt) {
+		if (3 == ret_cnt) {
 			wch_hw_set_garbage_log(Data);
 			WCH_LOG(WCH_LOG_LVL_INFO, "set garbage log (%d)\r\n", Data);
 		}

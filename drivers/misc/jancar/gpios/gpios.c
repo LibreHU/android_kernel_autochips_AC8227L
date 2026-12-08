@@ -46,11 +46,12 @@ unsigned int MetaZone_Read(unsigned int u4Idx, unsigned int *pu4Data);
 #define LED_MTZ_ON		0x5a5b5c5e
 #define LED_MTZ_BLINK2		0x5a5b5c5f
 
-static int gpio_pin_ctrl_46;	/* LED */
+/* -EINVAL until read from the DT: GPIO 0 is a real pin, never drive it by mistake */
+static int gpio_pin_ctrl_46 = -EINVAL;	/* LED */
 static int jancar_app_mute_status;
-static int gpio_pin_ctrl_26;	/* mute */
+static int gpio_pin_ctrl_26 = -EINVAL;	/* mute */
 static struct device_node *gpio_ioctl_node;
-static int gpio_pin_ctrl_24;
+static int gpio_pin_ctrl_24 = -EINVAL;
 
 /*
  * Kernel side mute request. In the stock kernel this variable sits in the audio codec driver and
@@ -88,25 +89,25 @@ static long misc_gpio_ioctl(struct file *file, unsigned int cmd, unsigned long a
 	switch (cmd) {
 	case GPIO_IOCTL_SET_HIGH:
 		gpio = gpio_ioctl_get_pin(name);
-		if (gpio == -ENODEV)
+		if (!gpio_is_valid(gpio))
 			return 0;
 		gpio_direction_output(gpio, 1);
 		return 0;
 	case GPIO_IOCTL_SET_LOW:
 		gpio = gpio_ioctl_get_pin(name);
-		if (gpio == -ENODEV)
+		if (!gpio_is_valid(gpio))
 			return 0;
 		gpio_direction_output(gpio, 0);
 		return 0;
 	case GPIO_IOCTL_SET_INPUT:
 		gpio = gpio_ioctl_get_pin(name);
-		if (gpio == -ENODEV)
+		if (!gpio_is_valid(gpio))
 			return 0;
 		gpio_direction_input(gpio);
 		return 0;
 	case GPIO_IOCTL_GET_VALUE:
 		gpio = gpio_ioctl_get_pin(name);
-		if (gpio == -ENODEV)
+		if (!gpio_is_valid(gpio))
 			return 0;
 		return gpio_get_value(gpio);
 	default:
@@ -134,10 +135,13 @@ static ssize_t jancar_app_mute_write_proc(struct file *file, const char __user *
 		pr_info("size not match [4<%ld]", (long)count);
 		return -EFAULT;
 	}
-	if (copy_from_user(val, buf, sizeof(val))) {
+	/* only the bytes written: the stock kernel copied 4 bytes even for "0" */
+	if (copy_from_user(val, buf, count)) {
 		pr_info("copy from user fail 2");
 		return -EFAULT;
 	}
+	if (!gpio_is_valid(gpio_pin_ctrl_26))
+		return -ENODEV;
 
 	if (val[0] == '0') {
 		jancar_app_mute_status = 0;
@@ -155,7 +159,9 @@ static ssize_t jancar_app_mute_read_proc(struct file *file, char __user *buf, si
 	char val[8] = { 0 };
 	int len;
 
-	len = sprintf(val, "%01d_%01d\n", gpio_get_value(gpio_pin_ctrl_26) != 0, jancar_app_mute_status);
+	len = sprintf(val, "%01d_%01d\n",
+		      gpio_is_valid(gpio_pin_ctrl_26) && gpio_get_value(gpio_pin_ctrl_26) != 0,
+		      jancar_app_mute_status);
 	return simple_read_from_buffer(buf, count, ppos, val, len);
 }
 
@@ -167,7 +173,8 @@ static const struct file_operations jancar_app_mute_proc_fops = {
 #ifdef CONFIG_ATC_METAZONE
 static void led_set(int on)
 {
-	gpio_direction_output(gpio_pin_ctrl_46, on);
+	if (gpio_is_valid(gpio_pin_ctrl_46))
+		gpio_direction_output(gpio_pin_ctrl_46, on);
 }
 
 static void led_wait(unsigned int *val)
@@ -243,7 +250,8 @@ static int __init misc_gpio_init(void)
 		gpio_request(gpio_pin_ctrl_26, GPIO_IOCTL_LABEL);
 		gpio_pin_ctrl_24 = of_get_named_gpio(gpio_ioctl_node, "ac8227l_pin_24", 0);
 		gpio_request(gpio_pin_ctrl_24, GPIO_IOCTL_LABEL);
-		gpio_direction_output(gpio_pin_ctrl_24, 0);
+		if (gpio_is_valid(gpio_pin_ctrl_24))
+			gpio_direction_output(gpio_pin_ctrl_24, 0);
 	}
 	return ret;
 }

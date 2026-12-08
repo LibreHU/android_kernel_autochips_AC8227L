@@ -1583,8 +1583,6 @@ static int __init early_memblock(char *p)
 }
 early_param("memblock", early_memblock);
 
-#if defined(CONFIG_DEBUG_FS) && !defined(CONFIG_ARCH_DISCARD_MEMBLOCK)
-
 #if defined(CONFIG_MEMBLK_RELEASE_POLICY)
 /*
  * Autochips: give a reserved region back to the page allocator at run time
@@ -1651,7 +1649,12 @@ int free_memblock_runtime(phys_addr_t phy_addr, phys_addr_t size)
 	return 0;
 }
 EXPORT_SYMBOL(free_memblock_runtime);
+#endif /* CONFIG_MEMBLK_RELEASE_POLICY */
 
+/* free_memblock_runtime() above does not need debugfs: backcar and mtkfb call it in every build */
+#if defined(CONFIG_DEBUG_FS) && !defined(CONFIG_ARCH_DISCARD_MEMBLOCK)
+
+#if defined(CONFIG_MEMBLK_RELEASE_POLICY)
 static int atc_release_reserved(struct seq_file *m)
 {
 	seq_printf(m, "release memblock done min_free_kbytes: 0x%08x\n", min_free_kbytes);
