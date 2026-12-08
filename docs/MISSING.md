@@ -260,6 +260,18 @@ Portés le 07/12/2026 depuis l'AC8257 (tableau gardé comme référence au commi
 | `drivers/misc/jancar/mfi_encrypt/mfi_encrypt.c` | 14 | non |
 | `drivers/media/rc/keymaps/rc-jancar.c` | 2 | `drivers/media/rc/keymaps/rc-jancar.c` (0) |
 
+Reconstruits depuis le binaire stock (infos de débogage, désassemblage) :
+- `gpios` (07/12/2026) : `/dev/gpios_ioctl`, `/proc/jancar/app_mute`, LED ;
+- `ir_tv` (08/12/2026) : `/dev/ir_tv`, trames NEC sans porteuse sur `ac8227l_pin_35`, ioctls `0x40046a40` /
+  `0x40046a41` appelés par `libJanCarIVI.so` (ivi-services) ;
+- `rc-jancar` (08/12/2026) : NEC, code N vers touche N (1 à `KEY_MAX`), pour le nœud `gpio-ir-receiver` de l'ODMDTBO.
+
+`mfi_encrypt` (puce I2C `jancar,mfi_encrypt` à 0x62 de l'ODMDTBO) n'est pas la puce d'authentification Apple :
+c'est un contrôle anti-copie Jancar. La lecture de `/proc/mfi_encrypt` envoie 8 octets aléatoires à la puce,
+relit 10 octets et compare avec un calcul qui utilise une clé de 16 octets écrite dans le noyau stock ; elle
+répond `1` ou `0`. Aucune appli, bibliothèque ni binaire de `/system` et `/vendor` d'une unité JCAC10003
+(V1.1.21R7) ne lit ce fichier. Pas ajouté pour l'instant : la clé reste hors du dépôt public.
+
 ### Connectivité
 
 | Fichier stock | Fonctions | AC8257 4.9 |

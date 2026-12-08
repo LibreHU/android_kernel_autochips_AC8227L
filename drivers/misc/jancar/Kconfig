@@ -24,6 +24,17 @@ config JANCAR_GPIOS
 	  pin 26) and the LED thread of pin 46 driven by metazone item
 	  0x101a3, as in the stock kernel.
 
+config JANCAR_IR_TV
+	bool "Jancar /dev/ir_tv (wired IR output)"
+	depends on OF_GPIO
+	default y
+	help
+	  NEC frames without carrier on the "ac8227l_pin_35" GPIO of the
+	  "mediatek,ac8227l-gpio-ioctl" DT node, sent with ioctls
+	  0x40046a40 (code + repeat) and 0x40046a41 (4 raw bytes) by
+	  libJanCarIVI.so (ivi-services). The stock kernel builds it with
+	  JANCAR_SOLUTION, without an option of its own.
+
 endif # JANCAR_SOLUTION
 
 endmenu

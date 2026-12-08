@@ -34,8 +34,8 @@ Les valeurs sont dans un bloc commenté à la fin de `arch/arm/configs/ac8227l_d
 - pilotes stock pas encore là : `MTK_GPU_SUPPORT`, `MTK_VIDEOCODEC_DRIVER`, `MTK_TVE`, `MTK_BTCVSD`, `MTK_USBFSH`,
   `MTK_DRAMC`, `MTK_LASTPC`, `ATC_CARPLAY_FEATURE` (+ `USB_F_NCM`), `ATC_CONTROL_LVDS_SUPP`, `MMC_ATC_SW_WP`,
   `STORAGE_FULL_WRITE_FORBIDDEN`, `ATC_AOSP_ENHANCEMENT` ([MISSING.md](MISSING.md)) ;
-- télécommande IR : le stock a `MEDIA_RC_SUPPORT`, `RC_CORE`, `IR_GPIO_CIR` et les décodeurs NEC, RC5, RC6, Sony…
-  (à reprendre avec le pilote `ir_tv`) ;
+- télécommande IR : faite dans la foulée (`MEDIA_RC_SUPPORT`, `RC_CORE`, `IR_GPIO_CIR`, décodeurs, keymap
+  `rc-jancar`, comme le stock) ;
 - options en plus chez nous, sans effet sur l'unité : pilotes Ethernet PCI, SCSI CD-ROM (`BLK_DEV_SR`), UDF, `HWMON`.
 
 ## Code
