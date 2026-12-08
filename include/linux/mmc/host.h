@@ -149,6 +149,10 @@ struct mmc_host_ops {
 	 */
 	int	(*multi_io_quirk)(struct mmc_card *card,
 				  unsigned int direction, int blk_size);
+#ifdef CONFIG_MMC_ATC_STOCK_ABI
+	/* Autochips: card presence callback of the stock msdc driver */
+	void	(*init_card_status)(struct mmc_host *host, int status);
+#endif
 };
 
 struct mmc_card;
@@ -463,6 +467,14 @@ struct mmc_host {
 #ifdef CONFIG_BLOCK
 	int			latency_hist_enabled;
 	struct io_latency_state io_lat_s;
+#endif
+#ifdef CONFIG_MMC_ATC_STOCK_ABI
+	/* Autochips fields of the stock AC8227L kernel (SD card simulation, software write protect, scan) */
+	bool			simulate_status;
+	bool			sw_wp_enable;
+	unsigned char		scan_retry_times;
+	u8			mmc_func;
+	u8			cd_method;
 #endif
 
 	unsigned long		private[0] ____cacheline_aligned;

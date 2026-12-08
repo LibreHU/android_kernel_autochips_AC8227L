@@ -21,6 +21,15 @@ config MMC_DEBUG
 
 if MMC
 
+config MMC_ATC_STOCK_ABI
+	bool "Autochips fields of the stock AC8227L MMC structures"
+	default y
+	help
+	  Adds the fields the stock AC8227L kernel has in struct mmc_card (disk), struct mmc_host
+	  (simulate_status, sw_wp_enable, scan_retry_times, mmc_func, cd_method) and struct mmc_host_ops
+	  (init_card_status). They are part of the symbol CRCs (MODVERSIONS) of the sdio_* functions that the stock
+	  Wi-Fi module of /vendor/lib/modules checks. Nothing sets them yet.
+
 source "drivers/mmc/core/Kconfig"
 
 source "drivers/mmc/card/Kconfig"

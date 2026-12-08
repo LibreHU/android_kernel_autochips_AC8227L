@@ -1235,6 +1235,10 @@ struct super_block {
 	struct quota_info	s_dquot;	/* Diskquota specific options */
 
 	struct sb_writers	s_writers;
+#ifdef CONFIG_STORAGE_FULL_WRITE_FORBIDDEN
+	/* Autochips: partition full flag (stock AC8227L field; part of the MODVERSIONS CRCs of the stock modules) */
+	unsigned int		s_storage_full;
+#endif
 
 	char s_id[32];				/* Informational name */
 	u8 s_uuid[16];				/* UUID */
@@ -1296,6 +1300,12 @@ struct super_block {
 	 */
 	int s_stack_depth;
 };
+
+#ifdef CONFIG_STORAGE_FULL_WRITE_FORBIDDEN
+int set_fs_full(struct super_block *s_block);
+int set_fs_not_full(struct super_block *s_block);
+int get_fs_full_flag(struct super_block *s_block);
+#endif
 
 extern struct timespec current_fs_time(struct super_block *sb);
 

@@ -1250,6 +1250,12 @@ CONFIG_SND_SOC_TDA7729=y
 # exported symbol whose types reach it (cdev_add, ... through struct inode), so the stock connectivity modules of
 # /vendor/lib/modules would be refused
 # CONFIG_BLK_DEV_BSG is not set
+# Off as in the stock kernel: it adds file and line to struct bug_entry, which struct module points to, so it
+# changes the CRC of nearly every exported symbol (module_layout first)
+# CONFIG_DEBUG_BUGVERBOSE is not set
+# Autochips fields of struct super_block (CONFIG_STORAGE_FULL_WRITE_FORBIDDEN, stock value above, Kconfig added
+# on 08/12/2026) and of struct mmc_card / mmc_host / mmc_host_ops, as in the stock kernel (same CRC reason)
+CONFIG_MMC_ATC_STOCK_ABI=y
 # USB tethering from an Android phone (RNDIS host), as in the stock kernel
 CONFIG_USB_NET_RNDIS_HOST=y
 # IR remote receiver of the stock device tree (gpio-ir-receiver, keymap rc-jancar), same options as the

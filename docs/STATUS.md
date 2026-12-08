@@ -16,7 +16,8 @@ Rien n'est testé sur une unité. Ce tableau suit la compilation.
 | Audit (08/12/2026) : config alignée sur Android O-MR1 et sur le stock (vermagic `3.18.79+` des modules stock), 7 bugs corrigés | CI verte `r32-c1e58b6dc` (avec `ir_tv`, `rc-jancar`, IR) : `Linux version 3.18.79+`, plus que 9 avertissements génériques ([AUDIT.md](AUDIT.md)) |
 | CarPlay, partie 1 (08/12/2026) : bascule de rôle `carplay.c`, crochets MUSB, attributs MUSB + `/sys/atc2ctl` | CI verte (r34-ae74b6308), pas essayé ([CARPLAY.md](CARPLAY.md)) |
 | CarPlay, partie 2 (08/12/2026) : fonctions gadget `iap2` + `ncm` (`android.c`), rôle USB forcé (`set_mode`), `/sys/class/dual_role_usb/otg` | CI verte (r35-090182a7d), pas essayé ([CARPLAY.md](CARPLAY.md)) |
-| Dump de l'unité JCAC10003 V1.1.21R7 (08/12/2026) : images de test avec les ramdisks V1.1.21R7, `BLK_DEV_BSG` coupé (CRC des modules stock), `Module.symvers` publié | CI à suivre ; CRC des 6 modules stock à comparer avec le `Module.symvers` de ce build ([STOCK.md](STOCK.md), [AUDIT.md](AUDIT.md)) |
+| Dump de l'unité JCAC10003 V1.1.21R7 (08/12/2026) : images de test avec les ramdisks V1.1.21R7, `Module.symvers` publié | CI verte `r36-380d7f0a9` ([STOCK.md](STOCK.md)) |
+| CRC des modules stock Wi-Fi / BT / GPS / FM (08/12/2026) : `BLK_DEV_BSG` et `DEBUG_BUGVERBOSE` coupés, champs Autochips de `super_block` et des structures MMC | r36 : 212 écarts sur 573 symboles ; corrigé, 0 écart sur les 291 vérifiés en local ; CI à suivre ([AUDIT.md](AUDIT.md)) |
 | Démarrage sur une unité | pas essayé |
 
 ## Avant un premier essai

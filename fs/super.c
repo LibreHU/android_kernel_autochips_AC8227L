@@ -1244,6 +1244,32 @@ retry:
 }
 EXPORT_SYMBOL(__sb_start_write);
 
+#ifdef CONFIG_STORAGE_FULL_WRITE_FORBIDDEN
+/*
+ * Autochips "storage full" flag of a superblock, exported like the stock AC8227L kernel (AC8257 4.9 fs/super.c).
+ * Only the flag is kept: the stock write refusal for apps (vfs_write) and its mount-based switch are not ported.
+ */
+int set_fs_full(struct super_block *s_block)
+{
+	s_block->s_storage_full = 1;
+	return 0;
+}
+EXPORT_SYMBOL(set_fs_full);
+
+int set_fs_not_full(struct super_block *s_block)
+{
+	s_block->s_storage_full = 0;
+	return 0;
+}
+EXPORT_SYMBOL(set_fs_not_full);
+
+int get_fs_full_flag(struct super_block *s_block)
+{
+	return s_block->s_storage_full;
+}
+EXPORT_SYMBOL(get_fs_full_flag);
+#endif
+
 /**
  * sb_wait_write - wait until all writers to given file system finish
  * @sb: the super for which we wait

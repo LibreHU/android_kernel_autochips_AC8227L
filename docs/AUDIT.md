@@ -38,8 +38,8 @@ Les valeurs sont dans un bloc commenté à la fin de `arch/arm/configs/ac8227l_d
 - télécommande IR : faite dans la foulée (`MEDIA_RC_SUPPORT`, `RC_CORE`, `IR_GPIO_CIR`, décodeurs, keymap
   `rc-jancar`, comme le stock) ;
 - options en plus chez nous, sans effet sur l'unité : pilotes Ethernet PCI, SCSI CD-ROM (`BLK_DEV_SR`), UDF, `HWMON`.
-  Parmi les options qui diffèrent, seules `BLK_DEV_BSG` (coupée), `BOUNCE` et `DEBUG_BUGVERBOSE` apparaissent dans
-  les en-têtes ; les deux dernières ne changent que des macros, pas la forme des structures, donc pas les CRC.
+  Parmi les options qui diffèrent, `BLK_DEV_BSG`, `BOUNCE` et `DEBUG_BUGVERBOSE` apparaissent dans les en-têtes ;
+  `BOUNCE` ne change qu'une macro.
 
 ### CRC des modules stock (08/12/2026)
 
@@ -47,8 +47,27 @@ Les 6 modules de `/vendor/lib/modules` (V1.1.21R7 et V1.1.80R6) demandent 621 sy
 `Module.symvers` d'un build local d'**avant** l'audit (`SLUB_DEBUG`, `DEBUG_PREEMPT`, `BLK_DEV_BSG` actifs) :
 226 CRC différents : les modules auraient été refusés (`disagrees about version of symbol`). Les 48 symboles
 absents du noyau sont tous exportés par `wmt_drv.ko` lui-même (`mtk_wcn_*`, `wifi_reset_*` : dépendances entre
-modules), aucun ne manque au noyau. La CI publie maintenant `Module.symvers` ; la comparaison avec le build suivant
-est dans [STATUS.md](STATUS.md).
+modules), aucun ne manque au noyau.
+
+Build CI `r36-380d7f0a9` (`BLK_DEV_BSG` coupé) : encore 212 CRC différents, dont `module_layout`. Méthode pour
+trouver la cause : le `vmlinux` stock V1.1.80R6 a ses informations de débogage ; `gdb` (`ptype`) y lit chaque
+structure, union et enum que `genksyms` développe pour nos exports (liste tirée des `.symtypes` d'une
+compilation `KBUILD_SYMTYPES=1` de 25 fichiers), et on compare avec les mêmes types de nos objets. Sur 840 types,
+5 diffèrent (les tailles de `struct module`, `task_struct`, `device`… étaient pourtant identiques : le CRC hache le
+texte des déclarations, pas la taille) :
+
+| Type | Écart | Correction |
+|---|---|---|
+| `struct bug_entry` (pointé par `struct module`, donc par presque tous les exports) | `file` et `line` en plus chez nous (`DEBUG_BUGVERBOSE`) | `DEBUG_BUGVERBOSE` coupé comme le stock |
+| `struct super_block` | champ Autochips `s_storage_full` du stock | `STORAGE_FULL_WRITE_FORBIDDEN` (Kconfig ajouté, champ + `set_fs_full`, `set_fs_not_full`, `get_fs_full_flag` exportés comme le stock ; le refus d'écriture du stock n'est pas porté) |
+| `struct mmc_card`, `struct mmc_host`, `struct mmc_host_ops` (fonctions `sdio_*` du module Wi-Fi) | champs Autochips du stock : `disk` ; `simulate_status`, `sw_wp_enable`, `scan_retry_times`, `mmc_func`, `cd_method` ; `init_card_status` | `MMC_ATC_STOCK_ABI` (nouvelle option, champs à la même place que le stock, rien ne les remplit encore) |
+
+Après correction, les 291 symboles exportés par les fichiers compilés en local ont tous le CRC attendu par les
+modules V1.1.21R7 (0 écart). La CI de ce commit publie le `Module.symvers` complet ([STATUS.md](STATUS.md)).
+
+Référence : les modules V1.1.21R7 contre le noyau stock V1.1.80R6 donnent 3 écarts (`wake_up_process`,
+`set_user_nice`, `sched_setscheduler`, `struct task_struct` changée entre les deux firmwares). La table visée est
+donc celle des modules V1.1.21R7 eux-mêmes (`__versions`), pas le `vmlinux` V1.1.80R6.
 
 ## Code
 

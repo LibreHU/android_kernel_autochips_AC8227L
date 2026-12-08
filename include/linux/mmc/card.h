@@ -387,6 +387,9 @@ struct mmc_card {
 #ifdef MTK_BKOPS_IDLE_MAYA
 	struct mmc_bkops_info bkops_info;
 #endif
+#ifdef CONFIG_MMC_ATC_STOCK_ABI
+	struct gendisk		*disk;		/* Autochips: block device of the card */
+#endif
 };
 
 /*

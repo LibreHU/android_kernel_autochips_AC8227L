@@ -8,6 +8,15 @@ menu "File systems"
 config DCACHE_WORD_ACCESS
        bool
 
+config STORAGE_FULL_WRITE_FORBIDDEN
+	bool "Autochips storage full flag in struct super_block"
+	default y
+	help
+	  Adds the s_storage_full field of the stock Autochips kernels to struct super_block, with
+	  set_fs_full(), set_fs_not_full() and get_fs_full_flag(). The stock AC8227L kernel has it: the field is
+	  part of the symbol CRCs (MODVERSIONS) that the stock vendor modules check. The stock write refusal is
+	  not ported.
+
 if BLOCK
 
 source "fs/ext2/Kconfig"
