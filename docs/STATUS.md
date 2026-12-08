@@ -78,7 +78,10 @@ pilote `metazone`). Un vrai pilote les remplace dès qu'il est compilé.
 ## Manque encore (par rapport au stock)
 Parties stock des pilotes Autochips absentes de l'AC8257 (chemin de recul côté Linux d'`avin`, morceaux de `tvd`,
 `wch`, `di`, zone réservée de la metazone), TVE, chemin LVDS, libération des réserves après le recul, CMDQ
-([AUTOCHIPS.md](AUTOCHIPS.md)), `MTK_BTCVSD` (son Bluetooth CVSD), connectivité hors arbre. Faits le 08/12/2026 :
+([AUTOCHIPS.md](AUTOCHIPS.md)), `MTK_BTCVSD` (son Bluetooth CVSD), connectivité hors arbre. Protection d'écriture logicielle de l'eMMC (`sw_wp_en` en debugfs : le `msdc` stock refuse écritures et effacements
+dans les partitions `RO` de sa table interne, LK / TEE / ARM2 / boot / recovery / ODMDTBO / vendor / system, quand le
+rc du vendor l'active dans `on fs`) : seul le champ de `struct mmc_host` existe chez nous (ABI), pas le contrôle ; notre
+noyau laisse donc tout écrire. Faits le 08/12/2026 :
 `ir_tv`, `mfi_encrypt` ([MISSING.md](MISSING.md#jancar)), keymap `rc-jancar`,
 télécommande IR (`RC_CORE`, `IR_GPIO_CIR`, décodeurs comme le stock), `USB_NET_RNDIS_HOST` ([AUDIT.md](AUDIT.md)). Le device tree a été comparé au DT d'une
 unité stock en marche (07/12/2026) : voir [AUTOCHIPS.md](AUTOCHIPS.md#device-tree). Tableau complet, fichier par fichier : [MISSING.md](MISSING.md) ; détail : [STOCK.md](STOCK.md) ; plan :
