@@ -109,6 +109,9 @@
 
 #include "musb_core.h"
 #include "musbhsdma.h"
+#ifdef CONFIG_DUAL_ROLE_USB_INTF
+#include <linux/usb/class-dual-role.h>
+#endif
 #ifdef CONFIG_OF
 #include <linux/of_irq.h>
 #include <linux/of_address.h>
@@ -2569,6 +2572,153 @@ fail0:
 
 }
 
+#ifdef CONFIG_DUAL_ROLE_USB_INTF
+/*
+ * /sys/class/dual_role_usb/otg, rebuilt from the stock AC8227L kernel
+ * (dual_role_init() and otg_dual_role_*() of its musb_core.c); read and
+ * written by third-party CarPlay / Android Auto apps (SpeedPlay). The state
+ * comes from the boot command line ("otg=host", else device: the Jancar
+ * bootloader passes "otg=dev"); a data_role write switches the controller
+ * with musb_platform_set_mode(). Differences with the stock code: the state
+ * is zeroed (stock read uninitialised memory for supported_modes) and set
+ * before the class device is registered.
+ */
+struct otg_dual_role {
+	struct dual_role_phy_instance *dr_usb;
+	u8 supported_modes;
+	u8 mode;
+	u8 power_role;
+	u8 data_role;
+	u8 vconn_supply;
+};
+
+static struct otg_dual_role *otg_d;
+
+static enum dual_role_property otg_dual_role_props[] = {
+	DUAL_ROLE_PROP_SUPPORTED_MODES,
+	DUAL_ROLE_PROP_MODE,
+	DUAL_ROLE_PROP_PR,
+	DUAL_ROLE_PROP_DR,
+	DUAL_ROLE_PROP_VCONN_SUPPLY,
+};
+
+static int otg_dual_role_get_prop(struct dual_role_phy_instance *dual_role,
+				  enum dual_role_property prop,
+				  unsigned int *val)
+{
+	if (!otg_d) {
+		pr_err("otg_d is not init\n");
+		return -EINVAL;
+	}
+
+	switch (prop) {
+	case DUAL_ROLE_PROP_SUPPORTED_MODES:
+		*val = otg_d->supported_modes;
+		break;
+	case DUAL_ROLE_PROP_MODE:
+		*val = otg_d->mode;
+		break;
+	case DUAL_ROLE_PROP_PR:
+		*val = otg_d->power_role;
+		break;
+	case DUAL_ROLE_PROP_DR:
+		*val = otg_d->data_role;
+		break;
+	case DUAL_ROLE_PROP_VCONN_SUPPLY:
+		*val = otg_d->vconn_supply;
+		break;
+	default:
+		return -EINVAL;
+	}
+	return 0;
+}
+
+static int otg_dual_role_set_prop(struct dual_role_phy_instance *dual_role,
+				  enum dual_role_property prop,
+				  const unsigned int *val)
+{
+	int ret = 0;
+
+	if (!otg_d)
+		return -EINVAL;
+
+	DBG(0, "otg_dual_role_set_prop prop %d val %u\n", prop, *val);
+	switch (prop) {
+	case DUAL_ROLE_PROP_MODE:
+		/* stored, but reported as refused, as the stock kernel */
+		otg_d->mode = *val;
+		ret = -EPERM;
+		break;
+	case DUAL_ROLE_PROP_PR:
+		otg_d->power_role = *val;
+		break;
+	case DUAL_ROLE_PROP_DR:
+		ret = musb_platform_set_mode(mtk_musb,
+				(*val & 0xff) == DUAL_ROLE_PROP_DR_DEVICE ?
+				MUSB_PERIPHERAL : MUSB_HOST);
+		otg_d->data_role = *val;
+		break;
+	case DUAL_ROLE_PROP_VCONN_SUPPLY:
+		break;
+	default:
+		ret = -EINVAL;
+		break;
+	}
+	return ret;
+}
+
+static int otg_dual_role_prop_is_writeable(
+		struct dual_role_phy_instance *dual_role,
+		enum dual_role_property prop)
+{
+	return 1;
+}
+
+static int dual_role_init(struct musb *musb)
+{
+	struct dual_role_phy_desc *desc;
+	struct dual_role_phy_instance *dr;
+	bool host = strstr(saved_command_line, "otg=host") != NULL;
+
+	otg_d = devm_kzalloc(musb->controller, sizeof(*otg_d), GFP_KERNEL);
+	desc = devm_kzalloc(musb->controller, sizeof(*desc), GFP_KERNEL);
+	if (!otg_d || !desc) {
+		otg_d = NULL;
+		return -ENOMEM;
+	}
+
+	otg_d->supported_modes = DUAL_ROLE_SUPPORTED_MODES_DFP_AND_UFP;
+	otg_d->vconn_supply = DUAL_ROLE_PROP_VCONN_SUPPLY_YES;
+	otg_d->power_role = DUAL_ROLE_PROP_PR_SRC;
+	if (host) {
+		otg_d->mode = DUAL_ROLE_PROP_MODE_DFP;
+		otg_d->data_role = DUAL_ROLE_PROP_DR_HOST;
+	} else {
+		otg_d->mode = DUAL_ROLE_PROP_MODE_UFP;
+		otg_d->data_role = DUAL_ROLE_PROP_DR_DEVICE;
+	}
+	pr_info("dual_role_usb is %s\n", host ? "host" : "device");
+
+	desc->name = "otg";
+	desc->supported_modes = DUAL_ROLE_SUPPORTED_MODES_DFP_AND_UFP;
+	desc->properties = otg_dual_role_props;
+	desc->num_properties = ARRAY_SIZE(otg_dual_role_props);
+	desc->get_property = otg_dual_role_get_prop;
+	desc->set_property = otg_dual_role_set_prop;
+	desc->property_is_writeable = otg_dual_role_prop_is_writeable;
+
+	dr = devm_dual_role_instance_register(musb->controller, desc);
+	if (IS_ERR(dr)) {
+		pr_err("otg fail to register dual role usb\n");
+		otg_d = NULL;
+		return -EINVAL;
+	}
+	otg_d->dr_usb = dr;
+
+	return 0;
+}
+#endif /* CONFIG_DUAL_ROLE_USB_INTF */
+
 /*-------------------------------------------------------------------------*/
 
 /* all implementations (PCI bridge to FPGA, VLYNQ, etc) should just
@@ -2623,6 +2773,15 @@ static int musb_probe(struct platform_device *pdev)
 	usb_mac_base = (unsigned long)mtk_musb->xceiv->io_priv;
 	pr_info("musb core probe done base 0x%lx\n", usb_mac_base);
 #endif
+
+	if (status == 0 && mtk_musb) {
+		/* stock AC8227L: "otg=host" on the command line forces host mode */
+		if (strstr(saved_command_line, "otg=host"))
+			musb_platform_set_mode(mtk_musb, MUSB_HOST);
+#ifdef CONFIG_DUAL_ROLE_USB_INTF
+		dual_role_init(mtk_musb);
+#endif
+	}
 
 	return status;
 }

@@ -48,6 +48,16 @@
 #include "f_mtp.c"
 #include "f_eem.c"
 #include "f_rndis.c"
+/*
+ * NCM and iAP2 are built inside android.c, as in the stock AC8227L kernel
+ * (CarPlay: sys.usb.config=carplay sets the functions "iap2,ncm"). Do not
+ * also enable CONFIG_USB_CONFIGFS_NCM: both would register "ncm".
+ * f_ncm.c stays before u_ether.c, which redefines DBG/ERROR/INFO.
+ */
+#include "f_ncm.c"
+#ifdef CONFIG_ATC_CARPLAY_FEATURE
+#include "f_iap2.c"
+#endif
 /* note ERROR macro both appear on cdev & u_ether, make sure what you want */
 #include "rndis.c"
 #include "u_ether.c"
@@ -1050,6 +1060,224 @@ static struct android_usb_function eem_function = {
 	.attributes	= eem_function_attributes,
 };
 
+/*
+ * NCM and iAP2 glue, rebuilt from the stock AC8227L kernel (same order,
+ * same messages): the function instances come from f_ncm.c and f_iap2.c
+ * through usb_get_function_instance().
+ */
+struct ncm_function_config {
+	u8 ethaddr[ETH_ALEN];
+	struct usb_function *func;
+	struct usb_function_instance *fi;
+};
+
+static int
+ncm_function_init(struct android_usb_function *f,
+		struct usb_composite_dev *cdev)
+{
+	f->config = kzalloc(sizeof(struct ncm_function_config), GFP_KERNEL);
+	if (!f->config)
+		return -ENOMEM;
+	return 0;
+}
+
+static void ncm_function_cleanup(struct android_usb_function *f)
+{
+	kfree(f->config);
+	f->config = NULL;
+}
+
+static int
+ncm_function_bind_config(struct android_usb_function *f,
+		struct usb_configuration *c)
+{
+	struct ncm_function_config *ncm = f->config;
+	struct f_ncm_opts *ncm_opts;
+	int ret;
+
+	if (!ncm) {
+		pr_err("%s: ncm_pdata\n", __func__);
+		return -EINVAL;
+	}
+
+	pr_info("%s MAC: %02X:%02X:%02X:%02X:%02X:%02X\n", __func__,
+		ncm->ethaddr[0], ncm->ethaddr[1], ncm->ethaddr[2],
+		ncm->ethaddr[3], ncm->ethaddr[4], ncm->ethaddr[5]);
+
+	ncm->fi = usb_get_function_instance("ncm");
+	if (IS_ERR(ncm->fi))
+		return PTR_ERR(ncm->fi);
+
+	ncm_opts = container_of(ncm->fi, struct f_ncm_opts, func_inst);
+	strlcpy(ncm_opts->net->name, "ncm%d", sizeof(ncm_opts->net->name));
+	gether_set_qmult(ncm_opts->net, qmult);
+	gether_set_gadget(ncm_opts->net, c->cdev->gadget);
+	ret = gether_register_netdev(ncm_opts->net);
+	if (ret) {
+		pr_err("%s, register_netdev failed\n", __func__);
+		usb_put_function_instance(ncm->fi);
+		ncm->fi = NULL;
+		return ret;
+	}
+	ncm_opts->bound = true;
+	gether_get_host_addr_u8(ncm_opts->net, ncm->ethaddr);
+
+	ncm->func = usb_get_function(ncm->fi);
+	if (IS_ERR(ncm->func)) {
+		pr_err("%s, usb_get_function failed\n", __func__);
+		ret = PTR_ERR(ncm->func);
+		ncm->func = NULL;
+		usb_put_function_instance(ncm->fi);
+		ncm->fi = NULL;
+		return ret;
+	}
+
+	ret = usb_add_function(c, ncm->func);
+	if (ret) {
+		usb_put_function(ncm->func);
+		ncm->func = NULL;
+		usb_put_function_instance(ncm->fi);
+		ncm->fi = NULL;
+	}
+	return ret;
+}
+
+static void ncm_function_unbind_config(struct android_usb_function *f,
+		struct usb_configuration *c)
+{
+	struct ncm_function_config *ncm = f->config;
+
+	if (!ncm)
+		return;
+
+	usb_put_function(ncm->func);
+	ncm->func = NULL;
+	if (ncm->fi)
+		usb_put_function_instance(ncm->fi);
+	ncm->fi = NULL;
+}
+
+static ssize_t ncm_ethaddr_show(struct device *dev,
+		struct device_attribute *attr, char *buf)
+{
+	struct android_usb_function *f = dev_get_drvdata(dev);
+	struct ncm_function_config *ncm = f->config;
+
+	return sprintf(buf, "%02x:%02x:%02x:%02x:%02x:%02x\n",
+		ncm->ethaddr[0], ncm->ethaddr[1], ncm->ethaddr[2],
+		ncm->ethaddr[3], ncm->ethaddr[4], ncm->ethaddr[5]);
+}
+
+static ssize_t ncm_ethaddr_store(struct device *dev,
+		struct device_attribute *attr, const char *buf, size_t size)
+{
+	struct android_usb_function *f = dev_get_drvdata(dev);
+	struct ncm_function_config *ncm = f->config;
+
+	/* %hhx: the stock code wrote ints past ethaddr[5] */
+	if (sscanf(buf, "%02hhx:%02hhx:%02hhx:%02hhx:%02hhx:%02hhx\n",
+		   &ncm->ethaddr[0], &ncm->ethaddr[1], &ncm->ethaddr[2],
+		   &ncm->ethaddr[3], &ncm->ethaddr[4], &ncm->ethaddr[5]) == 6)
+		return size;
+	return -EINVAL;
+}
+
+static DEVICE_ATTR(ncm_ethaddr, S_IRUGO | S_IWUSR, ncm_ethaddr_show,
+					       ncm_ethaddr_store);
+
+static struct device_attribute *ncm_function_attributes[] = {
+	&dev_attr_ncm_ethaddr,
+	NULL
+};
+
+static struct android_usb_function ncm_function = {
+	.name		= "ncm",
+	.init		= ncm_function_init,
+	.cleanup	= ncm_function_cleanup,
+	.bind_config	= ncm_function_bind_config,
+	.unbind_config	= ncm_function_unbind_config,
+	.attributes	= ncm_function_attributes,
+};
+
+#ifdef CONFIG_ATC_CARPLAY_FEATURE
+struct iap2_function_config {
+	struct usb_function *func;
+	struct usb_function_instance *fi;
+};
+
+static int
+iap2_function_init(struct android_usb_function *f,
+		struct usb_composite_dev *cdev)
+{
+	f->config = kzalloc(sizeof(struct iap2_function_config), GFP_KERNEL);
+	if (!f->config)
+		return -ENOMEM;
+	return 0;
+}
+
+static void iap2_function_cleanup(struct android_usb_function *f)
+{
+	kfree(f->config);
+	f->config = NULL;
+}
+
+static int
+iap2_function_bind_config(struct android_usb_function *f,
+		struct usb_configuration *c)
+{
+	struct iap2_function_config *iap2 = f->config;
+	int ret;
+
+	if (!iap2) {
+		pr_err("%s: carplay iap2 null\n", __func__);
+		return -EINVAL;
+	}
+
+	/*
+	 * f_iap2 keeps one instance for the kernel's life and this glue never
+	 * puts it (stock behaviour): /dev/iAP2Dev stays valid for readers.
+	 */
+	iap2->fi = usb_get_function_instance("iap2");
+	if (IS_ERR(iap2->fi))
+		return PTR_ERR(iap2->fi);
+
+	iap2->func = usb_get_function(iap2->fi);
+	if (IS_ERR(iap2->func)) {
+		pr_err("%s, usb_get_function failed\n", __func__);
+		ret = PTR_ERR(iap2->func);
+		iap2->func = NULL;
+		return ret;
+	}
+
+	ret = usb_add_function(c, iap2->func);
+	if (ret) {
+		usb_put_function(iap2->func);
+		iap2->func = NULL;
+	}
+	return ret;
+}
+
+static void iap2_function_unbind_config(struct android_usb_function *f,
+		struct usb_configuration *c)
+{
+	struct iap2_function_config *iap2 = f->config;
+
+	if (!iap2)
+		return;
+
+	usb_put_function(iap2->func);
+	iap2->func = NULL;
+}
+
+static struct android_usb_function iap2_function = {
+	.name		= "iap2",
+	.init		= iap2_function_init,
+	.cleanup	= iap2_function_cleanup,
+	.bind_config	= iap2_function_bind_config,
+	.unbind_config	= iap2_function_unbind_config,
+};
+#endif /* CONFIG_ATC_CARPLAY_FEATURE */
+
 struct rndis_function_config {
 	u8      ethaddr[ETH_ALEN];
 	u32     vendorID;
@@ -1659,6 +1887,10 @@ static struct android_usb_function midi_function = {
 
 static struct android_usb_function *supported_functions[] = {
 	&ffs_function,
+	&ncm_function,
+#ifdef CONFIG_ATC_CARPLAY_FEATURE
+	&iap2_function,
+#endif
 	&acm_function,
 	&mtp_function,
 	&ptp_function,

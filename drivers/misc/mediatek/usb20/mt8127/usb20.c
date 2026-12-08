@@ -1164,10 +1164,23 @@ static int mt_usb_exit(struct musb *musb)
 	return 0;
 }
 
+/*
+ * As the stock AC8227L kernel: remember the role and rerun the ID pin work,
+ * which then uses it instead of probing the ID pin.
+ */
+static int mt_usb_set_mode(struct musb *musb, u8 mode)
+{
+	DBG(0, "mt_usb_set_mode %d\n", mode);
+	musb->forced_mode = (mode == MUSB_HOST || mode == MUSB_PERIPHERAL) ?
+			    mode : 0;
+	mt_usb_iddig_int(musb);
+	return 0;
+}
+
 static const struct musb_platform_ops mt_usb_ops = {
 	.init = mt_usb_init,
 	.exit = mt_usb_exit,
-	/*.set_mode     = mt_usb_set_mode, */
+	.set_mode = mt_usb_set_mode,
 	.try_idle = mt_usb_try_idle,
 	.enable = mt_usb_enable,
 	.disable = mt_usb_disable,

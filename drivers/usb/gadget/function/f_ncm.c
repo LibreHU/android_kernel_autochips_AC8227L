@@ -98,6 +98,92 @@ static inline unsigned ncm_bitrate(struct usb_gadget *g)
 
 /*-------------------------------------------------------------------------*/
 
+#ifdef CONFIG_ATC_CARPLAY_FEATURE
+/*
+ * CarPlay uevent (AutoChips, AC8257 4.9 and stock AC8227L 3.18 kernels):
+ * at bind the device /sys/class/carplay_gadget_ncm/carplay_gadget_ncm sends
+ * "carplay=interface<N>", N being the NCM control interface number. Names
+ * carry a _ncm suffix because android.c also includes f_iap2.c.
+ */
+static struct carplay_device_ncm {
+	const char	*name;
+	struct device	*dev;
+	int		index;
+} *g_carplay_dev_ncm;
+
+static struct class *g_carplay_class_ncm;
+static atomic_t g_device_count_ncm;
+static char g_eventdata_ncm[32];
+
+static int carplay_uevt_init_ncm(void)
+{
+	if (g_carplay_dev_ncm || g_carplay_class_ncm)
+		return 0;
+
+	pr_info("carplay_gadget: ncm carplay_uevt_init\n");
+	g_carplay_dev_ncm = kzalloc(sizeof(*g_carplay_dev_ncm), GFP_KERNEL);
+	if (!g_carplay_dev_ncm)
+		return -ENOMEM;
+
+	/* don't use the same name as the host side (carplay.c) */
+	g_carplay_class_ncm = class_create(THIS_MODULE, "carplay_gadget_ncm");
+	if (IS_ERR(g_carplay_class_ncm)) {
+		kfree(g_carplay_dev_ncm);
+		g_carplay_dev_ncm = NULL;
+		g_carplay_class_ncm = NULL;
+		return -ENOMEM;
+	}
+
+	g_carplay_dev_ncm->index = atomic_inc_return(&g_device_count_ncm);
+	g_carplay_dev_ncm->name = "carplay_gadget_ncm";
+	g_carplay_dev_ncm->dev = device_create(g_carplay_class_ncm, NULL,
+			MKDEV(0, g_carplay_dev_ncm->index), NULL,
+			g_carplay_dev_ncm->name);
+	if (IS_ERR(g_carplay_dev_ncm->dev))
+		g_carplay_dev_ncm->dev = NULL;
+
+	return 0;
+}
+
+static int carplay_uevt_send_ncm(int ifnum)
+{
+	char *envp[2];
+
+	pr_info("%s %s %d: ncm carplay uevent send %d\n",
+		__FILE__, __func__, __LINE__, ifnum);
+
+	snprintf(g_eventdata_ncm, sizeof(g_eventdata_ncm),
+		 "carplay=interface%d", ifnum);
+	envp[0] = g_eventdata_ncm;
+	envp[1] = NULL;
+	if (g_carplay_dev_ncm && g_carplay_dev_ncm->dev)
+		kobject_uevent_env(&g_carplay_dev_ncm->dev->kobj, KOBJ_CHANGE,
+				   envp);
+
+	return 0;
+}
+
+static int carplay_uevt_exit_ncm(void)
+{
+	pr_info("carplay_gadget: ncm carplay_uevt_exit\n");
+	if (g_carplay_class_ncm && g_carplay_dev_ncm) {
+		device_destroy(g_carplay_class_ncm,
+			       MKDEV(0, g_carplay_dev_ncm->index));
+		class_destroy(g_carplay_class_ncm);
+		kfree(g_carplay_dev_ncm);
+		g_carplay_dev_ncm = NULL;
+		g_carplay_class_ncm = NULL;
+	}
+	return 0;
+}
+#else
+static inline int carplay_uevt_init_ncm(void) { return 0; }
+static inline int carplay_uevt_send_ncm(int ifnum) { return 0; }
+static inline int carplay_uevt_exit_ncm(void) { return 0; }
+#endif /* CONFIG_ATC_CARPLAY_FEATURE */
+
+/*-------------------------------------------------------------------------*/
+
 /*
  * We cannot group frames so use just the minimal size which ok to put
  * one max-size ethernet frame.
@@ -858,6 +944,8 @@ static int ncm_set_alt(struct usb_function *f, unsigned intf, unsigned alt)
 				);
 			ncm->port.cdc_filter = DEFAULT_FILTER;
 			DBG(cdev, "activate ncm\n");
+			pr_info("carplay gether_connect %s %d\n",
+				__func__, __LINE__);
 			net = gether_connect(&ncm->port);
 			if (IS_ERR(net))
 				return PTR_ERR(net);
@@ -1347,6 +1435,7 @@ static int ncm_bind(struct usb_configuration *c, struct usb_function *f)
 	struct usb_ep		*ep;
 	struct f_ncm_opts	*ncm_opts;
 
+	pr_info("carplay ncm_bind enter!\n");
 	if (!can_support_ecm(cdev->gadget))
 		return -EINVAL;
 
@@ -1385,6 +1474,7 @@ static int ncm_bind(struct usb_configuration *c, struct usb_function *f)
 	ncm_iad_desc.bFirstInterface = status;
 
 	ncm_control_intf.bInterfaceNumber = status;
+	carplay_uevt_send_ncm(status);
 	ncm_union_desc.bMasterInterface0 = status;
 
 	status = usb_interface_id(c, f);
@@ -1458,6 +1548,7 @@ static int ncm_bind(struct usb_configuration *c, struct usb_function *f)
 			gadget_is_dualspeed(c->cdev->gadget) ? "dual" : "full",
 			ncm->port.in_ep->name, ncm->port.out_ep->name,
 			ncm->notify->name);
+	pr_info("carplay ncm_bind leave!\n");
 	return 0;
 
 fail:
@@ -1524,6 +1615,7 @@ static void ncm_free_inst(struct usb_function_instance *f)
 	else
 		free_netdev(opts->net);
 	kfree(opts);
+	carplay_uevt_exit_ncm();
 }
 
 static struct usb_function_instance *ncm_alloc_inst(void)
@@ -1543,6 +1635,7 @@ static struct usb_function_instance *ncm_alloc_inst(void)
 	}
 
 	config_group_init_type_name(&opts->func_inst.group, "", &ncm_func_type);
+	carplay_uevt_init_ncm();
 
 	return &opts->func_inst;
 }
@@ -1565,6 +1658,7 @@ static void ncm_unbind(struct usb_configuration *c, struct usb_function *f)
 	struct f_ncm *ncm = func_to_ncm(f);
 
 	DBG(c->cdev, "ncm unbind\n");
+	pr_info("carplay ncm_unbind enter!\n");
 
 	hrtimer_cancel(&ncm->task_timer);
 	tasklet_kill(&ncm->tx_tasklet);
@@ -1572,8 +1666,12 @@ static void ncm_unbind(struct usb_configuration *c, struct usb_function *f)
 	ncm_string_defs[0].id = 0;
 	usb_free_all_descriptors(f);
 
-	kfree(ncm->notify_req->buf);
-	usb_ep_free_request(ncm->notify, ncm->notify_req);
+	if (ncm->notify_req) {
+		kfree(ncm->notify_req->buf);
+		usb_ep_free_request(ncm->notify, ncm->notify_req);
+		ncm->notify_req = NULL;
+	}
+	pr_info("carplay ncm_unbind leave!\n");
 }
 
 static struct usb_function *ncm_alloc(struct usb_function_instance *fi)

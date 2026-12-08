@@ -17,7 +17,7 @@ platform code added. It does not boot on an AC8227L unit yet. Do not flash it.
 | Autochips drivers (`drivers/misc/autochips/`) | [android_kernel_autochips_ac8257_4.9](https://github.com/LibreHU/android_kernel_autochips_ac8257_4.9) (`stable-4.9.337`, `086ddcb8d`), same driver family as the stock kernel | ARM2 link (`dualarm`), config store (`metazone`), reverse camera (`backcar`), AV-in (`avin`), TV decoder (`tvd`), write channel, de-interlacer, noise reduction, `arm2_log`, `boot_state`, `libosal`. Back-ported to 3.18, stock device-tree names, stock `vdi` power domain, stock reserved-memory layout. Built, not tried on a unit: [docs/AUTOCHIPS.md](docs/AUTOCHIPS.md). |
 | Panel | `cpt_1024_lvds` | 1024×600 LVDS driver rebuilt from the stock one. |
 | Jancar drivers (`drivers/misc/jancar/`) | Rebuilt from the stock kernel binary (debug info + disassembly) | `/dev/gpios_ioctl` + `/proc/jancar/app_mute` + LED (`gpios`), wired IR output `/dev/ir_tv` (`ir_tv`), anti-copy chip check `/proc/mfi_encrypt` (`mfi_encrypt`, not the Apple MFi chip), IR remote keymap `rc-jancar`. Built, not tried on a unit. |
-| CarPlay (part 1 of 3) | AC8257 `carplay.c` + stock behaviour | iPhone role switch (`/sys/carplay`), MUSB session hooks, MUSB attributes and `/sys/atc2ctl` as in the stock kernel. iAP2 / NCM gadget functions and the CarPlay call PCM are still missing: [docs/CARPLAY.md](docs/CARPLAY.md). |
+| CarPlay (parts 1 and 2 of 3) | AC8257 `carplay.c` and `f_iap2.c` + stock behaviour | iPhone role switch (`/sys/carplay`), MUSB session hooks, MUSB attributes and `/sys/atc2ctl`, software-forced USB role (`a_host` / `b_peripheral`), `iap2` and `ncm` gadget functions (`/dev/iAP2Dev`, CarPlay uevents), `/sys/class/dual_role_usb/otg`, as in the stock kernel. The CarPlay call PCM is still missing: [docs/CARPLAY.md](docs/CARPLAY.md). |
 
 The previous base, the Amazon MT8127 kernel 3.10.96 with its CI, is kept on the branch
 [`mt8127-3.10.96`](https://github.com/LibreHU/android_kernel_autochips_ac8227l/tree/mt8127-3.10.96).
@@ -42,7 +42,7 @@ firmware analysis (boot.img, mounts, device tree), MCU protocol, porting plan fr
 - Autochips drivers are built but not tried. Still missing: the Linux-side reverse-camera path of the stock
   `avin` driver, part of `tvd`, `wch` and `di` (stock code the AC8257 tree does not have), CMDQ, the
   `ATC_AOSP_ENHANCEMENT` core changes, TVE ([docs/AUTOCHIPS.md](docs/AUTOCHIPS.md)).
-- CarPlay: iAP2 and NCM gadget functions in `android.c`, CarPlay call PCM ([docs/CARPLAY.md](docs/CARPLAY.md)).
+- CarPlay: call PCM ([docs/CARPLAY.md](docs/CARPLAY.md)); stock USB "DVR" mode (`usb0=dvre`).
 - The reserved memory and the reverse-camera GPIO follow the JCAC10003 V1.1.80R6 firmware. Other models use
   another layout (JCAC10S08 for example). The stock preloader reads the `/reserved-memory/` nodes by name from
   the boot image and halts the unit if one is missing: never rename them.
@@ -76,7 +76,7 @@ No boot image is packed yet.
 2. ~~Port the Autochips drivers from the AC8257 4.9 tree.~~ Built (07/12/2026); rebuild the stock-only parts.
 3. Write the AC8227L device tree from the stock one (base DTB + `ODMDTBO` overlay), one per model.
 4. ~~Add the `CPT_1024_LVDS` panel and the TDA7729 codec~~ (done).
-5. ~~Audit the kernel; rebuild the Jancar drivers~~ (08/12/2026); finish CarPlay (iAP2, NCM, call PCM).
+5. ~~Audit the kernel; rebuild the Jancar drivers~~ (08/12/2026); finish CarPlay (call PCM; iAP2 and NCM done 08/12/2026).
 
 ## License
 

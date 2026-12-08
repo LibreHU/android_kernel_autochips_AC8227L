@@ -471,6 +471,13 @@ struct musb {
 
 	bool is_host;
 	bool in_ipo_off;
+	/*
+	 * Role forced by musb_platform_set_mode() ("mode" attribute, dual role
+	 * class): MUSB_HOST, MUSB_PERIPHERAL, or 0 to probe the ID pin as
+	 * before. As the stock AC8227L kernel: CarPlay writes b_peripheral /
+	 * a_host to /sys/atc2ctl/mode (musb_id_pin_work() in usb20_host.c).
+	 */
+	u8 forced_mode;
 
 	int a_wait_bcon;	/* VBUS timeout in msecs */
 	unsigned long idle_timeout;	/* Next timeout in jiffies */

@@ -14,7 +14,8 @@ Rien n'est testé sur une unité. Ce tableau suit la compilation.
 | Suite Autochips (07/12/2026) : libération des réserves (`free_memblock_runtime`), messages ARM2 → `mtkfb`, SD en veille rapide, TDA7729 | compilés, pas essayés ([AUTOCHIPS.md](AUTOCHIPS.md)) |
 | Caméra de recul TP9950 / TP9951 (`tp9950_yuv`, `MTK_IMGSENSOR`) | compilée sans avertissement (CI build 10, `25dd8ac`), pas essayée sur une unité ([CAMERA.md](CAMERA.md)) |
 | Audit (08/12/2026) : config alignée sur Android O-MR1 et sur le stock (vermagic `3.18.79+` des modules stock), 7 bugs corrigés | CI verte `r32-c1e58b6dc` (avec `ir_tv`, `rc-jancar`, IR) : `Linux version 3.18.79+`, plus que 9 avertissements génériques ([AUDIT.md](AUDIT.md)) |
-| CarPlay, partie 1 (08/12/2026) : bascule de rôle `carplay.c`, crochets MUSB, attributs MUSB + `/sys/atc2ctl` | compilé en local, CI à suivre ([CARPLAY.md](CARPLAY.md)) |
+| CarPlay, partie 1 (08/12/2026) : bascule de rôle `carplay.c`, crochets MUSB, attributs MUSB + `/sys/atc2ctl` | CI verte (r34-ae74b6308), pas essayé ([CARPLAY.md](CARPLAY.md)) |
+| CarPlay, partie 2 (08/12/2026) : fonctions gadget `iap2` + `ncm` (`android.c`), rôle USB forcé (`set_mode`), `/sys/class/dual_role_usb/otg` | compilé en local, CI à suivre, pas essayé ([CARPLAY.md](CARPLAY.md)) |
 | Démarrage sur une unité | pas essayé |
 
 ## Avant un premier essai

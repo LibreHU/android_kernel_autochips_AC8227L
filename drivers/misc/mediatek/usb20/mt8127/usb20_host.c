@@ -373,7 +373,13 @@ static void musb_id_pin_work(struct work_struct *data)
 		goto out;
 	}
 
-	mtk_musb->is_host = musb_is_host();
+	/* a role forced through musb_platform_set_mode() wins (stock AC8227L) */
+	if (mtk_musb->forced_mode == MUSB_PERIPHERAL)
+		mtk_musb->is_host = false;
+	else if (mtk_musb->forced_mode == MUSB_HOST)
+		mtk_musb->is_host = true;
+	else
+		mtk_musb->is_host = musb_is_host();
 	DBG(0, "musb is as %s\n", mtk_musb->is_host?"host":"device");
 	switch_set_state((struct switch_dev *)&otg_state, mtk_musb->is_host);
 
