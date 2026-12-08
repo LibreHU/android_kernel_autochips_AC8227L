@@ -9,7 +9,7 @@ Rien n'est testé sur une unité. Ce tableau suit la compilation.
 | Édition de liens de `vmlinux` | OK depuis `34a6567` (CI r8, 06/12/2026) |
 | `zImage-dtb` | OK : 5 878 678 octets, DTB ajouté `ac8227l_dtbo` ; `Linux version 3.18.79-g34a65672 (dokt@librehu) (gcc version 4.9.x 20150123 (prerelease))` |
 | Images boot / recovery de test | `9478c2e` : `boot_ac8227l.img`, `recovery_test_ac8227l.img`, `recovery_ac8227l.img` (ramdisks stock V1.1.21R7 depuis le 08/12/2026, [BUILD.md](BUILD.md)) |
-| Boot menu | à faire ([PORTING.md](PORTING.md)) |
+| Boot menu | fait côté arbre device (branche `twrp`, `tools/bootmenu/`, release `bootmenu-8227l-1` : noyau stock V1.1.21R7 + menu) ; pas encore dans les images de ce noyau |
 | Pilotes Autochips (`drivers/misc/autochips/`, 11 pilotes) | compilés (07/12/2026, CI verte `r27-03c9783c2`, `zImage-dtb` 6 004 103 octets), pas essayés ([AUTOCHIPS.md](AUTOCHIPS.md)) |
 | Suite Autochips (07/12/2026) : libération des réserves (`free_memblock_runtime`), messages ARM2 → `mtkfb`, SD en veille rapide, TDA7729 | compilés, pas essayés ([AUTOCHIPS.md](AUTOCHIPS.md)) |
 | Caméra de recul TP9950 / TP9951 (`tp9950_yuv`, `MTK_IMGSENSOR`) | compilée sans avertissement (CI build 10, `25dd8ac`), pas essayée sur une unité ([CAMERA.md](CAMERA.md)) |
@@ -33,9 +33,9 @@ Rien n'est testé sur une unité. Ce tableau suit la compilation.
   verrouillé les refusera probablement. Vérifier d'abord l'état du LK (`fastboot getvar unlocked`, ou l'état
   `orange` affiché au démarrage). La configuration de démarrage sécurisé est lue dans `SECRO`.
 - **Modules stock** (Wi-Fi, Bluetooth, GPS, FM de `/vendor/lib/modules`) : vermagic `3.18.79+` réglé par l'audit ;
-  les CRC des symboles (`MODVERSIONS`) doivent aussi coller : comparer avec le `Module.symvers` de la release avant
-  un essai ([AUDIT.md](AUDIT.md)). Sinon : pas de Wi-Fi, Bluetooth, GPS ni FM (`disagrees about version of symbol`
-  dans `dmesg`).
+  CRC des symboles (`MODVERSIONS`) : 0 écart sur 573 depuis `r39-721f73c60` ([AUDIT.md](AUDIT.md)) ; nœud DT
+  `consys` avec le nom stock `mediatek,ac8227l-consys` (`963421218`). Si un écart revient : pas de Wi-Fi,
+  Bluetooth, GPS ni FM (`disagrees about version of symbol` dans `dmesg`).
 - **Mémoire réservée** (07/12/2026) : carte du firmware JCAC10003 V1.1.80R6. Le preloader stock lit ces nœuds par
   leur nom dans le DT du boot.img pour charger l'ARM2 et s'arrête s'il en manque un. Avant un essai, comparer
   `adb shell ls /proc/device-tree/reserved-memory` de l'unité avec `mt8127.dts` : autre carte (autre modèle ou
