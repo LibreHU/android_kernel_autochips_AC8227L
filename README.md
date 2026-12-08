@@ -43,14 +43,18 @@ firmware analysis (boot.img, mounts, device tree), MCU protocol, porting plan fr
   `avin` driver, part of `tvd`, `wch` and `di` (stock code the AC8257 tree does not have), CMDQ, the
   `ATC_AOSP_ENHANCEMENT` core changes, TVE ([docs/AUTOCHIPS.md](docs/AUTOCHIPS.md)).
 - CarPlay: call PCM ([docs/CARPLAY.md](docs/CARPLAY.md)); stock USB "DVR" mode (`usb0=dvre`).
-- The reserved memory and the reverse-camera GPIO follow the JCAC10003 V1.1.80R6 firmware. Other models use
+- The reserved memory and the reverse-camera GPIO follow the JCAC10003 firmware (V1.1.80R6 and V1.1.21R7 have the
+  same device tree, ODMDTBO, ARM2 and kernel config). Other models use
   another layout (JCAC10S08 for example). The stock preloader reads the `/reserved-memory/` nodes by name from
   the boot image and halts the unit if one is missing: never rename them.
 - The device tree is still the MT8127 one for the rest. The stock AC8227L device tree renames every
   MT8127 block to `mediatek,ac8227l-*`.
 - Wi-Fi, Bluetooth, GPS and FM are out-of-tree MediaTek modules on stock units too
   (`wmt_drv.ko`, `wlan_drv_gen2.ko`, `bt_drv.ko`, `gps_drv.ko`, `fmradio_drv.ko`, combo chip
-  `CONSYS_8127`, FM `MT6627`). This tree only has the connectivity adapter.
+  `CONSYS_8127`, FM `MT6627`). This tree only has the connectivity adapter. They are built with `MODVERSIONS`:
+  the CI publishes `Module.symvers` to check their symbol CRCs against each build ([docs/AUDIT.md](docs/AUDIT.md)).
+- Stock command-line keys not handled yet: `usb0=` / `usb1=` DVR mode, `usbo=` / `usb1=` port speed, `cpu_config=`
+  ([docs/STOCK.md](docs/STOCK.md)).
 - Mali-450 MT8127 platform glue is not checked yet.
 
 ## Build
@@ -67,8 +71,9 @@ Toolchain: AOSP GCC 4.9 `arm-linux-androideabi` (LineageOS mirror, branch `linea
 the compiler MediaTek ALPS O1 uses for 32-bit kernels. Stock kernels are built with Linaro
 GCC 6.3.1 (2017.05); the Linaro release server no longer serves it.
 Output: `out/arch/arm/boot/zImage-dtb` (kernel + `ac8227l_dtbo.dtb`). The CI keeps it with
-`.config`, `System.map` and the build log as artifacts, and in the `latest-main` prerelease.
-No boot image is packed yet.
+`.config`, `System.map`, `Module.symvers` and the build log as artifacts, and in the `latest-main` prerelease,
+with untested boot / recovery images packed with the stock V1.1.21R7 ramdisks of the project owner's unit
+(`tools/ac8227l/`, [docs/BUILD.md](docs/BUILD.md)).
 
 ## Next steps
 

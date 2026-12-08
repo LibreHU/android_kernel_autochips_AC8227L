@@ -1246,6 +1246,10 @@ CONFIG_SND_SOC_TDA7729=y
 # CONFIG_INPUT_MOUSEDEV is not set
 # CONFIG_KEYBOARD_ATKBD is not set
 # CONFIG_CORE_DUMP_DEFAULT_ELF_HEADERS is not set
+# Off as in the stock kernel: the bsg_dev field of struct request_queue changes the CRC (MODVERSIONS) of every
+# exported symbol whose types reach it (cdev_add, ... through struct inode), so the stock connectivity modules of
+# /vendor/lib/modules would be refused
+# CONFIG_BLK_DEV_BSG is not set
 # USB tethering from an Android phone (RNDIS host), as in the stock kernel
 CONFIG_USB_NET_RNDIS_HOST=y
 # IR remote receiver of the stock device tree (gpio-ir-receiver, keymap rc-jancar), same options as the

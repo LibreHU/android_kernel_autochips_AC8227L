@@ -22,6 +22,7 @@ compilées avec la toolchain de la CI (GCC 4.9 AOSP), pas testées.
 | Version du noyau | `3.18.79-g<sha>` (`LOCALVERSION_AUTO`) | `3.18.79+`, comme le stock |
 | vermagic | `… ARMv7 p2v8` (`ARM_PATCH_PHYS_VIRT`) : les modules stock sont refusés | `… modversions ARMv7`, comme le stock (`PHYS_OFFSET=0x80000000` fixe) |
 | Mise en page des structures (CRC MODVERSIONS) | `SLUB_DEBUG`, `DEBUG_PREEMPT` actifs (absents du stock) | coupés comme le stock |
+| Champ `bsg_dev` de `struct request_queue` (CRC MODVERSIONS, ajout du 08/12/2026) | `BLK_DEV_BSG` actif (valeur par défaut du Kconfig) : change le CRC de tout symbole exporté dont les types y mènent (`cdev_add`… par `struct inode`) | coupé comme le stock |
 | Pile d'appels | `ARM_UNWIND` (10 avertissements `EXIDX` à l'édition de liens) | pointeurs de cadre (`FRAME_POINTER`), comme le stock |
 | Console texte, PS/2 | `VT`, `SERIO`, `INPUT_MOUSE`, `INPUT_MOUSEDEV`, `KEYBOARD_ATKBD` actifs | coupés comme le stock |
 | Partage de connexion USB d'un téléphone Android | `USB_NET_RNDIS_HOST` absent | actif, comme le stock |
@@ -37,6 +38,17 @@ Les valeurs sont dans un bloc commenté à la fin de `arch/arm/configs/ac8227l_d
 - télécommande IR : faite dans la foulée (`MEDIA_RC_SUPPORT`, `RC_CORE`, `IR_GPIO_CIR`, décodeurs, keymap
   `rc-jancar`, comme le stock) ;
 - options en plus chez nous, sans effet sur l'unité : pilotes Ethernet PCI, SCSI CD-ROM (`BLK_DEV_SR`), UDF, `HWMON`.
+  Parmi les options qui diffèrent, seules `BLK_DEV_BSG` (coupée), `BOUNCE` et `DEBUG_BUGVERBOSE` apparaissent dans
+  les en-têtes ; les deux dernières ne changent que des macros, pas la forme des structures, donc pas les CRC.
+
+### CRC des modules stock (08/12/2026)
+
+Les 6 modules de `/vendor/lib/modules` (V1.1.21R7 et V1.1.80R6) demandent 621 symboles avec leur CRC. Comparés au
+`Module.symvers` d'un build local d'**avant** l'audit (`SLUB_DEBUG`, `DEBUG_PREEMPT`, `BLK_DEV_BSG` actifs) :
+226 CRC différents : les modules auraient été refusés (`disagrees about version of symbol`). Les 48 symboles
+absents du noyau sont tous exportés par `wmt_drv.ko` lui-même (`mtk_wcn_*`, `wifi_reset_*` : dépendances entre
+modules), aucun ne manque au noyau. La CI publie maintenant `Module.symvers` ; la comparaison avec le build suivant
+est dans [STATUS.md](STATUS.md).
 
 ## Code
 

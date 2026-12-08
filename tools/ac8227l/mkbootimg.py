@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """
 Packs an Android boot image (header v0) the way the stock AC8227L boot.img and recovery.img are built
-(JCAC10003-OC2-V1.1.80R6): page 2048, kernel at 0x80008000, ramdisk at 0x84000000, second at 0x80f00000,
-tags at 0x86900000, command line "buildvariant=user", os_version 12.0.0 / 2021-10 (as stock).
+(JCAC10003-OC2-V1.1.21R7 and V1.1.80R6): page 2048, kernel at 0x80008000, ramdisk at 0x84000000, second at
+0x80f00000, tags at 0x86900000, os_version 12.0.0 / 2021-10 (as stock). The command line is
+"buildvariant=userdebug" in V1.1.21R7 and "buildvariant=user" in V1.1.80R6 (--cmdline, default: user).
 
     tools/ac8227l/mkbootimg.py <kernel (zImage-dtb)> <ramdisk.cpio.gz> <out.img>
-                               [--cmdline-append <args>] [--size <partition bytes>]
+                               [--cmdline <args>] [--cmdline-append <args>] [--size <partition bytes>]
 
 The id field is the SHA-1 of the sections, as AOSP mkbootimg computes it. Given the stock kernel and ramdisk,
 the output is byte for byte the stock image. --size pads the image with zeros to the partition size (16 MiB
@@ -31,12 +32,13 @@ def main():
     ap.add_argument("kernel")
     ap.add_argument("ramdisk")
     ap.add_argument("out")
+    ap.add_argument("--cmdline", default=CMDLINE)
     ap.add_argument("--cmdline-append", default="")
     ap.add_argument("--size", type=int)
     a = ap.parse_args()
     kernel = open(a.kernel, "rb").read()
     ramdisk = open(a.ramdisk, "rb").read()
-    cmdline = (CMDLINE + " " + a.cmdline_append).strip().encode()
+    cmdline = (a.cmdline + " " + a.cmdline_append).strip().encode()
     if len(cmdline) > 511:
         sys.exit("command line too long")
     sha = hashlib.sha1()

@@ -8,14 +8,15 @@ Rien n'est testé sur une unité. Ce tableau suit la compilation.
 | Compilation de tous les objets | OK depuis `226f727` |
 | Édition de liens de `vmlinux` | OK depuis `34a6567` (CI r8, 06/12/2026) |
 | `zImage-dtb` | OK : 5 878 678 octets, DTB ajouté `ac8227l_dtbo` ; `Linux version 3.18.79-g34a65672 (dokt@librehu) (gcc version 4.9.x 20150123 (prerelease))` |
-| Images boot / recovery de test | `9478c2e` : `boot_ac8227l.img`, `recovery_test_ac8227l.img`, `recovery_ac8227l.img` (ramdisks stock, [BUILD.md](BUILD.md)) |
+| Images boot / recovery de test | `9478c2e` : `boot_ac8227l.img`, `recovery_test_ac8227l.img`, `recovery_ac8227l.img` (ramdisks stock V1.1.21R7 depuis le 08/12/2026, [BUILD.md](BUILD.md)) |
 | Boot menu | à faire ([PORTING.md](PORTING.md)) |
 | Pilotes Autochips (`drivers/misc/autochips/`, 11 pilotes) | compilés (07/12/2026, CI verte `r27-03c9783c2`, `zImage-dtb` 6 004 103 octets), pas essayés ([AUTOCHIPS.md](AUTOCHIPS.md)) |
 | Suite Autochips (07/12/2026) : libération des réserves (`free_memblock_runtime`), messages ARM2 → `mtkfb`, SD en veille rapide, TDA7729 | compilés, pas essayés ([AUTOCHIPS.md](AUTOCHIPS.md)) |
 | Caméra de recul TP9950 / TP9951 (`tp9950_yuv`, `MTK_IMGSENSOR`) | compilée sans avertissement (CI build 10, `25dd8ac`), pas essayée sur une unité ([CAMERA.md](CAMERA.md)) |
 | Audit (08/12/2026) : config alignée sur Android O-MR1 et sur le stock (vermagic `3.18.79+` des modules stock), 7 bugs corrigés | CI verte `r32-c1e58b6dc` (avec `ir_tv`, `rc-jancar`, IR) : `Linux version 3.18.79+`, plus que 9 avertissements génériques ([AUDIT.md](AUDIT.md)) |
 | CarPlay, partie 1 (08/12/2026) : bascule de rôle `carplay.c`, crochets MUSB, attributs MUSB + `/sys/atc2ctl` | CI verte (r34-ae74b6308), pas essayé ([CARPLAY.md](CARPLAY.md)) |
-| CarPlay, partie 2 (08/12/2026) : fonctions gadget `iap2` + `ncm` (`android.c`), rôle USB forcé (`set_mode`), `/sys/class/dual_role_usb/otg` | compilé en local, CI à suivre, pas essayé ([CARPLAY.md](CARPLAY.md)) |
+| CarPlay, partie 2 (08/12/2026) : fonctions gadget `iap2` + `ncm` (`android.c`), rôle USB forcé (`set_mode`), `/sys/class/dual_role_usb/otg` | CI verte (r35-090182a7d), pas essayé ([CARPLAY.md](CARPLAY.md)) |
+| Dump de l'unité JCAC10003 V1.1.21R7 (08/12/2026) : images de test avec les ramdisks V1.1.21R7, `BLK_DEV_BSG` coupé (CRC des modules stock), `Module.symvers` publié | CI à suivre ; CRC des 6 modules stock à comparer avec le `Module.symvers` de ce build ([STOCK.md](STOCK.md), [AUDIT.md](AUDIT.md)) |
 | Démarrage sur une unité | pas essayé |
 
 ## Avant un premier essai
@@ -29,8 +30,10 @@ Rien n'est testé sur une unité. Ce tableau suit la compilation.
   du LK MediaTek : chaînes `verified boot`, états green / yellow / orange / red). Nos images ne l'ont pas : un LK
   verrouillé les refusera probablement. Vérifier d'abord l'état du LK (`fastboot getvar unlocked`, ou l'état
   `orange` affiché au démarrage). La configuration de démarrage sécurisé est lue dans `SECRO`.
-- **Version** : `3.18.79-g34a65672` ; les modules stock de connectivité attendent `3.18.79+` (vermagic) : régler
-  `LOCALVERSION` avant de les charger.
+- **Modules stock** (Wi-Fi, Bluetooth, GPS, FM de `/vendor/lib/modules`) : vermagic `3.18.79+` réglé par l'audit ;
+  les CRC des symboles (`MODVERSIONS`) doivent aussi coller : comparer avec le `Module.symvers` de la release avant
+  un essai ([AUDIT.md](AUDIT.md)). Sinon : pas de Wi-Fi, Bluetooth, GPS ni FM (`disagrees about version of symbol`
+  dans `dmesg`).
 - **Mémoire réservée** (07/12/2026) : carte du firmware JCAC10003 V1.1.80R6. Le preloader stock lit ces nœuds par
   leur nom dans le DT du boot.img pour charger l'ARM2 et s'arrête s'il en manque un. Avant un essai, comparer
   `adb shell ls /proc/device-tree/reserved-memory` de l'unité avec `mt8127.dts` : autre carte (autre modèle ou

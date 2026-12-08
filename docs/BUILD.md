@@ -29,17 +29,24 @@ make O=out ARCH=arm SUBARCH=arm TARGET_ARCH=arm CROSS_COMPILE=arm-linux-androide
 
 ## Images de démarrage
 `tools/ac8227l/mkbootimg.py` emballe le noyau comme le boot.img stock (en-tête v0, page 2048, noyau `0x80008000`,
-ramdisk `0x84000000`, tags `0x86900000`, `buildvariant=user`). Avec le noyau et le ramdisk stock, il redonne le
-boot.img et le recovery.img stock à l'octet près, sauf leur signature finale de 256 octets.
+ramdisk `0x84000000`, tags `0x86900000` ; `--cmdline` : `buildvariant=userdebug` en V1.1.21R7, `buildvariant=user`
+en V1.1.80R6, valeur par défaut). Avec le noyau et le ramdisk stock, il redonne le boot.img et le recovery.img stock
+à l'octet près (vérifié sur V1.1.80R6 et sur la sauvegarde V1.1.21R7 de l'unité JCAC10003), sauf leur signature
+finale de 256 octets.
 
 La CI ajoute `clk_ignore_unused` à la ligne de commande (`--cmdline-append`) : pour les premiers essais, le noyau
 ne coupe pas les horloges qu'aucun pilote ne prend (celles de l'écran allumé par le LK, par exemple).
 
 | Image (16 Mio, taille des partitions du scatter stock) | Contenu | Partition |
 |---|---|---|
-| `boot_ac8227l.img` | ce noyau + ramdisk Android stock | `boot` |
+| `boot_ac8227l.img` | ce noyau + ramdisk Android stock V1.1.21R7 | `boot` |
 | `recovery_test_ac8227l.img` | la même image | `recovery` : un plantage finit par un démarrage normal sur le noyau stock |
-| `recovery_ac8227l.img` | ce noyau + ramdisk de recovery stock | `recovery` |
+| `recovery_ac8227l.img` | ce noyau + ramdisk de recovery stock V1.1.21R7 | `recovery` |
 
-Ramdisks : `tools/ac8227l/stock/` (V1.1.80R6, publiés avec l'accord du propriétaire du projet). Boot menu : à venir.
+Ramdisks : `tools/ac8227l/stock/`, publiés avec l'accord du propriétaire du projet. La CI prend ceux de
+**V1.1.21R7** (unité JCAC10003 du propriétaire, `buildvariant=userdebug`) : le ramdisk V1.1.80R6 importe
+`/vendor/etc/init/init.jancar.rc`, absent du vendor V1.1.21R7 ([STOCK.md](STOCK.md)). Boot menu : à venir.
+
+`Module.symvers` est publié avec chaque build : il sert à vérifier que les modules stock de `/vendor/lib/modules`
+(Wi-Fi, Bluetooth, GPS, FM, compilés avec `MODVERSIONS`) acceptent notre noyau (CRC des symboles, [AUDIT.md](AUDIT.md)).
 Non testé ; voir les points à vérifier dans [STATUS.md](STATUS.md).

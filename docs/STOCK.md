@@ -1,4 +1,4 @@
-# Firmware stock AC8227L (`JCAC10003-OC2-V1.1.80R6`, 18/11/2025)
+# Firmware stock AC8227L (`JCAC10003-OC2-V1.1.80R6` et `V1.1.21R7`)
 
 Ce qu'on a lu dans le paquet de mise à jour Jancar (ACUPG) : boot.img, recovery.img, ODMDTBO, lk, data.7z, vmlinux
 stock. Les fichiers eux-mêmes ne sont pas dans ce dépôt.
@@ -61,6 +61,51 @@ mémoire réservée (ARM2 en `0x90000000`, write channel `0x90200000`, réductio
 `0x91E00000`… : carte complète et différences entre modèles dans [AUTOCHIPS.md](AUTOCHIPS.md) ; le preloader lit
 ces nœuds par leur nom). Nœud `gpio_ioctl` (`mediatek,ac8227l-gpio-ioctl`, entrées `ac8227l_pin_N`), recul sur le GPIO 43 actif
 bas. Surcouche ODMDTBO : processeur audio BD37534 sur `i2c0` en `0x40`, tactile, puce anti-copie Jancar `mfi_encrypt` (0x62, pas la puce Apple), touches, fstab.
+
+## V1.1.21R7 (unité JCAC10003 du propriétaire du projet, 07/05/2024)
+
+Sauvegarde eMMC complète de l'unité et dump à chaud du 07/12/2026. Les ramdisks de `boot` et `recovery` sont dans
+`tools/ac8227l/stock/` (les images de test de la CI les utilisent depuis le 08/12/2026) ; le reste n'est pas dans
+ce dépôt.
+
+| Point | V1.1.21R7 | V1.1.80R6 |
+|---|---|---|
+| Build | 07/05/2024, `userdebug`, `test-keys` | 18/11/2025, `user`, `release-keys` |
+| Ligne de commande du boot.img | `buildvariant=userdebug` | `buildvariant=user` |
+| Config du noyau (`IKCONFIG`), DTB du zImage, ODMDTBO, ARM2 | identiques | identiques |
+| `init.jancar.rc` | **dans le ramdisk** (`import /init.jancar.rc`) ; absent de `/vendor/etc/init` | `/vendor/etc/init/init.jancar.rc` |
+| `ueventd.rc` du ramdisk | `/dev/input/*` en 0660 | `/dev/input/*` en 0664 |
+| LK | même code ; `loglevel=4`, console série gardée | `loglevel=0`, `printk.disable_uart=1` |
+| SELinux | permissif : le LK ajoute toujours `androidboot.selinux=permissive`, qu'`init` applique sur une ROM `userdebug` ([LK.md](LK.md)) | enforcing (ROM `user`) |
+
+Conséquence : une image de test faite avec le ramdisk V1.1.80R6 et flashée sur une unité V1.1.21R7 ne charge aucun
+`init.jancar.rc` (droits de `/dev/backcardrv`, `/proc/jancar/*`, propriétés Jancar…). La CI emballe donc nos
+images avec les ramdisks V1.1.21R7 (qui marchent aussi sur une unité V1.1.80R6 : `init.jancar.rc` du ramdisk).
+
+Ligne de commande de l'unité (`/proc/cmdline`, numéro de série retiré) :
+
+```
+console=tty0 console=ttyMT0,921600n1 console=ttyS0,921600n1 root=/dev/ram androidboot.hardware=ac8227l
+lcm_index=1 bus_width=0 display_bit=0 androidboot.verifiedbootstate=green buildvariant=userdebug
+androidboot.selinux=permissive androidboot.veritymode=disabled cpu_config=off usbo=high usb1=high otg=dev
+usb0=dvre usb1=dvre printk.disable_uart=0 loglevel=4 bootprof.pl_t=… bootprof.lk_t=… boot_reason=4
+androidboot.serialno=… androidboot.bootreason=wdt_by_pass_pwk mrdump_ddrsv=no
+```
+
+| Clé (réglages Jancar passés par le LK) | Lue par (noyau stock) | Chez nous |
+|---|---|---|
+| `otg=dev` / `otg=host` | `dual_role_init` (`usb20/musb_core.c`) | fait (CarPlay partie 2) |
+| `usb0=` / `usb1=` `dvre`, `dvrd`, `dvrn` (caméra USB : l'hôte ne coupe pas la caméra) | `musb_disable_disconnect_flag` (usb20), `h_musb_*` (usb11) | **pas porté** ([CARPLAY.md](CARPLAY.md)) |
+| `usbo=` / `usb1=` `high`, `full`, `null` (vitesse des ports) | usb20 / usb11 (le noyau stock contient `usbo=full`, `usb1=full`) | **pas porté** : nos ports restent en haute vitesse, la valeur de l'unité |
+| `cpu_config=off` | `jancar_setup_cpu_config` (`drivers/base/cpu.c`) | pas porté ([MISSING.md](MISSING.md)) ; `off` = pas de faux cœurs |
+| `lcm_index=1`, `bus_width=0`, `display_bit=0` | affichage (le noyau stock contient `lcm_index=`) | pas lus : un seul panneau compilé (`cpt_1024_lvds`), sans effet tant qu'on ne vise que cet écran |
+
+Le stock tape `usb1=` deux fois (vitesse puis mode DVR) : le noyau garde la dernière valeur lue par chaque pilote.
+
+Partitions `boot` / `recovery` de la sauvegarde : l'image stock (identique à ce que rend `mkbootimg.py` avec
+`--cmdline buildvariant=userdebug`), sa signature de 256 octets, puis des restes d'une image plus ancienne (la
+partition n'est pas effacée à la mise à jour). `seccfg` est vide (jamais écrit) ; `secro` est rempli
+(`AND_AC_REGION`, chiffré). L'état de verrouillage du LK reste donc à vérifier sur l'unité ([LK.md](LK.md)).
 
 ## LK
 Voir [LK.md](LK.md) : en-tête `KERNEL` facultatif, ODMDTBO obligatoire sans erreur, démarrage vérifié, compteur
