@@ -34,6 +34,14 @@ en V1.1.80R6, valeur par défaut). Avec le noyau et le ramdisk stock, il redonne
 à l'octet près (vérifié sur V1.1.80R6 et sur la sauvegarde V1.1.21R7 de l'unité JCAC10003), sauf leur signature
 finale de 256 octets.
 
+- **En-tête MediaTek du noyau** : comme le stock, le script place l'en-tête `KERNEL` de 512 octets (magic
+  `0x58881688`, taille, nom, puis `0xff`) devant un `zImage-dtb` nu (`--no-mtk-header` pour s'en passer ; le LK
+  stock démarre les deux). Le ramdisk n'en a pas, comme le stock.
+- **Ramdisk** : celui du stock V1.1.21R7, octet pour octet (boot et recovery).
+- **Signature** : les images stock finissent par 256 octets juste après la dernière page. Elle signe le contenu
+  stock : la recopier sur une image modifiée ne sert à rien, et on n'a pas la clé pour en faire une. Nos images n'en
+  ont pas (voir [LK.md](LK.md), « Démarrage vérifié »).
+
 La CI ajoute `clk_ignore_unused` à la ligne de commande (`--cmdline-append`) : pour les premiers essais, le noyau
 ne coupe pas les horloges qu'aucun pilote ne prend (celles de l'écran allumé par le LK, par exemple).
 

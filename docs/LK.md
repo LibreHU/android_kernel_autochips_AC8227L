@@ -13,8 +13,8 @@ unité : ce sont des déductions du code.
 | Code | Thumb-2, position-indépendant |
 
 ## Chargement du boot.img
-- Le LK accepte le noyau **avec ou sans** l'en-tête MediaTek `KERNEL` de 512 octets (le stock en a un, nos images CI
-  non : les deux marchent).
+- Le LK accepte le noyau **avec ou sans** l'en-tête MediaTek `KERNEL` de 512 octets (le stock en a un ; nos images
+  CI l'ont aussi depuis le 08/12/2026, comme le stock). Même chose dans le LK V1.1.21R7 de l'unité JCAC10003.
 - Le DTB est celui **ajouté au zImage** (`zImage-dtb`).
 - La surcouche **ODMDTBO** est appliquée par-dessus. Si la partition ne se charge pas, le démarrage continue. Si
   l'application échoue (un label de `__symbols__` absent du DTB, par exemple), le LK s'arrête sur un `ASSERT`
@@ -46,7 +46,20 @@ Source : AOSP oreo-mr1-release, [`init/Android.mk`](https://android.googlesource
   `secro` est invalide).
 - Sur une unité **verrouillée** dont la politique demande la vérification, un boot.img non signé serait refusé
   (rouge). Sur une unité **déverrouillée** : orange, ça démarre.
-- L'état réel des unités n'est pas connu. À vérifier sur une unité stock avant le premier essai :
+- LK V1.1.21R7 (sauvegarde de l'unité JCAC10003, 08/12/2026) : `boot` n'est vérifié que si la politique choisie
+  demande la vérification de `boot` (même chose pour `recovery`, réglage à part) ; la politique vient de `secro`
+  selon l'état de verrouillage lu dans `seccfg`, sinon d'une politique par défaut. La partition `seccfg` de cette
+  unité est vide (que des zéros) et `secro` porte la configuration de test MediaTek (`TEST_DEVICE_ID`) : on ne peut
+  pas en déduire la politique sans essai.
+- La signature stock = 256 octets bruts juste après la dernière page. Le LK sait aussi sauter une signature au
+  format AOSP (bloc DER qui commence par `0x30`) à cet endroit pour calculer la taille de l'image.
+- `fastboot boot` (image envoyée en mémoire, rien d'écrit) : aucun appel aux fonctions de vérification trouvé dans
+  ce chemin ; il ajoute `androidboot.selinux=disabled`. L'accès à fastboot sur l'unité reste à trouver.
+- Unité JCAC10003 : `androidboot.verifiedbootstate=green` (ligne de commande relevée le 07/12/2026). Ça ne dit pas
+  si la vérification est active : les images stock sont signées, donc vertes dans les deux cas.
+- Premier essai le plus sûr : TWRP (ou une image de test) dans **recovery** seulement, `boot` stock intact. Si le LK
+  refuse l'image, Android démarre toujours normalement.
+- À vérifier sur une unité stock avant le premier essai :
 
 ```bash
 adb shell getprop ro.boot.verifiedbootstate

@@ -28,10 +28,11 @@ Rien n'est testé sur une unité. Ce tableau suit la compilation.
   images. Le pilote `metazone` est compilé depuis le 07/12/2026 : l'écran prend les réglages de l'unité (taille,
   VESA / JEIDA) s'il la lit bien, sinon les réglages par défaut.
   Détail : [MISSING.md](MISSING.md), section « Affichage et démarrage ».
-- **Signature des images** : les boot.img / recovery.img stock finissent par 256 octets de signature (vérification
-  du LK MediaTek : chaînes `verified boot`, états green / yellow / orange / red). Nos images ne l'ont pas : un LK
-  verrouillé les refusera probablement. Vérifier d'abord l'état du LK (`fastboot getvar unlocked`, ou l'état
-  `orange` affiché au démarrage). La configuration de démarrage sécurisé est lue dans `SECRO`.
+- **Signature des images** : les boot.img / recovery.img stock finissent par 256 octets de signature. Nos images
+  (et le boot menu, et TWRP) n'en ont pas : impossible sans la clé, inutile de recopier celle du stock. Le LK ne
+  vérifie que si la politique de `secro` le demande ; sur l'unité JCAC10003, impossible à dire sans essai
+  (`seccfg` vide). En-tête, adresses, ramdisk et en-tête MTK `KERNEL` : comme le stock depuis le 08/12/2026
+  ([BUILD.md](BUILD.md), [LK.md](LK.md)). Premier essai : en **recovery**, `boot` stock intact.
 - **Modules stock** (Wi-Fi, Bluetooth, GPS, FM de `/vendor/lib/modules`) : vermagic `3.18.79+` réglé par l'audit ;
   CRC des symboles (`MODVERSIONS`) : 0 écart sur 573 depuis `r39-721f73c60` ([AUDIT.md](AUDIT.md)) ; nœud DT
   `consys` avec le nom stock `mediatek,ac8227l-consys` (`963421218`). Si un écart revient : pas de Wi-Fi,
