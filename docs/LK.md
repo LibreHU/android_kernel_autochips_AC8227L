@@ -53,9 +53,12 @@ Source : AOSP oreo-mr1-release, [`init/Android.mk`](https://android.googlesource
   pas en déduire la politique sans essai.
 - La signature stock = 256 octets bruts juste après la dernière page. Le LK sait aussi sauter une signature au
   format AOSP (bloc DER qui commence par `0x30`) à cet endroit pour calculer la taille de l'image.
-- `fastboot boot` (image envoyée en mémoire, rien d'écrit) : aucun appel aux fonctions de vérification trouvé dans
-  ce chemin ; il ajoute `androidboot.selinux=disabled`. Accès à fastboot sur l'unité : pas par `reboot bootloader`
-  (voir « Choix du mode de démarrage »).
+- **`fastboot boot` n'existe pas** (corrigé le 08/12/2026, essai sur une JCAC10003 : l'unité repart en démarrage
+  normal). `fastboot_init` (`0x81e25500`) n'enregistre que : `getvar:`, `signature`, `flash:`, `erase:`, `continue`,
+  `reboot`, `reboot-bootloader`, `download:`, `oem p2u`, `oem reboot-recovery`, `oem unlock`, `oem lock`, `oem key`,
+  `oem lks`, `flashing unlock`, `flashing lock`, `flashing get_unlock_ability`. Il n'y a donc aucun chemin
+  `fastboot boot` à vérifier : la commande est absente, pas seulement non vérifiée. Accès à fastboot sur l'unité :
+  pas par `reboot bootloader` (voir « Choix du mode de démarrage »).
 - Unité JCAC10003 : `androidboot.verifiedbootstate=green` (ligne de commande relevée le 07/12/2026). Ça ne dit pas
   si la vérification est active : les images stock sont signées, donc vertes dans les deux cas.
 - Premier essai le plus sûr : TWRP (ou une image de test) dans **recovery** seulement, `boot` stock intact. Si le LK
@@ -97,6 +100,14 @@ Commandes reconnues : `oem unlock` / `oem lock`, `flashing unlock` / `flashing l
 
 `flashing unlock` demande `unlock_allowed` (lu dans la partition `frp`, réglé par « Déverrouillage OEM » dans les
 options développeur) puis une confirmation par Volume +. **Déverrouiller efface les données.**
+
+La confirmation (`sub_81e2c15c`) lit la **matrice du clavier du SoC** (`keypad@10011000`, registres KPD à
+`0x10011004`) : Vol+ = position 0 = `0x73` (115), Vol− = position 1 = `0x72` (114), les deux seules entrées de
+`mediatek,kpd-hw-init-map` sur la JCAC10003. Vol+ = oui, Vol− = retour à fastboot ; boucle sans délai d'attente.
+La façade des JCAC10003 n'a rien sur cette matrice (molette et touches passent par le MCU) : le déverrouillage ne
+peut pas être confirmé à la main. Sous Android, le même clavier est le périphérique d'entrée `mtk-kpd` (`getevent`
+permet de vérifier si une touche physique y est câblée). `fastboot flash` passe en plus par une permission par
+partition (`download for partition '%s' is not allowed`).
 
 ## Mise à jour par clé USB depuis le LK
 Le LK a son propre programme de mise à jour (`[UPG]`), sans Android ni PC :
