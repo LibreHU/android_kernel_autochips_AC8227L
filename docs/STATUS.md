@@ -1,6 +1,7 @@
 # État du noyau `main`
 
-Rien n'est testé sur une unité. Ce tableau suit la compilation.
+Ce tableau suit la compilation du noyau. Les essais recovery sur une unité JCAC10003
+concernent des images dérivées de `f2dc55da1` avec des correctifs locaux.
 
 | Étape | État |
 |---|---|
@@ -13,7 +14,27 @@ Rien n'est testé sur une unité. Ce tableau suit la compilation.
 | Pilotes Autochips (`drivers/misc/autochips/`, 11 pilotes) | compilés (07/12/2026, CI verte `r27-03c9783c2`, `zImage-dtb` 6 004 103 octets), pas essayés ([AUTOCHIPS.md](AUTOCHIPS.md)) |
 | Suite Autochips (07/12/2026) : libération des réserves (`free_memblock_runtime`), messages ARM2 → `mtkfb`, SD en veille rapide, TDA7729 | compilés, pas essayés ([AUTOCHIPS.md](AUTOCHIPS.md)) |
 | Caméra de recul TP9950 / TP9951 (`tp9950_yuv`, `MTK_IMGSENSOR`) | compilée sans avertissement (CI build 10, `25dd8ac`), pas essayée sur une unité ([CAMERA.md](CAMERA.md)) |
-| Démarrage sur une unité | pas essayé |
+| Démarrage sur une unité | recovery de diagnostic validé avec une image dérivée de `f2dc55da1` ; `main` actuel reste à essayer |
+
+## Essais recovery sur JCAC10003
+
+Sur l'unité testée, LK a chargé les images ci-dessous depuis la partition RECOVERY.
+Les images de banc utilisent un noyau ARM32 dérivé de `f2dc55da1`, un DTB AC8227L
+avec les adaptations de banc, et l'en-tête MediaTek. La base, les correctifs locaux
+et le ramdisk comptent ensemble dans le résultat.
+
+| Image de banc | Résultat |
+|---|---|
+| v8, ramdisk recovery stock | Les gardes DVFS et framebuffer ont été observées. PID 1 a demandé un redémarrage `RESTART2` vers une cible vide à environ 34 s. LK a ensuite chargé BOOTIMG. L'action d'init à l'origine de la demande reste inconnue. |
+| v9, ramdisk de diagnostic H7 | Même noyau, DTB et ligne de commande que v8. Console USB CDC ACM opérationnelle, avec le même identifiant de démarrage à 377 et 437 s. L'UART montre le noyau en activité jusqu'à 581 s sans redémarrage observé. |
+| TWRP 3.7.0_9-0, essai sans framebuffer | TWRP a commencé à démarrer, puis PID 1 a demandé un redémarrage vers `bootloader` à environ 27 s. ADB n'a pas été observé pendant le démarrage TWRP. L'affichage et le tactile restent à valider. |
+
+SHA-256 de l'image RECOVERY v9, sur 16 Mio :
+`8581f408a56dcda9ebc7726a84ca1c4f5ed5a06217d7310fafa58742b91b76fc`.
+
+Le démarrage via BOOTIMG avec le noyau du projet et le menu Android / TWRP / Fastboot
+restent à valider. La garde framebuffer du banc laisse l'affichage sous le contrôle
+du firmware et ne valide pas le pilote d'écran.
 
 ## Avant un premier essai
 - **Écran et montage** (ajoutés le 06/12/2026, pas essayés) : pilote d'écran `cpt_1024_lvds` reconstruit du stock

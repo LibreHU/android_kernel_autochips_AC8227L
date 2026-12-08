@@ -4,8 +4,10 @@ Kernel work for car head units built on the **Autochips AC8227L**, a derivative 
 MediaTek MT8127 (4× Cortex-A7, 32-bit ARMv7, Mali-450 MP4 "Utgard" GPU). Stock units run
 Android 8.1 on a MediaTek ALPS **3.18.79** kernel with a device tree.
 
-**Status: starting point.** `main` holds a MediaTek ALPS 3.18.79 tree with the MT8127
-platform code added. It does not boot on an AC8227L unit yet. Do not flash it.
+**Status: experimental.** An earlier build based on `f2dc55da1` with local patches
+booted a diagnostic recovery with a USB serial shell on one AC8227L unit. Current
+`main` needs its own hardware test. TWRP, Android boot, and the boot menu are
+still in development. See [the recovery bench results](docs/STATUS.md#essais-recovery-sur-jcac10003).
 
 ## What is on `main`
 
@@ -66,7 +68,7 @@ the compiler MediaTek ALPS O1 uses for 32-bit kernels. Stock kernels are built w
 GCC 6.3.1 (2017.05); the Linaro release server no longer serves it.
 Output: `out/arch/arm/boot/zImage-dtb` (kernel + `ac8227l_dtbo.dtb`). The CI keeps it with
 `.config`, `System.map` and the build log as artifacts, and in the `latest-main` prerelease.
-No boot image is packed yet.
+CI also packs experimental boot and recovery images. See [build and image details](docs/BUILD.md).
 
 ## Next steps
 
