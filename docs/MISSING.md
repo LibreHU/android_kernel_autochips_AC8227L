@@ -270,7 +270,9 @@ Reconstruits depuis le binaire stock (infos de débogage, désassemblage) :
 c'est un contrôle anti-copie Jancar. La lecture de `/proc/mfi_encrypt` envoie 8 octets aléatoires à la puce,
 relit 10 octets et compare avec un calcul qui utilise une clé de 16 octets écrite dans le noyau stock ; elle
 répond `1` ou `0`. Aucune appli, bibliothèque ni binaire de `/system` et `/vendor` d'une unité JCAC10003
-(V1.1.21R7) ne lit ce fichier. Pas ajouté pour l'instant : la clé reste hors du dépôt public.
+(V1.1.21R7) ne lit ce fichier. Reconstruit le 08/12/2026 (`drivers/misc/jancar/mfi_encrypt/`, clé publiée avec
+l'accord de l'utilisateur) ; calcul comparé à l'assembleur stock sur 10 000 réponses (0 différence), pas essayé
+sur une puce.
 
 ### Connectivité
 

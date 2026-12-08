@@ -35,6 +35,18 @@ config JANCAR_IR_TV
 	  libJanCarIVI.so (ivi-services). The stock kernel builds it with
 	  JANCAR_SOLUTION, without an option of its own.
 
+config JANCAR_MFI_ENCRYPT
+	bool "Jancar /proc/mfi_encrypt (anti-copy chip check)"
+	depends on I2C && OF
+	default y
+	help
+	  I2C driver of the "jancar,mfi_encrypt" chip (0x62 in the stock
+	  ODMDTBO). Not the Apple MFi coprocessor: a read of
+	  /proc/mfi_encrypt sends 8 random bytes to the chip, checks its
+	  answer with the key of the stock kernel and gives 1 or 0. The
+	  stock kernel builds it with JANCAR_SOLUTION, without an option of
+	  its own.
+
 endif # JANCAR_SOLUTION
 
 endmenu
