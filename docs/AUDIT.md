@@ -71,3 +71,4 @@ Vérifié sans changement :
 
 20 lignes uniques : 9 `-Wmaybe-uninitialized` dans du code Linux générique (faux positifs connus de GCC 4.9),
 1 dans `emi_mpu.c` (corrigé), 10 `EXIDX` du linker (disparus avec `ARM_UNWIND` coupé).
+Après l'audit (CI `r32-c1e58b6dc`) : restent seulement les 9 `-Wmaybe-uninitialized` génériques.
