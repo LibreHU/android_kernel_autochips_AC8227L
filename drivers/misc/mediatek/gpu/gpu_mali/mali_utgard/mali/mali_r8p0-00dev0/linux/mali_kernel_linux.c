@@ -509,6 +509,16 @@ static int mali_probe(struct platform_device *pdev)
 
 	MALI_DEBUG_PRINT(0, ("mali_probe(): Called for platform device %s\n", pdev->name));
 
+	/*
+	 * MT8127 / AC8227L (stock kernel and BQ Aquaris M10 3.18): the GPU clocks go through the MFG
+	 * driver of platform_pmm.c; wait until it is probed, else mali_clk_enable() fails and the MMU
+	 * reset reads an unclocked GPU.
+	 */
+	if (!mtk_mfg_is_ready()) {
+		MALI_DEBUG_PRINT(0, ("mfg is not ready, Mali id defer\n"));
+		return -EPROBE_DEFER;
+	}
+
 	if (NULL != mali_platform_device) {
 		/* Already connected to a device, return error */
 		MALI_PRINT_ERROR(("mali_probe(): The Mali driver is already connected with a Mali device."));
@@ -1129,7 +1139,12 @@ static int mali_ioctl(struct inode *inode, struct file *filp, unsigned int cmd, 
 }
 
 
+#ifdef MODULE
 module_init(mali_module_init);
+#else
+/* Stock AC8227L kernel: late_initcall, next to the MFG driver (mfg_driver_init in platform_pmm.c). */
+late_initcall(mali_module_init);
+#endif
 module_exit(mali_module_exit);
 
 MODULE_LICENSE(MALI_KERNEL_LINUX_LICENSE);
