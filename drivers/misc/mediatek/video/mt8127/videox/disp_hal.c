@@ -3,6 +3,8 @@
 #include <linux/types.h>
 #include <linux/slab.h>
 #include <linux/vmalloc.h>
+#include <linux/highmem.h>
+#include <linux/io.h>
 #include "disp_drv_platform.h"
 #include "lcm_drv.h"
 #include "disp_hal.h"
@@ -706,7 +708,15 @@ int disphal_allocate_fb(struct resource *res, unsigned int *pa,
 	if (ret)
 		pr_info("fill_linear_pagetable error, %d\n", ret);
 	*pa = res->start;
-	*va = (unsigned int)ioremap_nocache(res->start, size);
+	/*
+	 * Stock AC8227L: the LK frame buffer (reserved-memory "atc-framebuffer", not no-map) stays in
+	 * the kernel linear map and is used through __va(); ioremap() refuses RAM on ARM.
+	 */
+	if (size && pfn_valid(__phys_to_pfn(res->start)) && pfn_valid(__phys_to_pfn(res->end)) &&
+	    !PageHighMem(pfn_to_page(__phys_to_pfn(res->end))))
+		*va = (unsigned int)__va(res->start);
+	else
+		*va = (unsigned int)ioremap_nocache(res->start, size);
 	*dma_pa = *pa;
 	DISP_MSG("display use M4U\n");
 

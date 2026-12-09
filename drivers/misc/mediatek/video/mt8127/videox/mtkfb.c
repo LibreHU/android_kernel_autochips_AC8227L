@@ -2810,6 +2810,28 @@ static int mtkfb_parse_tag_videolfb(void)
 	if (is_videofb_parse_done)
 		return 0;
 
+	/*
+	 * Stock AC8227L: the LK passes no "atag,videolfb"; the LK frame buffer is the reserved-memory
+	 * node "atc-framebuffer" (reg = <0 base 0 size>, 36 MiB at 0x92100000 on JCAC10003).
+	 */
+	{
+		struct device_node *node = of_find_compatible_node(NULL, NULL, "atc-framebuffer");
+		u32 reg[4];
+
+		if (node) {
+			if (of_property_read_u32_array(node, "reg", reg, 4)) {
+				pr_err("[DISP/ERROR][autochips] get framebuffer reserved memory node reg info fail\n");
+				return -1;
+			}
+			fb_base_pa = reg[1];
+			vramsize = reg[3];
+			pr_info("[DISP/FB][autochips] get reserve framebuffer memory pa:%x, size:%x\n",
+				(unsigned int)fb_base_pa, vramsize);
+			is_videofb_parse_done = 1;
+			return 0;
+		}
+	}
+
 	if (of_chosen) {
 		tag_ptr = (void *)of_get_property(of_chosen, "atag,videolfb", NULL);
 		if (tag_ptr) {
