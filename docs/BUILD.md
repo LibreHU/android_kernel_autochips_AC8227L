@@ -47,7 +47,7 @@ ne coupe pas les horloges qu'aucun pilote ne prend (celles de l'écran allumé p
 
 | Image (16 Mio, taille des partitions du scatter stock) | Contenu | Partition |
 |---|---|---|
-| `boot_ac8227l.img` | ce noyau + ramdisk Android stock V1.1.21R7 | `boot` |
+| `boot_ac8227l.img` | ce noyau + ramdisk Android stock V1.1.21R7 | `BOOTIMG` (`fastboot flash bootimg` : le LK ne connaît pas `boot`) |
 | `recovery_test_ac8227l.img` | même noyau et même ramdisk, outils de mise au point actifs (ci-dessous) | `recovery` : un plantage finit par un démarrage normal sur le noyau stock |
 | `recovery_ac8227l.img` | ce noyau + ramdisk de recovery stock V1.1.21R7 | `recovery` |
 
