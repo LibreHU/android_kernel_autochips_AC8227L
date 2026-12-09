@@ -1447,6 +1447,7 @@ static struct cpufreq_driver mt_cpufreq_driver = {
 };
 
 static const struct of_device_id mtcpufreq_of_match[] = {
+	{.compatible = "mediatek,ac8227l-cpufreq",},	/* stock JCAC10003 DT and its ODM overlay */
 	{.compatible = "mediatek,mt8127-cpufreq",},
 	{},
 };

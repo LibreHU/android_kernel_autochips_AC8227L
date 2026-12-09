@@ -46,6 +46,17 @@
 
 	odm: odm {
 		compatible = "simple-bus";
+
+		/*
+		 * Same path and compatible as the stock JCAC10003 DT (/odm/mtcpufreq). The LK applies the
+		 * stock ODM overlay on top of this DT: its fragment on &odm redefines this node and gives
+		 * the MT6323 regulators new phandles, so a cpufreq node kept elsewhere ended up pointing to
+		 * a phandle that no longer exists (dummy regulator, BUG in mt_cpufreq_volt_set at 2.87 s).
+		 */
+		mtcpufreq {
+			compatible = "mediatek,ac8227l-cpufreq";
+			reg-vproc-supply = <&mt6323_vproc_reg>;
+		};
 	};
 
 	cust_accel@0 {
@@ -94,11 +105,6 @@
 		power_id = <0xffff>;
 		power_vol = <0>;
 		is_batch_supported = <0>;
-	};
-
-	mtcpufreq {
-		compatible = "mediatek,mt8127-cpufreq";
-		reg-vproc-supply = <&mt6323_vproc_reg>;
 	};
 
 	/*
