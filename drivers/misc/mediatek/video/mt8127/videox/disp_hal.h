@@ -111,6 +111,7 @@ int disphal_register_event(char *event_name, DISPHAL_EVENT_HANDLER event_handler
 int disphal_enable_te(bool enable);
 int disphal_pm_restore_noirq(struct device *device);
 int disphal_enable_mmu(bool enable);
+int disphal_config_m4u_table(unsigned int pa, unsigned int size);
 int disphal_allocate_fb(struct resource *res, unsigned int *pa, unsigned int *va,
 			unsigned int *dma_pa);
 int disphal_map_overlay_out_buffer(unsigned int va, unsigned int size, unsigned int *dma_pa);

@@ -695,6 +695,26 @@ int disphal_enable_mmu(bool enable)
 	return 0;
 }
 
+/*
+ * Stock AC8227L: map an ARM2 (fast rear camera) buffer 1:1 in the M4U, so the display engines can
+ * read it through the M4U like the frame buffer (mtkfb_probe, ARM2 reserved-memory nodes).
+ */
+int disphal_config_m4u_table(unsigned int pa, unsigned int size)
+{
+	int ret = 0;
+
+	if (!pa || !size)
+		return 0;
+#ifdef CONFIG_MTK_M4U
+	ret = m4u_fill_linear_pagetable(pa, size);
+	if (ret)
+		pr_err("[DISP/ERROR][autochips] arm2 fill_linear_pagetable error, %d\n", ret);
+	else
+		pr_info("[DISP/FB][autochips] arm2 fill_linear_pagetable pa=%x, size=%x\n", pa, size);
+#endif
+	return ret;
+}
+
 int disphal_allocate_fb(struct resource *res, unsigned int *pa,
 			unsigned int *va, unsigned int *dma_pa)
 {

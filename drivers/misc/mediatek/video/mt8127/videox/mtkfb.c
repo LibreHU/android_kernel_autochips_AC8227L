@@ -2741,6 +2741,18 @@ unsigned int vramsize = 0;
 phys_addr_t fb_base_pa = 0;
 unsigned long fb_base_va = 0;
 
+/*
+ * Stock AC8227L: ARM2 (fast rear camera) buffers that the display engines may read, from the
+ * reserved-memory nodes below. mtkfb_probe() maps them 1:1 in the M4U like the frame buffer: the
+ * LK / ARM2 can leave an OVL layer on the rear camera UI (0x94500000 on JCAC10003), which faults
+ * in a loop (and ends in a watchdog reset) once the OVL port goes through the M4U.
+ */
+static const char * const mtkfb_arm2_buf_compat[] = {
+	"atc-wchdi-disp", "atc-arm2-backcar-ui", "atc-arm2-backcar-frame", "atc-arm2-mdp-out",
+};
+static u32 mtkfb_arm2_buf_pa[ARRAY_SIZE(mtkfb_arm2_buf_compat)];
+static u32 mtkfb_arm2_buf_size[ARRAY_SIZE(mtkfb_arm2_buf_compat)];
+
 #ifdef CONFIG_MEMBLK_RELEASE_POLICY
 /*
  * Stock AC8227L: once the display is up, give back the end of the LK
@@ -2801,6 +2813,28 @@ static irqreturn_t disp_dualarm_isr_handler(int irq, void *dev_id)
 }
 #endif
 
+static void mtkfb_parse_arm2_buffers(void)
+{
+	struct device_node *node;
+	u32 reg[4];
+	int i;
+
+	for (i = 0; i < ARRAY_SIZE(mtkfb_arm2_buf_compat); i++) {
+		node = of_find_compatible_node(NULL, NULL, mtkfb_arm2_buf_compat[i]);
+		if (!node)
+			continue;
+		if (of_property_read_u32_array(node, "reg", reg, 4)) {
+			pr_err("[DISP/ERROR][autochips] get %s reserved memory node reg info fail\n",
+			       mtkfb_arm2_buf_compat[i]);
+			continue;
+		}
+		mtkfb_arm2_buf_pa[i] = reg[1];
+		mtkfb_arm2_buf_size[i] = reg[3];
+		pr_info("[DISP/FB][autochips] %s buffer pa:%x, size:%x\n", mtkfb_arm2_buf_compat[i],
+			reg[1], reg[3]);
+	}
+}
+
 static int mtkfb_parse_tag_videolfb(void)
 {
 	struct tag_videolfb *videolfb_tag = NULL;
@@ -2827,6 +2861,7 @@ static int mtkfb_parse_tag_videolfb(void)
 			vramsize = reg[3];
 			pr_info("[DISP/FB][autochips] get reserve framebuffer memory pa:%x, size:%x\n",
 				(unsigned int)fb_base_pa, vramsize);
+			mtkfb_parse_arm2_buffers();
 			is_videofb_parse_done = 1;
 			return 0;
 		}
@@ -3070,6 +3105,13 @@ static int mtkfb_probe(struct platform_device *pdev)
 		disphal_enable_mmu(mtkfb_enable_mmu);
 		disphal_allocate_fb(&res, &fbdev->fb_pa_base, (unsigned int *)&fbdev->fb_va_base,
 				    &fb_mva);
+	}
+	{
+		int i;
+
+		/* Stock AC8227L: ARM2 buffers mapped 1:1 in the M4U, see mtkfb_arm2_buf_compat. */
+		for (i = 0; i < ARRAY_SIZE(mtkfb_arm2_buf_compat); i++)
+			disphal_config_m4u_table(mtkfb_arm2_buf_pa[i], mtkfb_arm2_buf_size[i]);
 	}
 
 	DISP_FB("fb_pa_base: 0x%x, fb_va_base: 0x%x\n",
