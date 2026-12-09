@@ -114,6 +114,8 @@ Autres modes (ligne de commande, non testés) :
    (`boot-recovery` en tête) écrit dans `MISC` puis `fastboot reboot`.
 4. S'il démarre : `adb shell cat /proc/version` (`dokt@librehu`), `adb shell dmesg`, `adb logcat`. Couper la
    panique pour travailler : `echo 0 > /sys/module/ac8227l_bringup/parameters/panic_secs`.
+   Prendre `dmesg` et `logcat` tout de suite : une avalanche de messages (fautes M4U, essai r51) peut écraser le
+   début de `/proc/last_kmsg` avant le redémarrage.
 5. S'il plante ou se bloque : l'unité repart sur le stock ; journal du noyau testé dans `/proc/last_kmsg` (ou
    `/sys/fs/pstore/console-ramoops*`), à prendre avant tout autre redémarrage.
 6. Une image `recovery_test` d'avant ces outils ne les a pas : boucle possible, sortie par FASTBOOT +

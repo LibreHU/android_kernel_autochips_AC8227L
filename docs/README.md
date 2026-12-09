@@ -3,7 +3,8 @@
 Documentation du noyau de travail des autoradios à **Autochips AC8227L** (dérivé du MediaTek MT8127 : 4 × Cortex-A7,
 ARMv7 32 bits, GPU Mali-450 MP4). Le stock tourne sous Android 8.1 avec un noyau ALPS **3.18.79** à device tree.
 
-**État : ne démarre pas encore sur une unité. Ne pas flasher.**
+**État : mise au point.** Essayé seulement en `recovery_test` (`BOOTIMG` stock intact) sur une JCAC10003 : depuis le
+09/12/2026, Android démarre (adb) et l'écran s'allume, pas encore utilisable ([STATUS.md](STATUS.md)). Ne pas flasher dans `BOOTIMG`.
 
 | Document | Contenu |
 |---|---|

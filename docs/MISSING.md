@@ -22,7 +22,7 @@ Référence : noyau stock Jancar **V1.1.80R6** (AC8227L, PCB JAC10003, ALPS 3.18
 | Stockage (eMMC, SD) | 1 | 5 | 4 | 11 |
 | USB (usb20, usb21, hub, stockage, UVC, CarPlay) | 12 | 250 | 11 | 32 |
 | Tactile | 38 | 1019 | 1 | 9 |
-| GPU Mali-450 | 5 | 35 | 0 | 0 |
+| GPU Mali-450 : **porté le 09/12/2026** (colle `platform/mt8127`, voir plus bas) | 5 | 35 | 0 | 0 |
 | JPEG | 3 | 45 | 0 | 0 |
 | Caméra (ISP, capteurs, objectifs) | 1 | 2 | 33 | 102 |
 | Son | 4 | 56 | 3 | 11 |
@@ -41,6 +41,11 @@ Désassemblé le 06/12/2026 : `vmlinux` stock (code + DWARF), `lk.img` et ODMDTB
 3. Le noyau stock garde l'écran du LK : `mtkfb` choisit le pilote `cpt_1024_lvds`, ne refait pas l'init, et prend
    les deux alimentations : `reg-lvds` (LDO `vio28`, 2,8 V, dans `mtkfb_probe`) et `reg-lcm` (LDO `vgp1`, 3,3 V,
    dans `lcm_probe`).
+4. Le LK ne passe pas `atag,videolfb` : `mtkfb` prend le framebuffer dans le nœud `reserved-memory`
+   `atc-framebuffer` (`0x92100000`, 36 Mio sur JCAC10003), l'utilise par `__va()` (zone dans la mémoire du noyau)
+   et mappe 1:1 dans le M4U ce framebuffer et les 4 tampons ARM2 (`atc-wchdi-disp`, `atc-arm2-backcar-ui`,
+   `atc-arm2-backcar-frame`, `atc-arm2-mdp-out`) : l'OVL peut encore lire le tampon de l'interface de recul laissé
+   par le LK / l'ARM2.
 
 ### Pilote d'écran stock `cpt_1024_lvds` (reconstruit)
 Même base que notre `cpt_clap070wp03xg_lvds` (même découpage en deux fichiers, même `lcm_power_gpio`, même
@@ -75,6 +80,8 @@ Même base que notre `cpt_clap070wp03xg_lvds` (même découpage en deux fichiers
 | 5 | horloges d'affichage | une horloge DISP qu'aucun pilote ne prend est coupée à la fin du démarrage (`clk_disable_unused`) | **fait** (06/12/2026) : `clk_ignore_unused` dans la ligne de commande des images de la CI ; à retirer quand chaque horloge aura son pilote |
 | 6 | options `ATC_*` de `ac8227l_defconfig` (`ATC_METAZONE`, `ATC_BACKCAR`, `ATC_CONTROL_LVDS_SUPP`…) | sans effet : aucune n'existe dans notre arbre | **fait** (07/12/2026) : `drivers/misc/autochips/Kconfig` ; restent sans effet `ATC_AOSP_ENHANCEMENT` et `ATC_CONTROL_LVDS_SUPP` |
 | 7 | `DPI_ConfigLVDS` / `DPI_LVDS_Enable` : `LVDSTX_ANA_CTL2` = `0x00c10fb3` (MT8127) ; pas de mode JEIDA | le stock écrit `0x00c10fbf` ; en JEIDA (`lvds_ve_je_mode` = 1), il écrit `0x492492` dans `LVDS_R_SEL`, `G_SEL`, `B_SEL` | **fait** (06/12/2026) : comme le stock |
+| 8 | `mtkfb` attend `atag,videolfb` (absent) | probe -12, pas de `/dev/graphics/fb0`, écran noir (essai r49) | **fait** (09/12/2026, `095b1bc80`) : nœud `atc-framebuffer` et `__va()` comme le stock |
+| 9 | tampons ARM2 pas mappés dans le M4U | fautes M4U `DISP_OVL_0` en boucle puis reset watchdog (essai r51) | **fait** (09/12/2026, `27431b1f6`) : `disphal_config_m4u_table` comme le stock, à essayer |
 
 Inconnu : ce que fait le LK quand l'ODMDTBO ne s'applique pas (il démarre peut-être sans). Les autres écarts de
 config avec le stock sont listés dans [STATUS.md](STATUS.md) (GPU, codec vidéo, USB 1.1…).
@@ -219,6 +226,13 @@ Portés le 07/12/2026 depuis l'AC8257 (tableau gardé comme référence au commi
 | `drivers/input/touchscreen/mediatek/hyn_driver_release_mtk/hyn_chips/hyn_cst226se.c` | 15 | non |
 
 ### GPU Mali-450
+
+Porté le 09/12/2026 : colle `platform/mt8127/` reprise du noyau 3.18 GPL de la BQ Aquaris M10 (même chemin
+`mali_r8p0-00dev0`), comparée au `platform/ac8227l` stock désassemblé (mêmes fonctions, chaînes et `mali_gpu_data`) ;
+écarts du stock reportés (compatibles `ac8227l-mfg` / `ac8227l-scpsys`, GPU allumé à la fin de `mali_pmm_init`,
+suspend / reprise du domaine MFG chaînés, attente de `mtk_mfg_is_ready()` dans `mali_probe`, `late_initcall`).
+GED avec un `mt_gpufreq.h` bouchon (1 niveau : le stock n'a pas de pilote gpufreq). `mtk_mali_kernel.c` était
+déjà dans l'arbre. Le tableau ci-dessous date d'avant le portage.
 
 | Fichier stock | Fonctions | AC8257 4.9 |
 |---|---:|---|

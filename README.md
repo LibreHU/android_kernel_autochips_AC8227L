@@ -4,8 +4,10 @@ Kernel work for car head units built on the **Autochips AC8227L**, a derivative 
 MediaTek MT8127 (4× Cortex-A7, 32-bit ARMv7, Mali-450 MP4 "Utgard" GPU). Stock units run
 Android 8.1 on a MediaTek ALPS **3.18.79** kernel with a device tree.
 
-**Status: starting point.** `main` holds a MediaTek ALPS 3.18.79 tree with the MT8127
-platform code added. It does not boot on an AC8227L unit yet. Do not flash it.
+**Status: bring-up.** `main` holds a MediaTek ALPS 3.18.79 tree with the MT8127 platform code added. Tested on a
+JCAC10003 unit with the `recovery_test` image only (stock `BOOTIMG` untouched): since 09/12/2026 it boots
+Android (adb works) and lights the panel, but it is not usable yet. Test log and fixes:
+[docs/STATUS.md](docs/STATUS.md). Do not flash it to `BOOTIMG`.
 
 ## What is on `main`
 
@@ -55,7 +57,8 @@ firmware analysis (boot.img, mounts, device tree), MCU protocol, porting plan fr
   the CI publishes `Module.symvers` to check their symbol CRCs against each build ([docs/AUDIT.md](docs/AUDIT.md)).
 - Stock command-line keys not handled yet: `usb0=` / `usb1=` DVR mode, `usbo=` / `usb1=` port speed, `cpu_config=`
   ([docs/STOCK.md](docs/STOCK.md)).
-- Mali-450 MT8127 platform glue is not checked yet.
+- Mali-450 GPU: MT8127 platform glue from the BQ Aquaris M10 3.18 kernel (GPL), checked against the stock binary,
+  not confirmed on a unit yet.
 
 ## Build
 

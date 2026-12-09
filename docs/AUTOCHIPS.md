@@ -98,6 +98,11 @@ Le preloader tire donc la carte du DT de notre boot.img. Les micrologiciels ARM2
 | `arm2_mdp_out` (`atc-arm2-mdp-out`) | `0x95000000`, 4 Mio | `0x94c00000` | `0x94a00000` |
 | `arm2_backcar_frame` (`atc-arm2-backcar-frame`) | `0x95400000`, 2 Mio | `0x95000000` | `0x94e00000` |
 
+Affichage (09/12/2026, comme le stock) : `mtkfb` lit `atc-framebuffer` (base et taille du framebuffer) puis mappe
+1:1 dans le M4U les tampons `atc-wchdi-disp`, `atc-arm2-backcar-ui`, `atc-arm2-backcar-frame` et
+`atc-arm2-mdp-out` (`disphal_config_m4u_table`). Sans ce mappage, l'OVL lit le tampon de l'interface de recul
+laissé par le LK / l'ARM2 et les fautes M4U finissent par un reset du watchdog ([STATUS.md](STATUS.md), essai r51).
+
 Les deux micrologiciels ARM2 utilisent `0x92100000` (framebuffer) et `0x95000000`. L'ancienne carte du dépôt
 laissait `0x95000000`–`0x95600000` hors réserve.
 
