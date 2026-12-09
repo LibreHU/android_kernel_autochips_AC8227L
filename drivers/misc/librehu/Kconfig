@@ -26,4 +26,14 @@ config AC8227L_BRINGUP_PANIC_SECS
 	depends on AC8227L_BRINGUP
 	default 150
 
+config AC8227L_EARLY_PSTORE_CONSOLE
+	bool "Early kernel log in the pstore console zone (bring-up)"
+	depends on PSTORE_RAM && PSTORE_CONSOLE && PSTORE_PMSG && ARM
+	default y
+	help
+	  Copies the kernel log into the pstore console zone from setup_arch() on (after
+	  paging_init()), so that a test kernel dying before the MTK RAM console and ramoops register
+	  still leaves its log in /sys/fs/pstore/console-ramoops* of the next boot. Inactive unless
+	  "ac8227l_bringup.enable=1" is on the command line.
+
 endmenu

@@ -57,6 +57,8 @@
 #include <asm/memblock.h>
 #include <asm/virt.h>
 
+#include <linux/ac8227l_early_pstore_console.h>
+
 #include "atags.h"
 
 
@@ -968,6 +970,7 @@ void __init setup_arch(char **cmdline_p)
 
 	sanity_check_meminfo();
 	paging_init(mdesc);
+	ac8227l_early_pstore_console_init();
 	request_standard_resources(mdesc);
 
 	if (mdesc->restart)

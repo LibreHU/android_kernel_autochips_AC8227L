@@ -91,6 +91,7 @@ l'ajoute à `recovery_test_ac8227l.img` seulement (avec `initcall_debug ignore_l
 - Redémarrages demandés par Android changés en panique (Android qui se relance en recovery après des plantages
   relancerait le noyau de test). L'extinction n'est pas touchée.
 - `CONFIG_DEBUG_BUGVERBOSE=y` : fichier et ligne des `BUG()`.
+- Console pstore précoce : voir plus bas.
 
 Réglages en marche (root), `/sys/module/ac8227l_bringup/parameters/` : `panic_secs` (écrire N = panique dans N s,
 0 = désarmée), `time_left`, `intercept_reboot` (0 = redémarrages normaux, pour `adb reboot bootloader`), et en
@@ -118,6 +119,16 @@ Autres modes (ligne de commande, non testés) :
 6. Une image `recovery_test` d'avant ces outils ne les a pas : boucle possible, sortie par FASTBOOT +
    `misc-zero.img` (+ `METAZONE` sauvegardée si le compteur a dépassé 4).
 
-Non fait : console pstore précoce (l'AC8257 copie le journal dès `setup_arch`) : ici la console RAM MediaTek
-s'enregistre à `console_initcall`, assez tôt pour presque tout ; un plantage dans `setup_arch` ne laisse rien.
+### Console pstore précoce (`drivers/misc/librehu/early_pstore_console.c`, `CONFIG_AC8227L_EARLY_PSTORE_CONSOLE`)
+Même interrupteur (`ac8227l_bringup.enable=1`, lu ici comme paramètre précoce). Copie le journal du noyau dans la
+zone console de ramoops dès `setup_arch()`, juste après `paging_init()` : un noyau qui meurt avant la console RAM
+MediaTek (`console_initcall`) et ramoops (`postcore_initcall`) laisse quand même son journal, lisible au démarrage
+stock suivant dans `/sys/fs/pstore/console-ramoops*`. Zone `cprz` du ramoops MediaTek : `0x83F10000` + 175 blocs de
+4 Kio = `0x83FBF000`, 64 Kio, format `persistent_ram` sans ECC ; même configuration pstore que le noyau stock. La
+zone est dans `reserved-memory` sans `no-map` (DT) : elle est dans la projection linéaire après `paging_init()`.
+Chaque écriture est nettoyée jusqu'à la DRAM (le reset du chien de garde garde la DRAM, pas les caches). Le contenu
+laissé par le démarrage précédent est gardé ; la ligne `==== ac8227l early pstore console ====` marque le début du
+démarrage testé. ramoops arrête cette console avant de reprendre la zone.
+Reste sans journal en RAM : un plantage avant `paging_init()` (zone pas encore projetée) ; console série `ttyMT3`
+921600 seulement.
 
