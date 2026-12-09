@@ -362,6 +362,14 @@ static int mt6397_probe(struct platform_device *pdev)
 
 	mt6397->irq = platform_get_irq(pdev, 0);
 
+	/*
+	 * AC8227L boards (JCAC10003): the PMIC is an MT6350 (chip ID 0x1050 or 0x2050),
+	 * register-compatible with the MT6323. The stock 21R7 kernel maps both IDs to the
+	 * MT6323 case (same interrupt registers, same 6 cells); without this the probe fails.
+	 */
+	if (id == 0x1050 || id == 0x2050)
+		id = MT6323_CID_CODE;
+
 	switch (id & 0xff) {
 	case MT6323_CID_CODE:
 		mt6397->int_con[0] = MT6323_INT_CON0;
