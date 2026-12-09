@@ -578,7 +578,7 @@
 		};
 		uart0: uart0@11002000 {
 			cell-index = <0>;
-			compatible = "mediatek,mt8127-uart";
+			compatible = "mediatek,ac8227l-uart", "mediatek,mt8127-uart";
 			reg = <0 0x11002000 0 0x1000>, /* UART base */
 				  <0 0x11000380 0 0x1000>, /* DMA Tx base */
 				  <0 0x11000400 0 0x80>; /* DMA Rx base */
@@ -609,7 +609,7 @@
 
 		uart1: uart1@11003000 {
 			cell-index = <1>;
-			compatible = "mediatek,mt8127-uart";
+			compatible = "mediatek,ac8227l-uart", "mediatek,mt8127-uart";
 			reg = <0 0x11003000 0 0x1000>, /* UART base */
 				  <0 0x11000480 0 0x80>, /* DMA Tx base */
 				  <0 0x11000500 0 0x80>; /* DMA Rx base */
@@ -640,7 +640,7 @@
 
 		uart2: uart2@11004000 {
 			cell-index = <2>;
-			compatible = "mediatek,mt8127-uart";
+			compatible = "mediatek,ac8227l-uart", "mediatek,mt8127-uart";
 			reg = <0 0x11004000 0 0x1000>, /* UART base */
 				  <0 0x11000580 0 0x80>, /* DMA Tx base */
 				  <0 0x11000600 0 0x80>; /* DMA Rx base */
@@ -670,7 +670,7 @@
 
 		uart3: uart3@11005000 {
 			cell-index = <3>;
-			compatible = "mediatek,mt8127-uart";
+			compatible = "mediatek,ac8227l-uart", "mediatek,mt8127-uart";
 			reg = <0 0x11005000 0 0x1000>, /* UART base */
 				  <0 0x11000680 0 0x80>, /* DMA Tx base */
 				  <0 0x11000700 0 0x80>; /* DMA Rx base */

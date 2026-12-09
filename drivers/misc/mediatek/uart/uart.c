@@ -2781,6 +2781,8 @@ static const struct of_device_id apuart_of_ids[] = {
 	{.compatible = "mediatek,mt6797-uart",},
 	{.compatible = "mediatek,mt8163-uart",},
 	{.compatible = "mediatek,mtk-uart",},
+	{.compatible = "mediatek,ac8227l-uart",},	/* stock JCAC10003 DT (uart0..3, cell-index) */
+	{.compatible = "mediatek,mt8127-uart",},
 	{}
 };
 #endif
