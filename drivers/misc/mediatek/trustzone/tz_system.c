@@ -31,7 +31,13 @@
 
 #include <linux/trusty/trusty_ipc.h>
 
-#ifdef CONFIG_ARM64
+/*
+ * AC8227L (MT8127 base, ARM32): the secure monitor only takes the SMC calling convention
+ * (function ID 0x32000008 in r0, as the stock 21R7 kernel does). The legacy call (session
+ * handle in r0) is ignored and comes back with r0 untouched: KREE_InitTZ() then returns
+ * MTEE_SESSION_HANDLE_SYSTEM (0xFFFF1234) and mtee_probe() hits BUG() at 0.27 s.
+ */
+#if defined(CONFIG_ARM64) || defined(CONFIG_ARCH_MT8127)
 #define ARM_SMC_CALLING_CONVENTION
 #endif
 
@@ -227,51 +233,41 @@ static u32 tz_service_call(u32 handle, u32 op, u32 arg1, unsigned long arg2)
 
 	return x3;
 #else
+	/*
+	 * ARM32, same registers as the stock AC8227L kernel (tz_service_call in its vmlinux):
+	 * r0 = function ID, r1 = handle, r2 = op, r3 = arg1, r4 = arg2, r5 = REE service buffer.
+	 * The TEE answers r1 != 0 when it needs a REE service: command in r2; we call it again
+	 * with r0 = function ID and r1 = the service result. Final result in r3.
+	 */
 	u32 param[REE_SERVICE_BUFFER_SIZE / sizeof(u32)];
 
-	register u32 r0 asm("x0") = SMC_MTEE_SERVICE_CALL;
-	register u32 r1 asm("x1") = handle;
-	register u32 r2 asm("x2") = op;
-	register u32 r3 asm("x3") = arg1;
-	register u32 r4 asm("x4") = arg2;
-	register u32 r5 asm("x5") = (unsigned long)param;
+	register u32 r0 asm("r0") = SMC_MTEE_SERVICE_CALL;
+	register u32 r1 asm("r1") = handle;
+	register u32 r2 asm("r2") = op;
+	register u32 r3 asm("r3") = arg1;
+	register u32 r4 asm("r4") = arg2;
+	register u32 r5 asm("r5") = (unsigned long)param;
 
 	asm volatile (".arch_extension sec\n"
-		      __asmeq("%0", "r0")
-		      __asmeq("%1", "r1")
-		      __asmeq("%2", "r2")
-		      __asmeq("%3", "r0")
-		      __asmeq("%4", "r1")
-		      __asmeq("%5", "r2")
-		      __asmeq("%6", "r3")
-		      __asmeq("%7", "r4")
-		      __asmeq("%8", "r5")
 		      "smc    #0\n" :
-		      "=r"(r0), "=r"(r1), "=r"(r2) :
-		      "r"(r0), "r"(r1), "r"(r2), "r"(r3), "r"(r4), "r"(r5) :
+		      "+r"(r0), "+r"(r1), "+r"(r2), "+r"(r3) :
+		      "r"(r4), "r"(r5) :
 		      "memory");
 
-	while (r1 != 0) {
-		/* Need REE service */
-		/* r0 is the command, parameter in param buffer */
-		r1 = tz_ree_service(r0, (u8 *) param);
+	while (r1 != 0 && r0 != SMC_UNK) {
+		/* Need REE service: command in r2, parameter in param buffer */
+		r1 = tz_ree_service(r2, (u8 *) param);
 
 		/* Work complete. Going Back to TZ again */
-		r0 = 0x32003000;
+		r0 = SMC_MTEE_SERVICE_CALL;
 		asm volatile (".arch_extension sec\n"
-			      __asmeq("%0", "r0")
-			      __asmeq("%1", "r1")
-			      __asmeq("%2", "r2")
-			      __asmeq("%3", "r0")
-			      __asmeq("%4", "r1")
-			      __asmeq("%5", "r5")
 			      "smc    #0\n" :
-			      "=r"(r0), "=r"(r1), "=r"(r2) :
-			      "r"(r0), "r"(r1), "r"(r5) :
+			      "+r"(r0), "+r"(r1), "+r"(r2), "+r"(r3) :
+			      "r"(r5) :
 			      "memory");
 	}
 
-	return r2;
+	return r3;
 #endif
 
 }

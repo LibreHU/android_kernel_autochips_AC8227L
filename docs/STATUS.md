@@ -1,6 +1,6 @@
 # État du noyau `main`
 
-Rien n'est testé sur une unité. Ce tableau suit la compilation.
+Premier essai sur une unité le 09/12/2026 (voir la dernière ligne). Ce tableau suit la compilation.
 
 | Étape | État |
 |---|---|
@@ -20,7 +20,7 @@ Rien n'est testé sur une unité. Ce tableau suit la compilation.
 | CRC des modules stock Wi-Fi / BT / GPS / FM (08/12/2026) : `BLK_DEV_BSG` et `DEBUG_BUGVERBOSE` coupés, champs Autochips de `super_block` et des structures MMC | r36 : 212 écarts sur 573 symboles ; r37-7edec276a : 1 ; **r39-721f73c60 : 0** ([AUDIT.md](AUDIT.md)). Nœud DT `consys` : nom stock `mediatek,ac8227l-consys` ajouté (seul nom que cherche `wmt_drv.ko`), CI à suivre |
 | Tactile (08/12/2026) : GT928 Jancar (GT911 de l'unité, calibration `gt9xx_props`), FocalTech, nouvelle tentative à l'allumage, compatible `mediatek,ac8227l-touch` | CI verte `r39-721f73c60`, pas essayé ([TOUCH.md](TOUCH.md)) |
 | Plage de rétroéclairage Jancar (08/12/2026) : reconstruite du noyau stock. MetaZone `0x101D7` = `0x51525354` (marque), `0x101D8` = haut, `0x101D9` = bas (0 à 255) ; toute luminosité passe par `bas + valeur × (haut − bas) / 255`. Attributs `min_brightness` / `max_brightness` (pourcentage, écrits depuis `jac_settings.json` par le recovery et les réglages usine : `haut = 255 − min × 2,55`, `bas = 255 − max × 2,55`). Sans marque : 0 à 202 comme le stock (`drivers/leds/`) | compilé en local, CI à suivre |
-| Démarrage sur une unité | pas essayé |
+| Démarrage sur une unité | 09/12/2026, JCAC10003 (image en `RECOVERY`) : panique à 0,27 s, `BUG()` de `mtee_probe` (`KREE_InitTZ()` renvoie `0xFFFF1234`). Cause : appel au TEE en convention ancienne (handle dans `r0`), ignoré par le moniteur sécurisé, qui ne prend que le SMCCC (`r0 = 0x32000008`, comme le noyau stock 21R7 : `tz_service_call` de son `vmlinux`). Corrigé dans `tz_system.c` (même registres que le stock, compilé et comparé au désassemblage du stock), CI à suivre, à retester |
 
 ## Avant un premier essai
 - **Écran et montage** (ajoutés le 06/12/2026, pas essayés) : pilote d'écran `cpt_1024_lvds` reconstruit du stock
