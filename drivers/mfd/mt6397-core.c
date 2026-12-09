@@ -417,7 +417,9 @@ static int mt6397_probe(struct platform_device *pdev)
 
 fail_irq:
 	if (ret) {
-		irq_domain_remove(mt6397->irq_domain);
+		/* No IRQ domain yet on an unknown chip ID or a failed read: nothing to remove */
+		if (mt6397->irq_domain)
+			irq_domain_remove(mt6397->irq_domain);
 		dev_err(&pdev->dev, "failed to add child devices: %d\n", ret);
 	}
 
@@ -448,7 +450,21 @@ static struct platform_driver mt6397_driver = {
 	.id_table = mt6397_id,
 };
 
-module_platform_driver(mt6397_driver);
+/*
+ * AC8227L: registered at arch_initcall like the stock 21R7 kernel (__initcall_mt6397_driver_init3),
+ * right after the PMIC wrapper (postcore), so the MT6323 is probed before the drivers that use it.
+ */
+static int __init mt6397_driver_init(void)
+{
+	return platform_driver_register(&mt6397_driver);
+}
+arch_initcall(mt6397_driver_init);
+
+static void __exit mt6397_driver_exit(void)
+{
+	platform_driver_unregister(&mt6397_driver);
+}
+module_exit(mt6397_driver_exit);
 
 MODULE_AUTHOR("Flora Fu, MediaTek");
 MODULE_DESCRIPTION("Driver for MediaTek MT6397 PMIC");
