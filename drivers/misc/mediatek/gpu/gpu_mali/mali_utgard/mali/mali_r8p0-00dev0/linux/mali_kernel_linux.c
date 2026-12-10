@@ -157,6 +157,15 @@ static u32 mali_cpu_clock_last_value[8] = {0,};
 
 /* Export symbols from common code: mali_user_settings.c */
 #include "mali_user_settings_db.h"
+#include <linux/delay.h>
+
+/*
+ * LibreHU (JCAC10003 bring-up): marker, then a pause so that the CPU that writes the console (about
+ * 0.6 ms per line on the ram console and pstore) prints it before the next step; r52 to r54 lost every
+ * message after the second mali_probe() on a full hang.
+ */
+#define LHU_MARK(fmt, ...) do { pr_info("LHU: " fmt "\n", ##__VA_ARGS__); msleep(20); } while (0)
+
 EXPORT_SYMBOL(mali_set_user_setting);
 EXPORT_SYMBOL(mali_get_user_setting);
 
@@ -529,7 +538,9 @@ static int mali_probe(struct platform_device *pdev)
 
 #ifdef CONFIG_MALI_DT
 	/* If we use DT to initialize our DDK, we have to prepare somethings. */
+	LHU_MARK("mali_probe: platform device init");
 	err = mali_platform_device_init(mali_platform_device);
+	LHU_MARK("mali_probe: platform device init returned %d", err);
 	if (0 != err) {
 		MALI_PRINT_ERROR(("mali_probe(): Failed to initialize platform device."));
 		mali_platform_device = NULL;
@@ -594,7 +605,9 @@ static int mali_probe(struct platform_device *pdev)
 
 	if (_MALI_OSK_ERR_OK == _mali_osk_wq_init()) {
 		/* Initialize the Mali GPU HW specified by pdev */
+		LHU_MARK("mali_probe: initialize subsystems");
 		if (_MALI_OSK_ERR_OK == mali_initialize_subsystems()) {
+			LHU_MARK("mali_probe: subsystems up");
 			/* Register a misc device (so we are accessible from user space) */
 			err = mali_miscdevice_register(pdev);
 			if (0 == err) {

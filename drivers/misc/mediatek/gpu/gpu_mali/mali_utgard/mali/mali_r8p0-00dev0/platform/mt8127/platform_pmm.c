@@ -45,6 +45,14 @@
 #include <linux/pm_runtime.h>
 #include <linux/platform_device.h>
 #include <linux/pm_domain.h>
+#include <linux/delay.h>
+
+/*
+ * LibreHU (JCAC10003 bring-up): marker, then a pause so that the CPU that writes the console (about
+ * 0.6 ms per line on the ram console and pstore) prints it before the next step; r52 to r54 lost every
+ * message after the second mali_probe() on a full hang.
+ */
+#define LHU_MARK(fmt, ...) do { pr_info("LHU: " fmt "\n", ##__VA_ARGS__); msleep(20); } while (0)
 #include <linux/of_irq.h>
 #include "mt-plat/mt_smi.h"
 #include <linux/proc_fs.h>
@@ -216,6 +224,8 @@ static int mfg_enable_gpu(void)
 	if (mfg_start == NULL)
 		return ret;
 	first = false;
+	if (verbose)
+		LHU_MARK("mfg_enable_gpu: DISP runtime get");
 	ret = pm_runtime_get_sync(&mfg_dev->dev);
 	if (ret < 0) {
 		/*
@@ -224,9 +234,11 @@ static int mfg_enable_gpu(void)
 		*/
 		pr_warn("MFG %s #%d get DISP[%d]\n", __func__, __LINE__, ret);
 	}
+	if (verbose)
+		LHU_MARK("mfg_enable_gpu: larb0 clock on");
 	ret = mtk_smi_larb_clock_on(0, false);
 	if (verbose)
-		pr_info("MFG enable: DISP rpm and larb0 on (%d)\n", ret);
+		LHU_MARK("mfg_enable_gpu: DISP rpm and larb0 on (%d)", ret);
 
 	if (!mfg_power_is_on(verbose)) {
 		int pwr = pm_genpd_name_poweron("mfg");
@@ -238,6 +250,8 @@ static int mfg_enable_gpu(void)
 		}
 	}
 
+	if (verbose)
+		LHU_MARK("mfg_enable_gpu: MFG domain on, opening the GPU clock gate");
 	i = 10;
 	DEBUG_MFG_STAT;
 	do {
@@ -313,6 +327,7 @@ int mali_mfgsys_init(struct platform_device *device)
 
 	mfg_base.g3d_base = mfg_start;
 
+	LHU_MARK("mali_mfgsys_init: clocks");
 	mfg_base.mm_smi = devm_clk_get(&device->dev, "mm_smi");
 	if (IS_ERR(mfg_base.mm_smi)) {
 		err = PTR_ERR(mfg_base.mm_smi);
@@ -364,10 +379,12 @@ int mali_mfgsys_init(struct platform_device *device)
 		}
 	}
 
+	LHU_MARK("mali_mfgsys_init: mfg_sel prepare_enable");
 	clk_prepare_enable(mfg_base.mfg_sel);
-	pr_info("MFG mfg_sel on, switching to %s\n", __clk_get_name(mfg_base.mfg_pll));
+	LHU_MARK("mali_mfgsys_init: mfg_sel on, switching to %s", __clk_get_name(mfg_base.mfg_pll));
 
 	err = clk_set_parent(mfg_base.mfg_sel, mfg_base.mfg_pll);
+	LHU_MARK("mali_mfgsys_init: clk_set_parent done (%d)", err);
 	if (err != 0) {
 		dev_err(&device->dev, "failed to clk_set_parent\n");
 		goto err_iounmap_reg_base;
@@ -390,6 +407,7 @@ int mali_mfgsys_init(struct platform_device *device)
 		goto err_iounmap_reg_base;
 	}
 
+	LHU_MARK("mali_mfgsys_init: vdd_g3d enable");
 	err = regulator_enable(mfg_base.vdd_g3d);
 	if (err != 0) {
 		dev_err(&device->dev, "failed to enable regulator vdd_g3d\n");
@@ -451,6 +469,7 @@ int mali_pmm_init(struct platform_device *device)
 	u32 idx = 0;
 
 	MALI_DEBUG_PRINT(1, ("%s\n", __func__));
+	LHU_MARK("mali_pmm_init: devinfo");
 	idx = get_devinfo_with_index(3);
 	if (idx & MFG_SPD_MASK)
 		_need_univpll = 1;
@@ -479,12 +498,15 @@ int mali_pmm_init(struct platform_device *device)
 		atomic_set((atomic_t *) &bPoweroff, 1);
 	}
 #else
+	LHU_MARK("mali_pmm_init: mfgsys init");
 	err = mali_mfgsys_init(device);
 	if (err)
 		return err;
 	atomic_set((atomic_t *) &bPoweroff, 1);
 	/* Stock AC8227L kernel: power the GPU on here (commented out in the MT8127 BSP). */
+	LHU_MARK("mali_pmm_init: GPU power on");
 	mali_platform_power_mode_change(MALI_POWER_MODE_ON);
+	LHU_MARK("mali_pmm_init: GPU powered");
 #endif
 
 	return err;

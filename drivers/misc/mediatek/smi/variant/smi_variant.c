@@ -17,6 +17,7 @@
 #include <linux/kobject.h>
 #include <linux/uaccess.h>
 #include <linux/module.h>
+#include <linux/delay.h>
 #include <linux/platform_device.h>
 #include <linux/cdev.h>
 #include <linux/mm.h>
@@ -690,15 +691,20 @@ int smi_common_init(void)
 
 	/* LibreHU (JCAC10003 bring-up): trace each step, the unit hung around here in r51/r52. */
 	for (i = 0; i < smi_data->larb_nr; i++) {
-		int ret = mtk_smi_larb_clock_on(i, true);
+		int ret;
 
+		pr_info("[SMI] init: larb%d on\n", i);
+		msleep(20);
+		ret = mtk_smi_larb_clock_on(i, true);
 		pr_info("[SMI] init: larb%d on (%d)\n", i, ret);
+		msleep(20);
 	}
 
 	/* apply init setting after kernel boot */
 	smi_data->smi_priv->init_setting(smi_data, &is_default_value_saved,
 			default_val_smi_l1arb, smi_data->larb_nr);
 	pr_info("[SMI] init: settings applied\n");
+	msleep(20);
 
 
 	fglarbcallback = true;
