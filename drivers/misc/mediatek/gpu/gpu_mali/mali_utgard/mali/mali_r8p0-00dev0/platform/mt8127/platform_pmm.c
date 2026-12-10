@@ -36,6 +36,7 @@
 #include <linux/module.h>
 #include <linux/clk.h>
 #include <linux/clk-private.h>
+#include <linux/clk-provider.h>
 #include <linux/pm_runtime.h>
 #include <linux/of.h>
 #include <linux/of_address.h>
@@ -292,6 +293,7 @@ struct _mfg_base {
 	struct clk *mm_smi;
 	struct clk *mfg_pll;
 	struct clk *mfg_sel;
+	struct clk *boot_parent;	/* LibreHU: mfg_sel parent left by the boot loader, kept on */
 	struct regulator *vdd_g3d;
 };
 
@@ -338,7 +340,32 @@ int mali_mfgsys_init(struct platform_device *device)
 		dev_err(&device->dev, "devm_clk_get mfg_sel failed\n");
 		goto err_iounmap_reg_base;
 	}
+	/*
+	 * LibreHU (JCAC10003 bring-up, r52/r53 hang right here): log the parent the boot loader left on
+	 * mfg_sel and keep it running. clk_set_parent() drops the references it took on the old parent;
+	 * when no other driver holds that branch, its PLL is powered down while the hardware may still
+	 * run on it.
+	 */
+	{
+		struct clk *old = clk_get_parent(mfg_base.mfg_sel);
+		struct clk *c = old;
+		int depth = 0;
+
+		while (!IS_ERR_OR_NULL(c) && depth++ < 6) {
+			pr_info("MFG mfg_sel %s %s: prepare %u, enable %u, rate %lu\n",
+				c == old ? "parent" : "  above", __clk_get_name(c),
+				__clk_get_prepare_count(c), __clk_get_enable_count(c),
+				__clk_get_rate(c));
+			c = __clk_get_parent(c);
+		}
+		if (!IS_ERR_OR_NULL(old) && old != mfg_base.mfg_pll && !clk_prepare_enable(old)) {
+			mfg_base.boot_parent = old;
+			pr_info("MFG keeping the boot parent %s on\n", __clk_get_name(old));
+		}
+	}
+
 	clk_prepare_enable(mfg_base.mfg_sel);
+	pr_info("MFG mfg_sel on, switching to %s\n", __clk_get_name(mfg_base.mfg_pll));
 
 	err = clk_set_parent(mfg_base.mfg_sel, mfg_base.mfg_pll);
 	if (err != 0) {

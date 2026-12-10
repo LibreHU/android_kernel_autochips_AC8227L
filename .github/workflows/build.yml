@@ -113,8 +113,10 @@ jobs:
           python3 tools/ac8227l/mkbootimg.py "$K" $ST/boot_ramdisk_$RD.cpio.gz dist/boot_ac8227l.img --size 16777216 --cmdline "$CMD" --cmdline-append "$EXTRA"
           # recovery partition, for testing: same kernel and ramdisk, plus the bring-up tools of
           # drivers/misc/librehu/ac8227l_bringup.c (clears the LK recovery requests so that a crash ends with a
-          # normal boot on the stock kernel, timed panic, restarts turned into a panic) and a verbose log
-          TEST="${TEST_CMDLINE:-ac8227l_bringup.enable=1 initcall_debug ignore_loglevel log_buf_len=2M}"
+          # normal boot on the stock kernel, timed panic, restarts turned into a panic) and a verbose log; the console
+          # stays off the UART (librehu_mute_uart_console, drivers/misc/mediatek/uart/uart.c) so that the ram console
+          # keeps the last messages of every CPU on a hang
+          TEST="${TEST_CMDLINE:-ac8227l_bringup.enable=1 initcall_debug ignore_loglevel log_buf_len=2M librehu_mute_uart_console}"
           python3 tools/ac8227l/mkbootimg.py "$K" $ST/boot_ramdisk_$RD.cpio.gz dist/recovery_test_ac8227l.img --size 16777216 --cmdline "$CMD" --cmdline-append "$EXTRA $TEST"
           echo "recovery_test cmdline append: $EXTRA $TEST" >> dist/BUILD_INFO.txt
           # recovery partition: this kernel + the stock recovery ramdisk (stock recovery UI)

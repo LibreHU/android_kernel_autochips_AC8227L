@@ -952,6 +952,21 @@ EXPORT_SYMBOL(mtk_uart_freeze_enable);
 static unsigned long mtk_console_retry_at;
 static bool mtk_console_stall_logged;
 
+/*
+ * LibreHU bring-up: "librehu_mute_uart_console" on the command line keeps the console off the UART
+ * (ram console and pstore only). A UART line costs about 1 ms at 921600 bit/s with the interrupts
+ * off, so the CPU that holds the console lags behind the others; on a bus hang the last messages
+ * of the other CPUs were lost (r52, r53).
+ */
+static bool mtk_console_muted;
+
+static int __init mtk_console_mute_setup(char *str)
+{
+	mtk_console_muted = true;
+	return 1;
+}
+__setup("librehu_mute_uart_console", mtk_console_mute_setup);
+
 static void mtk_uart_console_stall(struct mtk_uart *uart)
 {
 	unsigned long base = uart->base;
@@ -995,6 +1010,8 @@ static void mtk_uart_console_write(struct console *co, const char *s, unsigned i
 	if (co->index >= UART_NR || !(co->flags & CON_ENABLED) || !atomic_read(&mtk_uart_sysobj.console_enable))
 		return;
 
+	if (mtk_console_muted)
+		return;
 	if (mtk_console_retry_at && time_before(jiffies, mtk_console_retry_at))
 		return;
 	retried = mtk_console_retry_at != 0;
