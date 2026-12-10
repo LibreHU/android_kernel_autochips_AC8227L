@@ -43,6 +43,7 @@
 #include <linux/init.h>
 #include <linux/pm_runtime.h>
 #include <linux/platform_device.h>
+#include <linux/pm_domain.h>
 #include <linux/of_irq.h>
 #include "mt-plat/mt_smi.h"
 #include <linux/proc_fs.h>
@@ -130,7 +131,7 @@ static int mfg_device_probe(struct platform_device *pdev)
 		node = of_find_matching_node(NULL, scp_ids);
 		if (node)
 			scp_start = of_iomap(node, 0);
-		pr_info("MFG scp_start is mapped %p\n", scp_ids);
+		pr_info("MFG scp_start is mapped %p\n", scp_start);
 	}
 	pr_info("MFG device probed\n");
 	return 0;
@@ -179,13 +180,41 @@ do {\
 	pr_debug("MFG %s #%d CON: 0x%x\n", __func__, __LINE__, con);	\
 } while (0)
 
+/*
+ * LibreHU: the MFG registers sit in the MFG power domain. mali_pmm_init() clears the GPU clock gate
+ * before the Mali runtime PM powers that domain (stock kernel too), so it relies on the boot loader
+ * leaving the domain on. Read the SPM status first (always-on block): an access to a powered-off
+ * block hangs the bus.
+ */
+#define LHU_SPM_PWR_STATUS	0x060c
+#define LHU_SPM_PWR_STATUS_2ND	0x0610
+#define LHU_DIS_PWR_STA		BIT(3)
+#define LHU_MFG_PWR_STA		BIT(4)
+
+static bool mfg_power_is_on(bool verbose)
+{
+	u32 s1, s2;
+
+	if (scp_start == NULL)
+		return true;
+	s1 = readl(scp_start + LHU_SPM_PWR_STATUS);
+	s2 = readl(scp_start + LHU_SPM_PWR_STATUS_2ND);
+	if (verbose)
+		pr_info("MFG SPM_PWR_STATUS 0x%x/0x%x (disp %d, mfg %d)\n", s1, s2,
+			!!(s1 & s2 & LHU_DIS_PWR_STA), !!(s1 & s2 & LHU_MFG_PWR_STA));
+	return (s1 & LHU_MFG_PWR_STA) && (s2 & LHU_MFG_PWR_STA);
+}
+
 static int mfg_enable_gpu(void)
 {
 	int ret = -1, i = 10;
 	u32 con;
+	static bool first = true;
+	bool verbose = first;
 
 	if (mfg_start == NULL)
 		return ret;
+	first = false;
 	ret = pm_runtime_get_sync(&mfg_dev->dev);
 	if (ret < 0) {
 		/*
@@ -195,6 +224,18 @@ static int mfg_enable_gpu(void)
 		pr_warn("MFG %s #%d get DISP[%d]\n", __func__, __LINE__, ret);
 	}
 	ret = mtk_smi_larb_clock_on(0, false);
+	if (verbose)
+		pr_info("MFG enable: DISP rpm and larb0 on (%d)\n", ret);
+
+	if (!mfg_power_is_on(verbose)) {
+		int pwr = pm_genpd_name_poweron("mfg");
+
+		pr_warn("MFG power domain is off, genpd power on: %d\n", pwr);
+		if (!mfg_power_is_on(true)) {
+			pr_err("MFG power domain still off, GPU clock gate left alone\n");
+			return -EIO;
+		}
+	}
 
 	i = 10;
 	DEBUG_MFG_STAT;
@@ -207,6 +248,8 @@ static int mfg_enable_gpu(void)
 			pr_warn("MFG MFG_CG_CON[0x%x]", con);
 	} while (i--);
 	DEBUG_MFG_STAT;
+	if (verbose)
+		pr_info("MFG enable: GPU clock gate open (CG_CON 0x%x)\n", con);
 
 	return ret;
 }
@@ -216,9 +259,11 @@ static void mfg_disable_gpu(void)
 	if (mfg_start == NULL)
 		return;
 
-	DEBUG_MFG_STAT;
-	MFG_WRITE32(0x1, MFG_CG_SET);
-	DEBUG_MFG_STAT;
+	if (mfg_power_is_on(false)) {
+		DEBUG_MFG_STAT;
+		MFG_WRITE32(0x1, MFG_CG_SET);
+		DEBUG_MFG_STAT;
+	}
 	mtk_smi_larb_clock_off(0, false);
 	pm_runtime_mark_last_busy(&mfg_dev->dev);
 	pm_runtime_put_autosuspend(&mfg_dev->dev);

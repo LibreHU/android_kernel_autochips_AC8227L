@@ -60,6 +60,8 @@
 #endif
 
 #include "include/mtk_uart_internal.h"
+#include <linux/clk-provider.h>
+#include <linux/jiffies.h>
 
 #define TTY_FLIP_ARG(a)  ((a)->port)
 
@@ -941,6 +943,41 @@ EXPORT_SYMBOL(mtk_uart_freeze_enable);
 /*---------------------------------------------------------------------------*/
 #ifdef CONFIG_MTK_SERIAL_CONSOLE
 /*---------------------------------------------------------------------------*/
+/*
+ * LibreHU (JCAC10003 bring-up): when the console UART stops sending (THRE never set), every
+ * message costs CONSOLE_RETRY register reads with the interrupts off, and a burst of messages then
+ * starves the CPU that holds the console (tests r51 and r52). After a timeout, skip the UART for a
+ * second and log once the line status and the state of the UART clock chain (ram console only).
+ */
+static unsigned long mtk_console_retry_at;
+static bool mtk_console_stall_logged;
+
+static void mtk_uart_console_stall(struct mtk_uart *uart)
+{
+	unsigned long base = uart->base;
+	u32 lsr = UART_READ32(UART_LSR);
+
+	mtk_console_retry_at = jiffies + HZ;
+	if (mtk_console_stall_logged)
+		return;
+	mtk_console_stall_logged = true;
+	printk_deferred(KERN_ERR "[UART] console ttyMT%d stopped sending: LSR=0x%x timeouts=%d\n",
+			uart->nport, lsr, uart->timeout_count);
+#if !defined(CONFIG_MTK_LEGACY)
+	{
+		struct clk *c = uart->setting ? uart->setting->clk_uart_main : NULL;
+		int depth = 0;
+
+		while (!IS_ERR_OR_NULL(c) && depth++ < 8) {
+			printk_deferred(KERN_ERR "[UART]   clk %s: hw_on=%d enable_count=%u\n",
+					__clk_get_name(c), __clk_is_enabled(c),
+					__clk_get_enable_count(c));
+			c = __clk_get_parent(c);
+		}
+	}
+#endif
+}
+
 static void mtk_uart_console_write(struct console *co, const char *s, unsigned int count)
 {
 	/* Notice:
@@ -952,9 +989,15 @@ static void mtk_uart_console_write(struct console *co, const char *s, unsigned i
 	struct mtk_uart *uart;
 	u32 cnt = 0;
 	unsigned long flags;
+	bool retried;
+	static bool recovery_logged;
 
 	if (co->index >= UART_NR || !(co->flags & CON_ENABLED) || !atomic_read(&mtk_uart_sysobj.console_enable))
 		return;
+
+	if (mtk_console_retry_at && time_before(jiffies, mtk_console_retry_at))
+		return;
+	retried = mtk_console_retry_at != 0;
 
 	uart = &mtk_uarts[co->index];
 	for (i = 0; i < (int)count; i++) {
@@ -963,6 +1006,7 @@ static void mtk_uart_console_write(struct console *co, const char *s, unsigned i
 			barrier();
 			if (cnt++ >= CONSOLE_RETRY) {
 				uart->timeout_count++;
+				mtk_uart_console_stall(uart);
 				return;
 			}
 		}
@@ -978,6 +1022,7 @@ static void mtk_uart_console_write(struct console *co, const char *s, unsigned i
 				barrier();
 				if (cnt++ >= CONSOLE_RETRY) {
 					uart->timeout_count++;
+					mtk_uart_console_stall(uart);
 					return;
 				}
 			}
@@ -986,6 +1031,13 @@ static void mtk_uart_console_write(struct console *co, const char *s, unsigned i
 			spin_lock_irqsave(&mtk_console_lock, flags);
 			mtk_uart_write_byte(uart, '\r');
 			spin_unlock_irqrestore(&mtk_console_lock, flags);
+		}
+	}
+	if (retried) {
+		mtk_console_retry_at = 0;
+		if (!recovery_logged) {
+			recovery_logged = true;
+			printk_deferred(KERN_ERR "[UART] console ttyMT%d sends again\n", uart->nport);
 		}
 	}
 }

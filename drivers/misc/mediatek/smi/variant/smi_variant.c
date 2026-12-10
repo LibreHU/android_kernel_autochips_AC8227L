@@ -688,18 +688,24 @@ int smi_common_init(void)
 			SMIERR("pLarbRegBackUp kmalloc fail %d\n", i);
 	}
 
-	for (i = 0; i < smi_data->larb_nr; i++)
-		mtk_smi_larb_clock_on(i, true);
+	/* LibreHU (JCAC10003 bring-up): trace each step, the unit hung around here in r51/r52. */
+	for (i = 0; i < smi_data->larb_nr; i++) {
+		int ret = mtk_smi_larb_clock_on(i, true);
+
+		pr_info("[SMI] init: larb%d on (%d)\n", i, ret);
+	}
 
 	/* apply init setting after kernel boot */
 	smi_data->smi_priv->init_setting(smi_data, &is_default_value_saved,
 			default_val_smi_l1arb, smi_data->larb_nr);
+	pr_info("[SMI] init: settings applied\n");
 
 
 	fglarbcallback = true;
 
 	for (i = smi_data->larb_nr; i >= 0; i--)
 		mtk_smi_larb_clock_off(i, true);
+	pr_info("[SMI] init: larbs released\n");
 
 	return 0;
 }
