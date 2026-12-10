@@ -1115,3 +1115,22 @@
 	drvvbus_gpio = <&pio 38 0>;
 	status = "okay";
 };
+
+/*
+ * AC8227L stock JCAC10003 exposes two Mali-450 PP cores (PP0 and PP1).
+ * Do not declare PP2/PP3: the stock kernel has no corresponding IRQs.
+ * Keep IRQPP, the shared PP broadcast interrupt.
+ */
+&mali {
+	interrupts = <GIC_SPI 170 IRQ_TYPE_LEVEL_LOW>,
+		     <GIC_SPI 171 IRQ_TYPE_LEVEL_LOW>,
+		     <GIC_SPI 172 IRQ_TYPE_LEVEL_LOW>,
+		     <GIC_SPI 173 IRQ_TYPE_LEVEL_LOW>,
+		     <GIC_SPI 174 IRQ_TYPE_LEVEL_LOW>,
+		     <GIC_SPI 175 IRQ_TYPE_LEVEL_LOW>,
+		     <GIC_SPI 180 IRQ_TYPE_LEVEL_LOW>;
+	interrupt-names = "IRQGP", "IRQGPMMU",
+			  "IRQPP0", "IRQPPMMU0",
+			  "IRQPP1", "IRQPPMMU1",
+			  "IRQPP";
+};
