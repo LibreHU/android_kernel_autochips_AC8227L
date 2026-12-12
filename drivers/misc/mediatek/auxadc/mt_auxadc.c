@@ -1518,6 +1518,125 @@ static ssize_t store_AUXADC_channel(struct device *dev, struct device_attribute 
 
 static DEVICE_ATTR(AUXADC_read_channel, 0664, show_AUXADC_chanel, store_AUXADC_channel);
 
+/*
+ * LibreHU: board id of the Jancar AC8227L boards (JCAC10003 and others), as Jancar's stock kernel 3.18.79+ shows it in
+ * /sys/devices/virtual/mtk-adc-cali/mtk-adc-cali/jancar_board_id; the Jancar apps show it and pick their settings from
+ * it. Two resistor dividers on AUXADC channels 14 and 15 code the board; their raw readings (12 bit) are matched to
+ * this table within +-0x88, first match wins; "00_NULL" when no entry matches, "NULL" when a channel cannot be read,
+ * without a newline. All as the stock kernel does: show_jancar_board_id and its table JancarBoardid (129 boards and
+ * the "00_NULL" entry), disassembled from the vmlinux of firmware V1.1.80R6 (12/12/2026). The AC8257 (UJC201) kernel
+ * has the same node with channels 2 and 3 and another table.
+ *
+ * jancar_aux, as the stock: write an AUXADC channel number, read "<data[0]>.<data[1]>" of that channel (the stock
+ * reads it for the AUX input). The channel is checked here (0 to ADC_CHANNEL_MAX - 1), the stock does not check it.
+ * jancar_board_adc (LibreHU only, as in the AC8257 kernel): the two raw readings, for a board missing from the table.
+ */
+static const struct {
+	char name[8];
+	int ch14;
+	int ch15;
+} jancar_boards[] = {
+	{ "A0_____", 0, 0 },       { "A0_ASCN", 546, 546 },   { "A0_ASAN", 546, 1092 },  { "A0_ADCN", 546, 2730 },
+	{ "A0_ADAN", 546, 3276 },  { "A0_AQCN", 546, 1638 },  { "A0_AQAN", 546, 2184 },  { "B0_ASCN", 1092, 546 },
+	{ "B0_ASAN", 1092, 2730 }, { "B0_ADCN", 1092, 1638 }, { "B0_ADAN", 1092, 2184 }, { "B0_AQCN", 1092, 273 },
+	{ "B0_AQAN", 1092, 819 },  { "B0_BSCN", 1092, 1092 }, { "B0_BSAN", 1092, 3276 }, { "B0_BDCN", 1092, 3822 },
+	{ "B0_BDAN", 1092, 4095 }, { "B0_BQCN", 1092, 1365 }, { "B0_BQAN", 1092, 1911 }, { "B0_CDCN", 1092, 2457 },
+	{ "B0_CDAN", 1092, 3003 }, { "B1_ASCN", 1638, 546 },  { "B1_ASAN", 1638, 1092 }, { "B1_ADCN", 1638, 1638 },
+	{ "B1_ADAN", 1638, 2184 }, { "B1_AQCN", 1638, 3549 }, { "B1_AQAN", 546, 4095 },  { "B1_BSCN", 1638, 2730 },
+	{ "B1_BSAN", 1638, 3276 }, { "B1_BDCN", 1638, 3822 }, { "B1_BDAN", 1638, 4095 }, { "B1_CSCN", 1638, 273 },
+	{ "B1_CSAN", 1638, 819 },  { "B1_CDCN", 1638, 1365 }, { "B1_CDAN", 1638, 1911 }, { "B1_CQCN", 1638, 2457 },
+	{ "B1_CQAN", 1638, 3003 }, { "B2_ASCN", 2184, 546 },  { "B2_ASAN", 2184, 1092 }, { "B2_ADCN", 2184, 1638 },
+	{ "B2_ADAN", 2184, 2184 }, { "B2_AQCN", 2184, 3003 }, { "B2_AQAN", 2184, 3549 }, { "B2_BSCN", 2184, 2730 },
+	{ "B2_BSAN", 2184, 3276 }, { "B2_BDCN", 2184, 3822 }, { "B2_BDAN", 2184, 4095 }, { "B2_CSCN", 2184, 273 },
+	{ "B2_CSAN", 2184, 819 },  { "B2_CDCN", 2184, 1365 }, { "B2_CDAN", 2184, 1911 }, { "B2_CQCN", 273, 0 },
+	{ "B2_CQAN", 819, 0 },     { "B4_ADCN", 546, 0 },     { "B4_ADAN", 1092, 0 },    { "B4_AQCN", 1638, 0 },
+	{ "B4_AQAN", 2184, 0 },    { "B4_CDCN", 2730, 0 },    { "B4_CDAN", 3276, 0 },    { "B4_CQCN", 3822, 0 },
+	{ "B4_CQAN", 4095, 0 },    { "C0_ASCN", 2730, 546 },  { "C0_ASAN", 2730, 1092 }, { "C0_ADCN", 2730, 1638 },
+	{ "C0_ADAN", 2730, 2184 }, { "C0_AQCN", 2730, 273 },  { "C0_AQAN", 2730, 819 },  { "C0_BSCN", 2730, 2730 },
+	{ "C0_BSAN", 2730, 3276 }, { "C0_BDCN", 2730, 3822 }, { "C0_BDAN", 2730, 4095 }, { "C0_BQCN", 2730, 1365 },
+	{ "C0_BQAN", 2730, 1911 }, { "C1_AQCN", 2457, 546 },  { "C1_AQAN", 2457, 1092 }, { "C1_ADCN", 2457, 1638 },
+	{ "C1_ADAN", 2457, 2184 }, { "C1_CQCN", 2457, 2730 }, { "C1_CQAN", 2457, 3276 }, { "C1_CDCN", 2457, 3822 },
+	{ "C1_CDAN", 2457, 4095 }, { "C2_AQCN", 3003, 546 },  { "C2_AQAN", 3003, 1092 }, { "C2_ADCN", 3003, 1638 },
+	{ "C2_ADAN", 3003, 2184 }, { "C2_CQCN", 3003, 2730 }, { "C2_CQAN", 3003, 3276 }, { "C2_CDCN", 3003, 3822 },
+	{ "C2_CDAN", 3003, 4095 }, { "D0_CDCN", 3276, 273 },  { "D0_CDAN", 3276, 546 },  { "D0_CDCT", 3276, 819 },
+	{ "D0_CDAT", 3276, 1092 }, { "30_CDCN", 3549, 273 },  { "30_CDAN", 3549, 546 },  { "30_CDCW", 3549, 819 },
+	{ "30_CDAW", 3549, 1092 }, { "D1_DDCN", 273, 273 },   { "D1_DDAN", 273, 546 },   { "D1_DDCT", 273, 819 },
+	{ "D1_DDAT", 273, 1092 },  { "D1_CDCW", 273, 1365 },  { "D1_CDAW", 273, 1638 },  { "D1_CDCV", 1911, 3003 },
+	{ "D1_CDAV", 2457, 3003 }, { "D1_DDCW", 273, 1911 },  { "D1_DDAW", 273, 2184 },  { "E0_DDCN", 1365, 273 },
+	{ "E0_DDAN", 1365, 546 },  { "E0_DDCT", 1365, 819 },  { "E0_DDAT", 1365, 1092 }, { "E0_EDCN", 1365, 1365 },
+	{ "E0_EDAN", 1365, 1638 }, { "E0_EDCT", 1365, 1911 }, { "E0_EDAT", 1365, 2184 }, { "E0_FDCN", 1365, 2457 },
+	{ "E0_FDAN", 1365, 2730 }, { "E0_FDCT", 1365, 3003 }, { "E0_FDAT", 1365, 3276 }, { "M1_CDAN", 819, 4095 },
+	{ "M2_CDAN", 1911, 4095 }, { "M3_CDAN", 273, 4095 },  { "M5_CDAW", 1365, 4095 }, { "M4_CDAN", 3549, 2457 },
+	{ "32_CDCN", 3549, 1365 }, { "32_CDAN", 3549, 1638 }, { "32_CDCV", 3549, 2184 }, { "32_CDAV", 3549, 3003 },
+	{ "G0_ADCU", 819, 1365 },
+};
+
+#define JANCAR_BOARD_ADC_TOL 0x88
+
+static int jancar_aux_channel;
+
+static int jancar_board_adc(int *ch14, int *ch15)
+{
+	int data[4] = { 0 };
+
+	*ch14 = 0;
+	*ch15 = 0;
+	if (IMM_GetOneChannelValue(14, data, ch14) < 0 || IMM_GetOneChannelValue(15, data, ch15) < 0)
+		return -1;
+	return 0;
+}
+
+static ssize_t show_jancar_board_id(struct device *dev, struct device_attribute *attr, char *buf)
+{
+	const char *name = "NULL";
+	int ch14, ch15, i;
+
+	if (jancar_board_adc(&ch14, &ch15) == 0) {
+		name = "00_NULL";
+		for (i = 0; i < ARRAY_SIZE(jancar_boards); i++) {
+			if (abs(ch14 - jancar_boards[i].ch14) < JANCAR_BOARD_ADC_TOL &&
+			    abs(ch15 - jancar_boards[i].ch15) < JANCAR_BOARD_ADC_TOL) {
+				name = jancar_boards[i].name;
+				break;
+			}
+		}
+	}
+	return sprintf(buf, "%s", name);
+}
+
+static ssize_t show_jancar_board_adc(struct device *dev, struct device_attribute *attr, char *buf)
+{
+	int ch14, ch15;
+
+	if (jancar_board_adc(&ch14, &ch15) < 0)
+		return sprintf(buf, "error\n");
+	return sprintf(buf, "%d %d\n", ch14, ch15);
+}
+
+static ssize_t show_jancar_aux(struct device *dev, struct device_attribute *attr, char *buf)
+{
+	int data[4] = { 0 };
+	int raw = 0;
+
+	if (IMM_GetOneChannelValue(jancar_aux_channel, data, &raw) < 0)
+		return sprintf(buf, "NULL");
+	return sprintf(buf, "%d.%d\n", data[0], data[1]);
+}
+
+static ssize_t store_jancar_aux(struct device *dev, struct device_attribute *attr, const char *buf,
+				size_t size)
+{
+	int ch;
+
+	if (kstrtoint(buf, 10, &ch) == 0 && ch >= 0 && ch < ADC_CHANNEL_MAX)
+		jancar_aux_channel = ch;
+	return size;
+}
+
+static DEVICE_ATTR(jancar_board_id, 0444, show_jancar_board_id, NULL);
+static DEVICE_ATTR(jancar_board_adc, 0444, show_jancar_board_adc, NULL);
+static DEVICE_ATTR(jancar_aux, 0664, show_jancar_aux, store_jancar_aux);
+
 static int mt_auxadc_create_device_attr(struct device *dev)
 {
 	int ret = 0;
@@ -1526,6 +1645,15 @@ static int mt_auxadc_create_device_attr(struct device *dev)
 	if (ret != 0)
 		goto exit;
 	ret = device_create_file(dev, &dev_attr_AUXADC_read_channel);
+	if (ret != 0)
+		goto exit;
+	ret = device_create_file(dev, &dev_attr_jancar_board_id);
+	if (ret != 0)
+		goto exit;
+	ret = device_create_file(dev, &dev_attr_jancar_board_adc);
+	if (ret != 0)
+		goto exit;
+	ret = device_create_file(dev, &dev_attr_jancar_aux);
 	if (ret != 0)
 		goto exit;
 #if ADC_CHANNEL_MAX > 0

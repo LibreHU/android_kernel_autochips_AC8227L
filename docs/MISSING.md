@@ -321,7 +321,7 @@ Colonne « dans AC8257 » : fonctions manquantes chez nous qu'on trouve dans le 
 | `drivers/misc/mediatek/base/power/mt8127/mt_cpufreq.c` | 43 / 45 | `is_cpufreq_disabled_by_ptpod`, `mt_cpufreq_cur_vproc` | pas de fichier |
 | `drivers/misc/mediatek/base/power/mt8127/mt_sleep.c` | 10 / 13 | `enter_suspend_status_to_MCU`, `resume_set_gpio_default`, `set_gpio_default_suspend` | pas de fichier |
 | `drivers/misc/mediatek/base/power/mt8127/mt_ptp.c` | 49 / 51 | `_mt_ptp_aee_init`, `create_procfs` | pas de fichier |
-| `drivers/misc/mediatek/auxadc/mt_auxadc.c` | 100 / 105 | `get_jancar_board_id`, `show_jancar_aux`, `show_jancar_board_id`, `store_jancar_aux`, `store_jancar_board_id` | pas de fichier |
+| `drivers/misc/mediatek/auxadc/mt_auxadc.c` | 100 / 105 | `get_jancar_board_id`, `show_jancar_aux`, `show_jancar_board_id`, `store_jancar_aux`, `store_jancar_board_id` | **fait le 12/12/2026** : `jancar_board_id` (canaux 14 / 15, table stock de 129 cartes), `jancar_aux`, plus `jancar_board_adc` (valeurs brutes) |
 | `drivers/misc/mediatek/pwm/mt_pwm.c` | 44 / 45 | `pwm_led_display_ctrl` | pas de fichier |
 | `drivers/misc/mediatek/mem/mtk_meminfo.c` | 7 / 8 | `vmap_reserved_mem` | `vmap_reserved_mem` |
 | `drivers/misc/mediatek/emi_bwl/mt8127/emi_bwl.c` | 9 / 10 | `emi_bwl_probe` | pas de fichier |
