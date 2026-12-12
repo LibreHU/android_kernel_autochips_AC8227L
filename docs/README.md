@@ -4,10 +4,13 @@ Documentation du noyau de travail des autoradios à **Autochips AC8227L** (déri
 ARMv7 32 bits, GPU Mali-450 MP4). Le stock tourne sous Android 8.1 avec un noyau ALPS **3.18.79** à device tree.
 
 **État : mise au point.** Essayé seulement en `recovery_test` (`BOOTIMG` stock intact) sur une JCAC10003 : depuis le
-09/12/2026, Android démarre (adb) et l'écran s'allume, pas encore utilisable ([STATUS.md](STATUS.md)). Ne pas flasher dans `BOOTIMG`.
+09/12/2026, Android démarre (adb) ; écran, tactile, luminosité (r56), MCU, Wi-Fi, Bluetooth (r58) fonctionnent,
+le reste est en cours ([STATUS.md](STATUS.md), [KERNEL.md](KERNEL.md)). Ne pas flasher dans `BOOTIMG`.
 
 | Document | Contenu |
 |---|---|
+| [KERNEL.md](KERNEL.md) | **référence complète** : matériel, démarrage, arbre, CI, configuration, device tree, chaque sous-système (source, interface, stock, état), interfaces créées, méthode d'essai, problèmes connus |
+| [HISTORY.md](HISTORY.md) | chaque commit (message complet, fichiers) et chaque build CI rN avec son résultat et l'essai sur l'unité |
 | [BUILD.md](BUILD.md) | compiler (CI, en local), chaîne de compilation, sorties |
 | [STATUS.md](STATUS.md) | ce qui compile, ce qui est désactivé ou remplacé par des stubs, prochaines étapes |
 | [TREE.md](TREE.md) | comment l'arbre est assemblé (obraxys + plateforme MT8127 d'Iscle), corrections déjà faites |

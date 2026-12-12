@@ -1,5 +1,7 @@
 # État du noyau `main`
 
+Vue complète par sous-système : [KERNEL.md](KERNEL.md) ; chaque commit et chaque build : [HISTORY.md](HISTORY.md).
+
 Premiers essais sur une unité le 09/12/2026 : voir [Essais sur l'unité JCAC10003](#essais-sur-lunité-jcac10003). Ce tableau suit la compilation.
 
 | Étape | État |
@@ -20,7 +22,7 @@ Premiers essais sur une unité le 09/12/2026 : voir [Essais sur l'unité JCAC100
 | CRC des modules stock Wi-Fi / BT / GPS / FM (08/12/2026) : `BLK_DEV_BSG` et `DEBUG_BUGVERBOSE` coupés, champs Autochips de `super_block` et des structures MMC | r36 : 212 écarts sur 573 symboles ; r37-7edec276a : 1 ; **r39-721f73c60 : 0** ([AUDIT.md](AUDIT.md)). Nœud DT `consys` : nom stock `mediatek,ac8227l-consys` ajouté (seul nom que cherche `wmt_drv.ko`), CI à suivre |
 | Tactile (08/12/2026) : GT928 Jancar (GT911 de l'unité, calibration `gt9xx_props`), FocalTech, nouvelle tentative à l'allumage, compatible `mediatek,ac8227l-touch` | CI verte `r39-721f73c60`, pas essayé ([TOUCH.md](TOUCH.md)) |
 | Plage de rétroéclairage Jancar (08/12/2026) : reconstruite du noyau stock. MetaZone `0x101D7` = `0x51525354` (marque), `0x101D8` = haut, `0x101D9` = bas (0 à 255) ; toute luminosité passe par `bas + valeur × (haut − bas) / 255`. Attributs `min_brightness` / `max_brightness` (pourcentage, écrits depuis `jac_settings.json` par le recovery et les réglages usine : `haut = 255 − min × 2,55`, `bas = 255 − max × 2,55`). Sans marque : 0 à 202 comme le stock (`drivers/leds/`) | compilé en local, CI à suivre |
-| Démarrage sur une unité | 09/12/2026, JCAC10003 (image `recovery_test` en `RECOVERY`) : **Android démarre depuis r49** (adb, `uname` = notre build), **écran allumé depuis r51**, **tactile et luminosité depuis r56**, **MCU, Wi-Fi et BT depuis r58** ; détail et correctifs dans [Essais sur l'unité JCAC10003](#essais-sur-lunité-jcac10003) |
+| Démarrage sur une unité | 09/12/2026, JCAC10003 (image `recovery_test` en `RECOVERY`) : **Android démarre depuis r49** (adb, `uname` = notre build), **écran allumé depuis r51**, **tactile et luminosité depuis r56**, **MCU, Wi-Fi et BT depuis r58**, identifiant de carte depuis r60 ; r63 à essayer (DL2, BT CVSD, `gt9xx_disabletp`, sans faux clavier IR, MetaZone lue) ; détail et correctifs dans [Essais sur l'unité JCAC10003](#essais-sur-lunité-jcac10003) |
 
 ## Essais sur l'unité JCAC10003
 Méthode `recovery_test` ([BUILD.md](BUILD.md)) : l'image va dans `RECOVERY`, `BOOTIMG` reste stock. Chaque cause a
@@ -40,7 +42,9 @@ Méthode `recovery_test` ([BUILD.md](BUILD.md)) : l'image va dans `RECOVERY`, `B
 | r53 | même arrêt, même instant (3,036 s, 2e `mali_probe()`), aucun message `[UART]` : blocage total, pas un simple arrêt de l'UART | la console UART (~1 ms par ligne, IRQ coupées) met le CPU qui écrit la console en retard : les derniers messages de l'init Mali, sur un autre CPU, sont perdus au blocage. Le nœud `bring-up` stock (axi, mem, ddrphycfg, rtc, mm, dbgclk, uart0 gardés allumés) est déjà chez nous | console hors UART pour l'image de test (`librehu_mute_uart_console`), parent de `mfg_sel` laissé par le LK noté puis gardé allumé avant `clk_set_parent` (sinon son PLL peut être coupé) : `c2165aac4` (r54) |
 | r54 | même arrêt (3,037218, 2e `mali_probe()`) ; les lignes restent espacées d'environ 0,6 ms sans l'UART : c'est la ram console / pstore qui est lente, le CPU qui écrit la console reste en retard | table scpsys stock relue (offsets, SRAM, protection bus, horloges) : identique à la nôtre | repères `LHU:` suivis de 20 ms de pause à chaque étape de l'init Mali / MFG (`mali_probe`, `mali_pmm_init`, `mali_mfgsys_init`, `mfg_enable_gpu`) et de `smi_common_init` : chaque étape atteint la ram console avant la suivante (r55, à essayer) |
 | r56 (`82fc5e80d`) | **affichage, tactile, luminosité OK** ; pas de Wi-Fi, BT, GPS, FM, MCU ; scrcpy plante (`IllegalStateException` dans `MediaCodec.dequeueOutputBuffer`) | Mali limité à PP0 + PP1 (PP2 faisait l'assertion de r50) ; `DEBUG_BUGVERBOSE` remis par erreur le 08/12 : `module_layout` différent, les modules stock (`wmt_drv.ko`…) sont refusés ; UART du MCU (`ttyMT1`) en DMA VFIFO + contrôle de flux matériel alors que le stock n'en a sur aucun port ; pas de pilote `MTK_VIDEOCODEC_DRIVER` (`/dev/Vcodec`) | `4d134b479` (r57) : `DEBUG_BUGVERBOSE` coupé, 0 CRC différent du stock ; `35a5b82c0` (r58) : tous les ports UART sans DMA ni `hw_flow` ([MCU.md](MCU.md)) ; `4847e67e8` (r59) : pilote vidéo activé |
-| r58 (`35a5b82c0`, 12/12) | **MCU, Wi-Fi et BT OK** ; panique minutée à 150 s (voulue, `ac8227l_bringup`) | — | r59 (`4847e67e8`) à essayer : pilote vidéo (scrcpy, encodeur H.264 matériel) |
+| r58 (`35a5b82c0`, 12/12) | **MCU, Wi-Fi et BT OK** ; panique minutée à 150 s (voulue, `ac8227l_bringup`) | — | r59 (`4847e67e8`) : pilote vidéo (scrcpy, encodeur H.264 matériel) ; r60 (`f77a75bed`) : `jancar_board_id` / `jancar_aux` |
+| r60 (`f77a75bed`, 12/12) | fonctionne : `jancar_board_id` lu au démarrage (`thermal_manager`), encodeur vidéo matériel actif (`MtkOmxVencEncod`) ; **Android croit à un clavier physique** et cache le clavier virtuel ; MetaZone illisible | (1) `IR_MCE_KBD_DECODER` crée « MCE IR Keyboard/Mouse (gpio-rc-recv) », clavier alphabétique (`dumpsys input` : `KeyboardType 2`) ; (2) le pilote `metazone` venu de l'AC8257 ouvre `/dev/block/platform/bootdevice/by-name/metazone`, absent ici (« [MTZ] open … file error » × 16) ; le stock ouvre `/dev/block/platform/soc/11230000.mmc/by-name/METAZONE` | (1) décodeur coupé, comme l'AC8257 : `fbaddb01e` ; (2) chemin du stock : `fe5447a4a` ; avec les ajouts du 12/12 (BT CVSD, `gt9xx_disabletp`, DL2 : `fbaddb01e`, `ededd3883`, `2a6efc4bc`) |
+| r61, r62 (CI) | échecs de compilation | r61 : `struct time_buffer_info` absente de l'en-tête BT CVSD MT8127 ; r62 : `multiple definition of 'infra_base'` (en-tête BT CVSD contre `i2c-mtk.c`) | `aa69de5cb`, `412ced84d` : **r63 vert**, 0 CRC changé, `module_layout` `0xad738591`, à essayer |
 
 ## Avant un premier essai
 - **Écran et montage** (ajoutés le 06/12/2026, pas essayés) : pilote d'écran `cpt_1024_lvds` reconstruit du stock
@@ -84,7 +88,9 @@ essayés sur une unité, sauf la garde IDDIG et le nœud `adau1701` (banc de Reo
 - PR #7 fermée : même correctif déjà dans `main` (`25dd8ac`).
 
 `MTK_VIDEOCODEC_DRIVER` réactivé (r59) : sans `/dev/Vcodec`, l'encodeur H.264 matériel (OMX MTK) ne marche pas et
-scrcpy plante (`IllegalStateException` dans `MediaCodec.dequeueOutputBuffer`). À tester sur l'unité.
+scrcpy plante (`IllegalStateException` dans `MediaCodec.dequeueOutputBuffer`). Sous r60, l'encodeur tourne
+(`MtkOmxVencEncod` actif plusieurs minutes, un seul `EncHWLockEvent TimeOut` au premier verrou). `MTK_BTCVSD` activé
+(r63, `/dev/ebc`).
 
 ## Options coupées dans `ac8227l_defconfig` (le stock les a)
 | Option | Raison | À faire |
@@ -100,7 +106,7 @@ pilote `metazone`). Un vrai pilote les remplace dès qu'il est compilé.
 ## Manque encore (par rapport au stock)
 Parties stock des pilotes Autochips absentes de l'AC8257 (chemin de recul côté Linux d'`avin`, morceaux de `tvd`,
 `wch`, `di`, zone réservée de la metazone), TVE, chemin LVDS, libération des réserves après le recul, CMDQ
-([AUTOCHIPS.md](AUTOCHIPS.md)), `MTK_BTCVSD` (son Bluetooth CVSD), connectivité hors arbre. Protection d'écriture logicielle de l'eMMC (`sw_wp_en` en debugfs : le `msdc` stock refuse écritures et effacements
+([AUTOCHIPS.md](AUTOCHIPS.md)), connectivité hors arbre. Protection d'écriture logicielle de l'eMMC (`sw_wp_en` en debugfs : le `msdc` stock refuse écritures et effacements
 dans les partitions `RO` de sa table interne, LK / TEE / ARM2 / boot / recovery / ODMDTBO / vendor / system, quand le
 rc du vendor l'active dans `on fs`) : seul le champ de `struct mmc_host` existe chez nous (ABI), pas le contrôle ; notre
 noyau laisse donc tout écrire. Faits le 08/12/2026 :

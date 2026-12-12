@@ -6,7 +6,7 @@ Android 8.1 on a MediaTek ALPS **3.18.79** kernel with a device tree.
 
 **Status: bring-up.** `main` holds a MediaTek ALPS 3.18.79 tree with the MT8127 platform code added. Tested on a
 JCAC10003 unit with the `recovery_test` image only (stock `BOOTIMG` untouched): since 09/12/2026 it boots
-Android (adb works) and lights the panel, but it is not usable yet. Test log and fixes:
+Android; display, touch and backlight work since r56, MCU, Wi-Fi and Bluetooth since r58; not complete yet. Test log and fixes:
 [docs/STATUS.md](docs/STATUS.md). Do not flash it to `BOOTIMG`.
 
 ## What is on `main`
@@ -25,6 +25,9 @@ The previous base, the Amazon MT8127 kernel 3.10.96 with its CI, is kept on the 
 [`mt8127-3.10.96`](https://github.com/LibreHU/android_kernel_autochips_ac8227l/tree/mt8127-3.10.96).
 
 Details and the part-by-part comparison with the stock kernel: [LIBREHU.md](LIBREHU.md).
+
+Full reference (French), every subsystem with its source, interfaces, stock comparison and test state:
+[docs/KERNEL.md](docs/KERNEL.md); every commit and CI build: [docs/HISTORY.md](docs/HISTORY.md).
 
 Documentation (French): [docs/README.md](docs/README.md): build, status, how the tree was put together, stock
 firmware analysis (boot.img, mounts, device tree), MCU protocol, porting plan from the AC8257 tree.
