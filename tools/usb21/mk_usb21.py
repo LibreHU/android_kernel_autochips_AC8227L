@@ -58,4 +58,5 @@ edit('musb_core.c','''		/* stock AC8227L: "otg=host" on the command line forces 
 		dual_role_init(mtk_musb);
 #endif''','''		/* port 1 (stock usb21): host only */
 		musb_platform_set_mode(mtk_musb, MUSB_HOST);''')
+edit('musb_core.c','static int dual_role_init(struct musb *musb)','static int __maybe_unused dual_role_init(struct musb *musb)')
 print('ok')

@@ -2678,7 +2678,7 @@ static int otg_dual_role_prop_is_writeable(
 	return 1;
 }
 
-static int dual_role_init(struct musb *musb)
+static int __maybe_unused dual_role_init(struct musb *musb)
 {
 	struct dual_role_phy_desc *desc;
 	struct dual_role_phy_instance *dr;
