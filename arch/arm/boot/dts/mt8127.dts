@@ -862,7 +862,11 @@
 			num_eps = <16>;
 			dma_channels = <8>;
 			#iddig_gpio = <38 0>;	/* stock: disabled by the "#" (no IDDIG pin) */
-			drvvbus_gpio = <35 0>;
+			/*
+			 * VBUS enable of port 0. Stock JCAC10003: the ODM overlay replaces the base value
+			 * <0x23 0> (not a phandle, of_get_named_gpio() failed) by <&pio 45 0>.
+			 */
+			drvvbus_gpio = <&pio 45 0>;
 			clocks = <&pericfg CLK_PERI_USB0>,
 				 <&pericfg CLK_PERI_USB0_MCU>,
 				 <&pericfg CLK_PERI_USB_SLV>,
@@ -885,13 +889,15 @@
 			/* stock AC8227L DT: same clocks as usb0, 16 endpoints, 8 DMA channels */
 			num_eps = <16>;
 			dma_channels = <8>;
+			/* VBUS enable of port 1, stock JCAC10003 ODM overlay */
+			drvvbus_gpio = <&pio 38 0>;
 			clocks = <&pericfg CLK_PERI_USB0>,
 				 <&pericfg CLK_PERI_USB0_MCU>,
 				 <&pericfg CLK_PERI_USB_SLV>,
 				 <&pericfg CLK_PERI_USB1>,
 				 <&pericfg CLK_PERI_USB1_MCU>;
 			clock-names = "usb0_main","usb0_mcu","usb_slv","usb1_main","usb1_mcu";
-			status = "disabled";
+			status = "okay";	/* driver: drivers/misc/mediatek/usb21 (CONFIG_MTK_USB21) */
 		};
 
 		sound: sound@11220000 {

@@ -82,3 +82,11 @@ config USB_MTK_OTG_SWITCH
 	  User can switch to enable or disable by command.
 	  Say Y here if your want to use mechanism.
 	  If unsure, say N.
+
+config MTK_USB21
+	bool "AC8227L second USB port (stock usb21, host only)"
+	depends on USB_MTK_HDRC && ARCH_MT8127
+	default n
+	help
+	  Second MUSB controller of the AC8227L (0x11270000, DT "mediatek,mt8127-usb11"), as the
+	  stock "usb21" driver: a host-only copy of usb20 with its symbols renamed h_*.
