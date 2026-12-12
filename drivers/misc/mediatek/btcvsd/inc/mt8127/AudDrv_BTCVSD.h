@@ -98,6 +98,12 @@ typedef struct {
 
 CVSD_MEMBLOCK_T BT_CVSD_Mem;
 
+/* LibreHU: GET_BTCVSD_RX/TX_TIME_BUFFER_INFO ioctls of AudDrv_BTCVSD.c, same layout as the mt6580 / mt6570 headers */
+struct time_buffer_info {
+	unsigned long long uDataCountEquiTime;
+	unsigned long long uTimestampUS;
+};
+
 /* here is temp address for ioremap BT hardware register */
 void *BTSYS_PKV_BASE_ADDRESS = 0;
 void *BTSYS_SRAM_BANK2_BASE_ADDRESS = 0;
