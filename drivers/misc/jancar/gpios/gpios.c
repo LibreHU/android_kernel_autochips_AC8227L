@@ -27,6 +27,7 @@
 #include <linux/of.h>
 #include <linux/of_gpio.h>
 #include <linux/proc_fs.h>
+#include <linux/ratelimit.h>
 #include <linux/uaccess.h>
 
 #ifdef CONFIG_ATC_METAZONE
