@@ -149,7 +149,11 @@ static struct semaphore _rSema;
 #define Lock()		mutex_lock(&_Lock)
 #define Unlock()	mutex_unlock(&_Lock)
 
-#define MTZ_PARTITION  "/dev/block/platform/bootdevice/by-name/metazone"
+/*
+ * LibreHU AC8227L: the stock Jancar kernel (V1.1.80R6) opens /dev/block/platform/soc/11230000.mmc/by-name/METAZONE;
+ * the AC8257 path (bootdevice/by-name/metazone) does not exist here, so every MetaZone read failed (r60).
+ */
+#define MTZ_PARTITION  "/dev/block/platform/soc/11230000.mmc/by-name/METAZONE"
 
 Wflag p1 = {0,0};
 Wflag p2 = {0,0};
