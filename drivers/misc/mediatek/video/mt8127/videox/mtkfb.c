@@ -1971,6 +1971,8 @@ static char *_mtkfb_ioctl_spy(unsigned int cmd)
 		return "MTKFB_ERROR_INDEX_UPDATE_TIMEOUT_AEE";
 	case MTKFB_QUEUE_OVERLAY_CONFIG:
 		return "MTKFB_QUEUE_OVERLAY_CONFIG";
+	case MTKFB_GET_CHANGED_MODE:
+		return "MTKFB_GET_CHANGED_MODE";
 	default:
 		return "Invalid";
 	}
@@ -2012,6 +2014,12 @@ void mtkfb_clear_lcm(void)
 	else
 		msleep(400000/lcd_fps);
 }
+
+/*
+ * LibreHU: display path mode read by MTKFB_GET_CHANGED_MODE, as the stock changedMode. The stock changes it with
+ * the rear display path (rear_disp.c, displayPathSwitchMode), which this tree does not have yet: it stays 0.
+ */
+static unsigned char changedMode;
 
 int mtkfb_ioctl(struct fb_info *info, unsigned int cmd, unsigned long arg)
 {
@@ -2422,6 +2430,9 @@ int mtkfb_ioctl(struct fb_info *info, unsigned int cmd, unsigned long arg)
 		return 0;
 	case MTKFB_UNLOCK_FRONT_BUFFER:
 		return 0;
+	case MTKFB_GET_CHANGED_MODE:
+		/* as the stock: copy_to_user of the byte, -EFAULT on a bad pointer */
+		return copy_to_user(argp, &changedMode, sizeof(changedMode)) ? -EFAULT : 0;
 /* ////////////////////////////////////////////// */
 	default:
 		dev_err(fb_dev, "mtkfb_ioctl 0x%08x(%s) Not support",

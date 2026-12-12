@@ -100,6 +100,12 @@
 
 #define MTKFB_GET_MAX_DISPLAY_COUNT		       MTK_IOR(56, unsigned int)
 #define MTKFB_SET_FB_LAYER_SECURE              MTK_IOW(57, int)
+/*
+ * LibreHU: 0x80014fcc, polled by the stock composer@2.1 (several times a second). The stock Jancar mtkfb_ioctl
+ * (V1.1.80R6) answers it with the one-byte changedMode (display path switch of the rear display, commands
+ * 200-205); without it every call failed with "Not support" in the kernel log.
+ */
+#define MTKFB_GET_CHANGED_MODE                 MTK_IOR(204, unsigned char)
 /**
  * @}
  */
