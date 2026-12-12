@@ -5,14 +5,16 @@
 # ATC_ARM2_LOG default to y, ATC_AOSP_ENHANCEMENT and ATC_CONTROL_LVDS_SUPP have no Kconfig yet.
 # Panel: cpt_1024_lvds (1024x600, rebuilt from the stock driver).
 # Off until their MT8127 parts are in the tree (docs/STATUS.md): USB 1.1 host (USBFSH), CONN_MD,
-# camera sensors, video codec.
+# camera sensors.
+# Video codec on like the stock (/dev/Vcodec for the vendor OMX H.264 encoder and decoders; without it
+# MediaCodec fails, e.g. scrcpy: IllegalStateException in dequeueOutputBuffer).
 # CONFIG_MTK_USBFSH is not set
 # CONFIG_MTK_CONN_MD is not set
 # CONFIG_MTK_CONN_LTE_IDC_SUPPORT is not set
 # Mali-450 GPU + GED on like the stock (glue: gpu_mali/.../mali_r8p0-00dev0/platform/mt8127).
 CONFIG_MTK_GPU_SUPPORT=y
 CONFIG_MTK_IMGSENSOR=y
-# CONFIG_MTK_VIDEOCODEC_DRIVER is not set
+CONFIG_MTK_VIDEOCODEC_DRIVER=y
 CONFIG_MT8127_EFUSE_TYPE=0
 CONFIG_ADVISE_SYSCALLS=y
 CONFIG_AEABI=y

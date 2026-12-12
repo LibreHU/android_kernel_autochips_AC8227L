@@ -81,10 +81,12 @@ essayés sur une unité, sauf la garde IDDIG et le nœud `adau1701` (banc de Reo
   `depmod.sh` avertit si depmod manque (#2, ramené à un avertissement comme l'amont `914b087`).
 - PR #7 fermée : même correctif déjà dans `main` (`25dd8ac`).
 
+`MTK_VIDEOCODEC_DRIVER` réactivé (r59) : sans `/dev/Vcodec`, l'encodeur H.264 matériel (OMX MTK) ne marche pas et
+scrcpy plante (`IllegalStateException` dans `MediaCodec.dequeueOutputBuffer`). À tester sur l'unité.
+
 ## Options coupées dans `ac8227l_defconfig` (le stock les a)
 | Option | Raison | À faire |
 |---|---|---|
-| `MTK_VIDEOCODEC_DRIVER` | en-tête corrigé (PR #6, plus de `stdio.h`) ; pilote pas encore essayé | réactiver et compiler |
 | `MTK_USBFSH` | `musbfsh_core.h` absent | USB 1.1 (port 2) |
 | `MTK_CONN_MD`, `MTK_CONN_LTE_IDC_SUPPORT` | pas de modem sur un autoradio (le stock les a aussi coupés) | rien |
 
