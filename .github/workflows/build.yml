@@ -51,7 +51,8 @@ jobs:
       - name: Host packages
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends bc bison flex libssl-dev cpio device-tree-compiler
+          sudo apt-get install -y --no-install-recommends bc bison flex libssl-dev cpio device-tree-compiler \
+            clang lld python3-pil
 
       - name: Toolchain (AOSP GCC 4.9 ARM)
         run: |
@@ -121,6 +122,11 @@ jobs:
           echo "recovery_test cmdline append: $EXTRA $TEST" >> dist/BUILD_INFO.txt
           # recovery partition: this kernel + the stock recovery ramdisk (stock recovery UI)
           python3 tools/ac8227l/mkbootimg.py "$K" $ST/recovery_ramdisk_$RD.cpio.gz dist/recovery_ac8227l.img --size 16777216 --cmdline "$CMD" --cmdline-append "$EXTRA"
+          # boot partition with the boot menu (tools/ac8227l/bootmenu): this kernel + the stock Android ramdisk whose
+          # /init is the menu (TWRP / Android / Fastboot, Android after 3 s; the real init is kept as /init.stock)
+          sh tools/ac8227l/bootmenu/build.sh
+          python3 tools/ac8227l/bootmenu/ramdisk_bootmenu.py $ST/boot_ramdisk_$RD.cpio.gz tools/ac8227l/bootmenu/bootmenu "$RUNNER_TEMP/boot_ramdisk_bootmenu.cpio.gz"
+          python3 tools/ac8227l/mkbootimg.py "$K" "$RUNNER_TEMP/boot_ramdisk_bootmenu.cpio.gz" dist/boot_bootmenu_ac8227l.img --size 16777216 --cmdline "$CMD" --cmdline-append "$EXTRA"
           sha256sum dist/* | tee -a dist/BUILD_INFO.txt
 
       - uses: actions/upload-artifact@v4
@@ -148,6 +154,7 @@ jobs:
             echo "- \`boot_ac8227l.img\`: boot partition (16 MiB), this kernel + stock V1.1.21R7 Android ramdisk"
             echo "- \`recovery_test_ac8227l.img\`: the same kernel and ramdisk for the recovery partition, with the bring-up tools on (\`ac8227l_bringup.enable=1\`: a crash or a hang ends with a normal stock boot, log in \`/proc/last_kmsg\`; docs/BUILD.md)"
             echo "- \`recovery_ac8227l.img\`: recovery partition, this kernel + stock V1.1.21R7 recovery ramdisk"
+            echo "- \`boot_bootmenu_ac8227l.img\`: boot partition (16 MiB), this kernel + stock V1.1.21R7 Android ramdisk with the boot menu as /init (TWRP / Android / Fastboot, Android after 3 s; tools/ac8227l/bootmenu)"
             echo "- \`config\`, \`System.map\`, \`Module.symvers\`, \`build.log\`, \`BUILD_INFO.txt\`"
           } > notes.md
           git tag -f "$TAG" "$GITHUB_SHA"

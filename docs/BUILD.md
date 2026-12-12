@@ -50,10 +50,17 @@ ne coupe pas les horloges qu'aucun pilote ne prend (celles de l'écran allumé p
 | `boot_ac8227l.img` | ce noyau + ramdisk Android stock V1.1.21R7 | `BOOTIMG` (`fastboot flash bootimg` : le LK ne connaît pas `boot`) |
 | `recovery_test_ac8227l.img` | même noyau et même ramdisk, outils de mise au point actifs (ci-dessous) | `recovery` : un plantage finit par un démarrage normal sur le noyau stock |
 | `recovery_ac8227l.img` | ce noyau + ramdisk de recovery stock V1.1.21R7 | `recovery` |
+| `boot_bootmenu_ac8227l.img` | ce noyau + ramdisk Android stock V1.1.21R7 avec le menu de démarrage en `/init` (TWRP / Android / Fastboot, Android au bout de 3 s) | `BOOTIMG` |
 
 Ramdisks : `tools/ac8227l/stock/`, publiés avec l'accord du propriétaire du projet. La CI prend ceux de
 **V1.1.21R7** (unité JCAC10003 du propriétaire, `buildvariant=userdebug`) : le ramdisk V1.1.80R6 importe
-`/vendor/etc/init/init.jancar.rc`, absent du vendor V1.1.21R7 ([STOCK.md](STOCK.md)). Boot menu : à venir.
+`/vendor/etc/init/init.jancar.rc`, absent du vendor V1.1.21R7 ([STOCK.md](STOCK.md)).
+
+Boot menu : code dans [`tools/ac8227l/bootmenu`](../tools/ac8227l/bootmenu/README.md) (copie de `tools/bootmenu`
+de l'arbre device, branche `TWRP`). La CI le compile (clang + lld, ARM32 statique sans libc ; `gen_ui.py` avec
+Pillow), puis `ramdisk_bootmenu.py` renomme `/init` en `/init.stock` et met le menu en `/init` dans le ramdisk
+stock. TWRP = `boot-recovery` dans `MISC` (le LK démarre `RECOVERY`), Fastboot = `bootonce-bootloader` dans `MISC`
+(LK modifié seulement). Pas encore essayé avec ce noyau ; retour : `boot_ac8227l.img` ou le `boot.img` stock.
 
 `Module.symvers` est publié avec chaque build : il sert à vérifier que les modules stock de `/vendor/lib/modules`
 (Wi-Fi, Bluetooth, GPS, FM, compilés avec `MODVERSIONS`) acceptent notre noyau (CRC des symboles, [AUDIT.md](AUDIT.md)).
