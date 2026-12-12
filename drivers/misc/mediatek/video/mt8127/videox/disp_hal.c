@@ -5,6 +5,9 @@
 #include <linux/vmalloc.h>
 #include <linux/highmem.h>
 #include <linux/io.h>
+#include <linux/init.h>
+#include <linux/kernel.h>
+#include <linux/string.h>
 #include "disp_drv_platform.h"
 #include "lcm_drv.h"
 #include "disp_hal.h"
@@ -553,6 +556,30 @@ int disphal_prepare_suspend(void)
 	return 0;
 }
 
+/*
+ * As the stock AC8227L kernel: with several LCM drivers built in, the LK tells which one it used with
+ * "lcm_index=<n>" on the command line (no compare_id probing of the panel). -1 when it is missing.
+ */
+static int lcm_get_index(void)
+{
+	char buf[12] = { 0 };
+	const char *p = strstr(saved_command_line, "lcm_index=");
+	size_t n = 0;
+	long idx;
+
+	if (!p) {
+		pr_err("[DISP/ERROR]get lcm_index fail, saved_command_line=%s\n", saved_command_line);
+		return -1;
+	}
+	p += strlen("lcm_index=");
+	while (p[n] && p[n] != ' ' && n < sizeof(buf) - 1)
+		n++;
+	memcpy(buf, p, n);
+	if (kstrtol(buf, 10, &idx))
+		return -1;
+	return idx;
+}
+
 LCM_DRIVER *disphal_get_lcm_driver(const char *lcm_name, unsigned int *lcm_index)
 {
 	LCM_DRIVER *lcm = NULL;
@@ -569,6 +596,19 @@ LCM_DRIVER *disphal_get_lcm_driver(const char *lcm_name, unsigned int *lcm_index
 		lcm->set_util_funcs(&lcm_utils);
 		*lcm_index = 0;
 		pr_notice("[DISP/DDP]LCM: %s\n", (lcm->name == NULL) ? "unknown" : lcm->name);
+		isLCMFound = true;
+		goto done;
+	} else if (lcm_name == NULL) {
+		int idx = lcm_get_index();
+
+		if (idx < 0 || idx >= lcm_count) {
+			pr_err("lcm index invalid, use default 0!(index:%d, lcm_count:%d)\n", idx, lcm_count);
+			idx = 0;
+		}
+		lcm = lcm_driver_list[idx];
+		lcm->set_util_funcs(&lcm_utils);
+		*lcm_index = idx;
+		pr_info("[DISP/DDP]lcm_index:%d, LCM: %s\n", idx, (lcm->name == NULL) ? "unknown" : lcm->name);
 		isLCMFound = true;
 		goto done;
 	} else {

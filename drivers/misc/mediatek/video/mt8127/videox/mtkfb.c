@@ -10,6 +10,7 @@
 #include <linux/kthread.h>
 #include <linux/rtpm_prio.h>
 #include <linux/vmalloc.h>
+#include <linux/regulator/consumer.h>
 #include <disp_assert_layer.h>
 #include <linux/interrupt.h>
 #include <linux/memblock.h>
@@ -3056,6 +3057,56 @@ int lcd_fb_create_sysfs(struct kobject* obj)
  *   7. register system fb_info structure
  */
 
+/*
+ * LVDS panel supply, as the stock AC8227L kernel (mtkfb_lvds_supply_enable / _disable): the DT fb node
+ * has "reg-lvds-supply" (PMIC VIO28 on the JCAC10003). Probe sets it to 2.8 V and enables it, shutdown
+ * disables it. A missing supply is not fatal (stock: dev_err, then the display goes on).
+ */
+static struct regulator *lvds_supp;
+
+static int mtkfb_lvds_supply_enable(void)
+{
+	int ret, volt;
+
+	if (!lvds_supp)
+		return 0;
+	DISP_FB("mtkfb set regulator voltage lvds_supp voltage to 2.8V\n");
+	ret = regulator_set_voltage(lvds_supp, 2800000, 2800000);
+	if (ret) {
+		pr_err("mtkfb failed to set lvds_supp voltage: %d\n", ret);
+		return ret;
+	}
+	volt = regulator_get_voltage(lvds_supp);
+	if (volt == 2800000)
+		DISP_FB("mtkfb check voltage=%d pass!\n", volt);
+	else
+		pr_err("mtkfb check voltage=%d fail!\n", volt);
+	ret = regulator_enable(lvds_supp);
+	if (ret)
+		pr_err("mtkfb failed to enable lvds_supp: %d\n", ret);
+	return ret;
+}
+
+static int mtkfb_lvds_supply_disable(void)
+{
+	int ret;
+
+	if (!lvds_supp)
+		return 0;
+	ret = regulator_is_enabled(lvds_supp);
+	DISP_FB("mtkfb query regulator lvds_supp enable status[0x%d]\n", ret);
+	if (!ret)
+		return 0;
+	ret = regulator_disable(lvds_supp);
+	if (ret) {
+		pr_err("mtkfb failed to disable lvds_supp: %d\n", ret);
+		return ret;
+	}
+	if (!regulator_is_enabled(lvds_supp))
+		DISP_FB("mtkfb regulator lvds_supp disable pass\n");
+	return 0;
+}
+
 static int mtkfb_probe(struct platform_device *pdev)
 {
 	struct device *dev = &pdev->dev;
@@ -3065,6 +3116,15 @@ static int mtkfb_probe(struct platform_device *pdev)
 	int r = 0;
 
 	MSG_FUNC_ENTER();
+	lvds_supp = devm_regulator_get(dev, "reg-lvds");
+	if (IS_ERR(lvds_supp)) {
+		dev_err(dev, "mtkfb failed to get reg-lvds LDO, %ld\n", PTR_ERR(lvds_supp));
+		lvds_supp = NULL;
+	} else {
+		DISP_FB("mtkfb lvds get supply ok.\n");
+		DISP_FB("mtkfb lvds LDO voltage = %d in LK stage\n", regulator_get_voltage(lvds_supp));
+	}
+	mtkfb_lvds_supply_enable();
 	/* DTS2017010401865  xingbin/xwx427571 20170104 begin */
 	#ifdef CONFIG_GET_HARDWARE_INFO
 	mtkfb_find_lcm_driver();
@@ -3418,6 +3478,7 @@ static void mtkfb_shutdown(struct platform_device *pdev)
 	MSG_FUNC_ENTER();
 	DISP_FB("mtkfb_shutdown()\n");
 	mtkfb_suspend();
+	mtkfb_lvds_supply_disable();
 	DISP_FB("leave mtkfb_shutdown\n");
 	MSG_FUNC_LEAVE();
 }

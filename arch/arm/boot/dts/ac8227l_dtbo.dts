@@ -1070,6 +1070,11 @@
 	};
 };
 
+/* Stock JCAC10003: the LVDS panel supply of mtkfb is the PMIC VIO28 LDO (2.8 V, always on). */
+&mtkfb {
+	reg-lvds-supply = <&mt6323_vio28_reg>;
+};
+
 &touch {
 	vtouch-supply = <&mt6323_vemc3v3_reg>;
 	tpd-resolution = <800 1280>;

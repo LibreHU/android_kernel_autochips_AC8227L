@@ -31,6 +31,7 @@
 #include "ion_drv_priv.h"
 #include "mtk/mtk_ion.h"
 #include "mtk/ion_drv.h"
+#include <linux/of.h>
 #include <linux/of_reserved_mem.h>
 
 /*
