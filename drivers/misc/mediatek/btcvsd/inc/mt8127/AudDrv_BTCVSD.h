@@ -112,7 +112,8 @@ struct time_buffer_info {
 /* here is temp address for ioremap BT hardware register */
 static void *BTSYS_PKV_BASE_ADDRESS = 0;
 static void *BTSYS_SRAM_BANK2_BASE_ADDRESS = 0;
-static void *AUDIO_INFRA_BASE_VIRTUAL = 0;
+/* used only by the non-DT path of AudDrv_BTCVSD.c */
+static void __maybe_unused *AUDIO_INFRA_BASE_VIRTUAL;
 
 #ifdef CONFIG_OF
 static unsigned long btsys_pkv_physical_base = 0;

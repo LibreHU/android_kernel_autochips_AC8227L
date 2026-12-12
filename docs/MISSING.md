@@ -2,7 +2,7 @@
 
 Référence : noyau stock Jancar **V1.1.80R6** (AC8227L, PCB JAC10003, ALPS 3.18.79), lu dans les informations de débogage (DWARF) de son `vmlinux`. Comparé à `main` au commit `a17b44f` (06/12/2026). Analyse du firmware stock : [STOCK.md](STOCK.md) ; plan de portage : [PORTING.md](PORTING.md).
 
-## Mise à jour du 12/12/2026 (r60 `f77a75bed`, r63 `412ced84d`)
+## Mise à jour du 12/12/2026 (r60 `f77a75bed`, r63 `412ced84d`, r67 à r70)
 
 Nouvelle comparaison : symboles du `vmlinux` stock V1.1.80R6 (`.symtab`) contre le `System.map` de notre build r59,
 fichier source de chaque fonction manquante retrouvé par les informations de débogage du stock. 2 335 fonctions et
@@ -14,12 +14,12 @@ ou des fonctions mises en ligne autrement). Ce qui touche l'unité JCAC10003, du
 | `MTK_BTCVSD` (`AudDrv_BTCVSD.c`, DT `mediatek,audio_bt_cvsd`) | son des appels Bluetooth (SCO / CVSD) | présente | **fait**, build r63 (`fbaddb01e`, `aa69de5cb`, `412ced84d`), à tester : `/dev/ebc` |
 | Ligne de commande `cpu_config=` (`jancar_setup_cpu_config`, le LK stock passe `cpu_config=off`) | aucun sur l'unité | absente | **rien à faire** : `cpu_config=on` fait seulement croire à 8 CPU (`register_cpu_fake`, `cpus` lu « 0-7 ») ; le LK stock passe `off` |
 | `/proc` `gt9xx_disableTP` (GT9xx) | les applis Jancar ne peuvent pas couper le tactile | `GT928/gt9xx_driver.c` | **fait**, build r63 (`ededd3883`), à tester : `/proc/gt9xx_disabletp` |
-| PCM ALSA `MultiMedia2_PLayback` (DL2) et `Carplay_Voice_Call_Playback` ; `Ext_Speaker_Amp_Change_Ex`, `Apply_Speaker_Gain` (machine `mediatek,ac8227l-soc-machine`) | 13 PCM sur 15 : le HAL audio stock ne trouve pas DL2 ni la voix CarPlay | DL2 : `mt8127/mt_soc_pcm_dl2.c` ; CarPlay absent | DL2 **fait**, build r63 (`2a6efc4bc`), à tester : `cat /proc/asound/pcm` ; voix CarPlay à faire |
-| 2e port USB : nœud stock `mediatek,ac8227l-usb11` (dossier `usb21`, pilote hôte `h_musb_*`) ; mode DVR (`usb0=dvre`, attribut `dvr`) | le 2e câble USB ne marche pas ; pas de mode DVR | absent (seul `musb-hdrc.0` démarre) | porter `usb21` |
+| PCM ALSA `MultiMedia2_PLayback` (DL2) et `Carplay_Voice_Call_Playback` ; `Ext_Speaker_Amp_Change_Ex`, `Apply_Speaker_Gain` (machine `mediatek,ac8227l-soc-machine`) | 13 PCM sur 15 : le HAL audio stock ne trouve pas DL2 ni la voix CarPlay | `mt8127/mt_soc_pcm_dl2.c`, `mt8127/mt_soc_pcm_carplay_call.c` | DL2 **fait**, build r63 (`2a6efc4bc`) ; voix CarPlay **faite**, build r70 (`77f9eea16`, DL2 + gain matériel 1, contrôle « Audio Carplay Voice Call Volume ») ; à tester : `cat /proc/asound/pcm` (15 PCM attendus) |
+| 2e port USB : nœud stock `mediatek,ac8227l-usb11` (dossier `usb21`, pilote hôte `h_musb_*`) ; mode DVR (`usb0=dvre`, attribut `dvr`) | le 2e câble USB ne marche pas ; pas de mode DVR | `drivers/misc/mediatek/usb21/` (copies renommées `h_*` des fichiers usb20, générées par `tools/usb21/mk_usb21.py`) | 2e port **fait**, build r67 (`3ce8ff20c`, hôte seul comme le stock, PHY à `+0x900`, VBUS GPIO38), à tester : clé USB sur le 2e câble ; mode DVR **à faire** (long : `hub.c` modifié par Jancar, voir [KERNEL.md](KERNEL.md)) |
 | Sortie vidéo CVBS / écran arrière (`tve_*`, `cvbs`, `dpi1_drv.c`, `rear_disp.c`) | pas de sortie vidéo arrière | absent | porter (long) |
 | Côté Android de la caméra de recul analogique (`backcar_tvd_*`, `tvd_mode_detect`, `wch_hw_*`, `vVdpHalIsr`) | recul analogique après la main de l'ARM2 | absent | porter (long) |
 | UVC Jancar : photos (`uvc_*still*`) et H.264 (`h264_decode_seq_parameter_set`) | caméras USB / DVR Jancar | absent | porter |
-| Tas ION réservé MTK (`ion_reserved_heap_*`) ; `mtkfb_lvds_supply_*`, `lcm_get_index` ; `pwm_led_display_ctrl` | mémoire réservée vidéo ; alimentation LVDS et choix de dalle ; LED | absent | à étudier |
+| Tas ION réservé MTK (`ion_reserved_heap_*`) ; `mtkfb_lvds_supply_*`, `lcm_get_index` ; `pwm_led_display_ctrl` | mémoire réservée vidéo ; alimentation LVDS et choix de dalle ; LED | `ion_mm_heap.c`, `ion_drv.c`, `mtkfb.c`, `disp_hal.c` | tas ION **fait**, r69 (`52d1a9315` + `5063dff4e` : tas 5 « ion_reserved_mm_heap » sur `atc-wchdi-disp`, 0x90600000, 20 Mio) ; LVDS **fait**, r69 (`reg-lvds` = `vio28` 2,8 V, probe / arrêt) ; `lcm_index=` **fait**, r69 (sert seulement avec plusieurs pilotes de dalle) ; `pwm_led_display_ctrl` : **rien à faire** (thread de démo des LED PWM, jamais lancé sur l'unité) |
 
 Déjà corrigé ces jours-ci : modules stock acceptés (r57), UART du MCU (r58), pilote vidéo `/dev/Vcodec` (r59),
 `jancar_board_id` / `jancar_aux` (r60), faux clavier « MCE IR Keyboard/Mouse » retiré et chemin de la partition MetaZone corrigé (r63 ; clavier : Android croyait à un

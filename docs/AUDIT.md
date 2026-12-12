@@ -109,3 +109,29 @@ Vérifié sans changement :
 20 lignes uniques : 9 `-Wmaybe-uninitialized` dans du code Linux générique (faux positifs connus de GCC 4.9),
 1 dans `emi_mpu.c` (corrigé), 10 `EXIDX` du linker (disparus avec `ARM_UNWIND` coupé).
 Après l'audit (CI `r32-c1e58b6dc`) : restent seulement les 9 `-Wmaybe-uninitialized` génériques.
+
+## Audit du 12/12/2026 (r64 à r71)
+
+Relu : tout ce qui a changé depuis l'audit du 08/12 (`9ed7cdf26`..`77f9eea16`, 64 commits, 117 fichiers hors
+documentation), en priorité les entrées depuis l'espace utilisateur.
+
+| Point relu | Constat | Suite |
+|---|---|---|
+| `ioctl` MetaZone (`metazone_ioctl.h`, `metazone_drv.c`) | `WIN32_IOCTL_DATA` dans l'ordre Win32 (`pInBuf, InSize, pOutBuf, OutSize, pBytesReturned`) comme le stock ; tailles bornées avant `copy_from_user` | corrigé en r66 (avant : toutes les requêtes Android refusées) |
+| `/dev/gpios_ioctl` (`gpios.c`) | broche absente du DT : refus avant `gpio_request` (plus d'avertissement gpiolib) | r66 |
+| `/proc/jancar_app_mute` | copie limitée à `count` (≤ 4) | déjà sûr |
+| `/proc/gt9xx_disabletp`, `/proc/gt9xx_config` | 1 octet lu ; droits `0666` comme le stock | r66 |
+| FocalTech (`/proc` `ftxxxx-debug`, sysfs `fts_upgrade_bin`) | longueur vérifiée avant `copy_from_user` (`PROC_WRITE_BUF_SIZE`) et avant le nom de fichier (`FILE_NAME_LENGTH - 32`) | code du fabricant, sûr ; la branche sans `proc_create` (vieux noyaux) n'est pas compilée |
+| Gadget `iap2` (`f_iap2.c`, `/dev/iap2`) | lecture et écriture bornées à `IAP2_EP_BULK_BUF_SIZE`, copie de `min(actual, count)` | sûr |
+| Tas ION réservé (`ion_mm_heap.c`) | `gen_pool` sur la réserve `no-map` du DT ; ignoré si la réserve manque | r68 échoué (`linux/of.h` manquant), r69 vert |
+| `mtkfb` : alimentation `reg-lvds` | erreur non bloquante comme le stock (écran gardé si le régulateur manque) | r69 |
+| `usb21` (2e port) | copies renommées par `-include h_rename.h` : 0 symbole en double au lien, `module_layout` inchangé | r67 ; `dual_role_init` inutilisé marqué `__maybe_unused` (r68) |
+| DT USB (`ac8227l_dtbo.dts`) | port 0 : VBUS GPIO45, sans IDDIG ; port 1 : VBUS GPIO38 ; comme le DT de l'unité | vérifié |
+
+Contrôles de chaque build : `module_layout` = `0xad738591` et 0 CRC changé contre le build précédent (r66, r67, r69,
+r70) : les modules stock Wi-Fi / BT / GPS / FM restent acceptés.
+
+Avertissements du build r70 : 10 lignes. 9 `-Wmaybe-uninitialized` dans du code Linux générique (`ipv6.h`,
+`posix-cpu-timers.c`, `af_unix.c`, `soc-cache.c`, faux positifs connus de GCC 4.9) et 1 à nous
+(`AUDIO_INFRA_BASE_VIRTUAL` inutilisé dans `btcvsd/inc/mt8127/AudDrv_BTCVSD.h`), corrigé (r71).
+

@@ -6,7 +6,13 @@ Généré depuis git et la liste des builds GitHub Actions (`tools` du vault pri
 
 | Build | Commit | Date (UTC) | CI | Essai sur l'unité JCAC10003 |
 |---|---|---|---|---|
-| r64 | `3110c2f9c` thermal: mt8127: no battery thermal zone, as the stock kernel | 2026-12-12 03:07 | vert | pas encore essayé (r63 + ioctl `MTKFB_GET_CHANGED_MODE` + sans zone thermique batterie) |
+| r70 | `77f9eea16` sound: CarPlay voice call PCM "Carplay_Voice_Call_Playback", as the stock kernel | 2026-12-12 12:29 | vert |  |
+| r69 | `5063dff4e` mtkfb: LVDS supply and lcm_index as the stock; ion_drv: include linux/of.h | 2026-12-12 12:22 | vert |  |
+| r68 | `75823544a` usb21: dual_role_init is unused on port 1 (no warning) | 2026-12-12 12:18 | **échec** |  |
+| r67 | `3ce8ff20c` usb21: second USB port of the AC8227L, as the stock kernel | 2026-12-12 12:09 | vert |  |
+| r66 | `ecd6c4596` gpios: include linux/ratelimit.h for pr_info_ratelimited | 2026-12-12 12:03 | vert |  |
+| r65 | `feae158f8` gt9xx_config 0666 as the stock; no stack dump in the MTK fsnotify hook | 2026-12-12 11:58 | **échec** |  |
+| r64 | `3110c2f9c` thermal: mt8127: no battery thermal zone, as the stock kernel | 2026-12-12 03:07 | vert | fonctionne ; `ioctl` MetaZone refusés (ordre des champs), avertissements gpiolib et fsnotify, 1 port USB (journaux : dépôt privé) |
 | r63 | `412ced84d` btcvsd: static definitions in the mt8127 header (infra_base link clash) | 2026-12-12 02:50 | vert | pas encore essayé (DL2, BT CVSD, `gt9xx_disabletp`, sans clavier MCE, chemin MetaZone) |
 | r62 | `fe5447a4a` metazone: partition path of the AC8227L | 2026-12-12 02:45 | **échec** |  |
 | r61 | `2a6efc4bc` ASoC mt8127: DL2 PCM "MultiMedia2_PLayback", as the stock Jancar kernel | 2026-12-12 02:39 | **échec** |  |
@@ -2328,6 +2334,238 @@ hooks, and nothing on MT8127 calls them.
 <details><summary>Fichiers</summary>
 
 - `M` `drivers/misc/mediatek/thermal/mt8127/Makefile`
+
+</details>
+
+#### `d6f73a9a0` docs: r64, mtkfb ioctl 204 and no battery thermal zone [skip ci]
+
+12/12/2026 03:14 · documentation, pas de build · 3 fichier(s)
+
+```text
+KERNEL.md (display ioctl, thermal, interfaces, build r64 with its image hash), STATUS.md (r64 row), HISTORY.md
+regenerated.
+```
+
+<details><summary>Fichiers</summary>
+
+- `M` `docs/HISTORY.md`
+- `M` `docs/KERNEL.md`
+- `M` `docs/STATUS.md`
+
+</details>
+
+#### `42ca69b45` metazone: Win32 ioctl layout of the stock AC8227L kernel
+
+12/12/2026 11:58 · compilé dans r66 · 2 fichier(s)
+
+```text
+The stock V1.1.80R6 mtz_ioctl copies a 20-byte struct and reads it as
+{pInBuf, InSize, pOutBuf, OutSize, pBytesReturned} (DeviceIoControl
+order). The AC8257 port had the two sizes first, so each MetaZone ioctl
+from Android took a user pointer as the in size and failed:
+"[MTZ] ioctl buffer too large (in 3197842404, out 4)" in the r64 logs.
+Reorder WIN32_IOCTL_DATA and MTZ_IOCTL_DATA_32.
+```
+
+<details><summary>Fichiers</summary>
+
+- `M` `drivers/misc/autochips/inc/metazone/metazone_ioctl.h`
+- `M` `drivers/misc/autochips/metazone/metazone_drv.c`
+
+</details>
+
+#### `b5b5424ef` gpio users: skip pins missing from the DT instead of a gpiolib WARNING
+
+12/12/2026 11:58 · compilé dans r66 · 2 fichier(s)
+
+```text
+r64: backcar GPIO_Init (IOCTL_BC_GPIOINIT) and the Jancar gpios_ioctl
+called gpio_request(-ENOENT) for pins absent from the DT, as the stock
+does, and gpiolib printed "invalid GPIO -2" with a stack dump. Check
+gpio_is_valid() first; the result for user space is the same.
+```
+
+<details><summary>Fichiers</summary>
+
+- `M` `drivers/misc/autochips/backcar/backcar.c`
+- `M` `drivers/misc/jancar/gpios/gpios.c`
+
+</details>
+
+#### `feae158f8` gt9xx_config 0666 as the stock; no stack dump in the MTK fsnotify hook
+
+12/12/2026 11:58 · build r65 (**échec**) · 2 fichier(s)
+
+```text
+- /proc/gt9xx_config: the stock creates it 0666 (proc_create mode
+  0x1b6). With 0660 com.jancar.services got "Permission denied" 148
+  times in the r64 logs.
+- fsnotify: the MediaTek debug hook printed a WARNING (and tainted the
+  kernel) for any file named *spm* or *wakeup_sources*, such as a log
+  copy. Keep the info line only.
+```
+
+<details><summary>Fichiers</summary>
+
+- `M` `drivers/input/touchscreen/mediatek/GT928/gt9xx_driver.c`
+- `M` `fs/notify/fsnotify.c`
+
+</details>
+
+#### `ecd6c4596` gpios: include linux/ratelimit.h for pr_info_ratelimited
+
+12/12/2026 12:03 · build r66 (vert) · 1 fichier(s)
+
+```text
+Fixes the r65 build (DEFINE_RATELIMIT_STATE undeclared).
+```
+
+<details><summary>Fichiers</summary>
+
+- `M` `drivers/misc/jancar/gpios/gpios.c`
+
+</details>
+
+#### `3ce8ff20c` usb21: second USB port of the AC8227L, as the stock kernel
+
+12/12/2026 12:09 · build r67 (vert) · 28 fichier(s)
+
+```text
+The stock V1.1.80R6 kernel drives the second MUSB controller
+(0x11270000, SPI 33, DT "mediatek,ac8227l-usb11") with "usb21", a
+host-only copy of usb20 whose globals carry an h_ prefix (h_mtk_musb,
+h_musb_interrupt, h_usb_phy_poweron...).
+
+- drivers/misc/mediatek/usb21: copy of usb20 made by
+  tools/usb21/mk_usb21.py, with the port 1 differences seen in the
+  stock code: PHY registers at SIF + 0x900 (h_usb_phy_poweron writes
+  0x96b, 0x96e, 0x91a... where port 0 writes 0x86b, 0x86e, 0x81a),
+  clocks usb0_main + usb1_main + usb1_mcu + usb_slv (h_usb_enable_clock),
+  own driver names, host mode at probe, no gadget (empty hooks).
+- h_rename.h renames the 121 usb20 globals used by the copy (list from
+  the System.map address ranges of usb20/built-in.o).
+- CONFIG_MTK_USB21=y; DT usb1 node enabled with drvvbus <&pio 38 0>.
+- DT usb0: drvvbus <&pio 45 0> as the stock ODM overlay; the base value
+  <35 0> was not a phandle and of_get_named_gpio() failed.
+```
+
+<details><summary>Fichiers</summary>
+
+- `M` `arch/arm/boot/dts/mt8127.dts`
+- `M` `arch/arm/configs/ac8227l_defconfig`
+- `M` `drivers/misc/mediatek/Makefile`
+- `M` `drivers/misc/mediatek/usb20/Kconfig`
+- `A` `drivers/misc/mediatek/usb21/Makefile`
+- `A` `drivers/misc/mediatek/usb21/h_rename.h`
+- `A` `drivers/misc/mediatek/usb21/h_stubs.c`
+- `A` `drivers/misc/mediatek/usb21/h_usb20.c`
+- `A` `drivers/misc/mediatek/usb21/h_usb20_host.c`
+- `A` `drivers/misc/mediatek/usb21/h_usb20_phy.c`
+- `A` `drivers/misc/mediatek/usb21/mtk_musb.h`
+- `A` `drivers/misc/mediatek/usb21/mtk_musb_reg.h`
+- `A` `drivers/misc/mediatek/usb21/mtk_qmu.h`
+- `A` `drivers/misc/mediatek/usb21/musb.h`
+- `A` `drivers/misc/mediatek/usb21/musb_core.c`
+- `A` `drivers/misc/mediatek/usb21/musb_core.h`
+- `A` `drivers/misc/mediatek/usb21/musb_debug.h`
+- `A` `drivers/misc/mediatek/usb21/musb_dma.h`
+- `A` `drivers/misc/mediatek/usb21/musb_gadget.h`
+- `A` `drivers/misc/mediatek/usb21/musb_host.c`
+- `A` `drivers/misc/mediatek/usb21/musb_host.h`
+- `A` `drivers/misc/mediatek/usb21/musb_io.h`
+- `A` `drivers/misc/mediatek/usb21/musb_qmu.h`
+- `A` `drivers/misc/mediatek/usb21/musb_virthub.c`
+- `A` `drivers/misc/mediatek/usb21/musbhsdma.c`
+- `A` `drivers/misc/mediatek/usb21/musbhsdma.h`
+- `A` `drivers/misc/mediatek/usb21/usb20.h`
+- `A` `tools/usb21/mk_usb21.py`
+
+</details>
+
+#### `52d1a9315` ion: reserved heap "ion_reserved_mm_heap" of the stock AC8227L kernel
+
+12/12/2026 12:18 · compilé dans r69 · 3 fichier(s)
+
+```text
+The stock V1.1.80R6 ion_drv_platform_heaps has a 4th heap of type and
+id 5 (ION_HEAP_TYPE_CUSTOM) named ion_reserved_mm_heap, on the
+"atc-wchdi-disp" reserved-memory zone (reserve_memory_display_fn,
+0x90600000, 20 MiB), with ion_reserved_heap_* ops (gen_pool, M4U MVA in
+phys). Ours had an empty carveout there, so a request for heap 5 failed:
+r64 logs, gralloc "[ION]ION_IOC_ALLOC handle is invalid. ret = -19" x3.
+
+- ion_drv.c: heap 5 instead of the empty carveout, base and size from
+  the atc-wchdi-disp zone (no zone = no heap, as the stock).
+- ion_mm_heap.c: reserved heap ops; buffers carry an ion_mm_buffer_info
+  so ION_MM_CONFIG_BUFFER / debug info and the M4U mapping work as for
+  the multimedia heap. No write through the linear map (no-map zone).
+```
+
+<details><summary>Fichiers</summary>
+
+- `M` `drivers/staging/android/ion/mtk/ion_drv.c`
+- `M` `drivers/staging/android/ion/mtk/ion_drv.h`
+- `M` `drivers/staging/android/ion/mtk/ion_mm_heap.c`
+
+</details>
+
+#### `75823544a` usb21: dual_role_init is unused on port 1 (no warning)
+
+12/12/2026 12:18 · build r68 (**échec**) · 2 fichier(s)
+
+<details><summary>Fichiers</summary>
+
+- `M` `drivers/misc/mediatek/usb21/musb_core.c`
+- `M` `tools/usb21/mk_usb21.py`
+
+</details>
+
+#### `5063dff4e` mtkfb: LVDS supply and lcm_index as the stock; ion_drv: include linux/of.h
+
+12/12/2026 12:22 · build r69 (vert) · 4 fichier(s)
+
+```text
+- ion_drv.c: RESERVEDMEM_OF_DECLARE needs _OF_DECLARE from linux/of.h (r68 failed).
+- mtkfb: "reg-lvds" regulator (PMIC VIO28 on the JCAC10003) set to 2.8 V and enabled at probe,
+  disabled at shutdown, as the stock mtkfb_lvds_supply_enable / _disable. Not fatal when missing.
+- disp_hal: with several LCM drivers built in, take the panel from "lcm_index=" on the command line
+  (stock lcm_get_index) instead of compare_id probing.
+- ac8227l_dtbo.dts: &mtkfb reg-lvds-supply = <&mt6323_vio28_reg>, as the stock DT.
+```
+
+<details><summary>Fichiers</summary>
+
+- `M` `arch/arm/boot/dts/ac8227l_dtbo.dts`
+- `M` `drivers/misc/mediatek/video/mt8127/videox/disp_hal.c`
+- `M` `drivers/misc/mediatek/video/mt8127/videox/mtkfb.c`
+- `M` `drivers/staging/android/ion/mtk/ion_drv.c`
+
+</details>
+
+#### `77f9eea16` sound: CarPlay voice call PCM "Carplay_Voice_Call_Playback", as the stock kernel
+
+12/12/2026 12:28 · build r70 (vert) · 6 fichier(s)
+
+```text
+The stock Jancar AC8227L kernel has sound/soc/mediatek/ac8227l/mt_soc_pcm_carplay_call.c. Disassembled
+12/12/2026: it is the DL2 driver with the AFE hardware gain 1 in the path (I07/I08 -> O13/O14, I10/I11 ->
+O03/O04 and O00/O01), gain ramp 0x40 at prepare, and the mixer control "Audio Carplay Voice Call Volume"
+(0..0x80000, default 0x10000) applied at once while DL2 runs. Same memory interface and buffer as DL2.
+
+- mt_soc_pcm_carplay_call.c: built from our mt_soc_pcm_dl2.c with these differences.
+- CPU DAI stub "mt8127-soc-carplaydai-driver", DAI link "Carplay_Voice_Call_Playback" (last, so the PCM
+  device numbers of the other links do not move), codec DAI tx-dai2 as the stock.
+- mt8127.dts: platform node "mediatek,mt8127-soc-carplay-call-pcm".
+```
+
+<details><summary>Fichiers</summary>
+
+- `M` `arch/arm/boot/dts/mt8127.dts`
+- `M` `sound/soc/mediatek/mt8127/Makefile`
+- `M` `sound/soc/mediatek/mt8127/mt_soc_afe_def.h`
+- `M` `sound/soc/mediatek/mt8127/mt_soc_dai_stub.c`
+- `M` `sound/soc/mediatek/mt8127/mt_soc_machine.c`
+- `A` `sound/soc/mediatek/mt8127/mt_soc_pcm_carplay_call.c`
 
 </details>
 
