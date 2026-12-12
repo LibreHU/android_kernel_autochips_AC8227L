@@ -14,8 +14,8 @@ Les autres documents gardent le détail d'un sujet ; celui-ci les relie et donne
 | pilotes Autochips (ARM2, MetaZone, recul…) | [AUTOCHIPS.md](AUTOCHIPS.md) |
 | firmware stock (boot.img, DT, montage) et LK | [STOCK.md](STOCK.md), [LK.md](LK.md) |
 
-État au 12/12/2026 : dernier build essayé sur l'unité **r60** (`f77a75bed`) ; dernier build compilé **r63**
-(`412ced84d`, `recovery_test_ac8227l.img` sha256 `4caf7bd5e80cb28cf45b3eb78e81251c47912b82363a1122d77c8aa07c78a267`,
+État au 12/12/2026 : dernier build essayé sur l'unité **r60** (`f77a75bed`) ; dernier build compilé **r64**
+(`3110c2f9c`, `recovery_test_ac8227l.img` sha256 `124b96d2a5a216d46afbe1117c85208c8c9053a20b153695fe79694232dff8c9`,
 `module_layout` `0xad738591`, 0 CRC changé par rapport à r60). « À essayer » veut dire compilé mais jamais démarré
 sur l'unité.
 
@@ -192,7 +192,7 @@ Colonnes : **Source** (fichiers), **Interface** (ce qu'Android voit), **Stock** 
 | Élément | Détail |
 |---|---|
 | cpufreq | `drivers/misc/mediatek/base/power/mt8127/mt_cpufreq.c` ; compatible `mediatek,ac8227l-cpufreq` ajouté, nœud `/odm/mtcpufreq` (r48 : l'ODMDTBO renumérote les régulateurs MT6323, l'ancien nœud pointait vers un phandle disparu → `BUG` `mt_cpufreq.c:925`). `/proc/cpufreq/` (`cpufreq_debug`, `cpufreq_state`, `cpufreq_ptpod_freq_volt`…). **OK r48+** (1,3 GHz, `interactive`) |
-| Thermique | `drivers/misc/mediatek/thermal/` : erreurs de lecture remontées, zone mal enregistrée nettoyée (PR #9, #10). `/proc/driver/thermal/` |
+| Thermique | `drivers/misc/mediatek/thermal/` : erreurs de lecture remontées, zone mal enregistrée nettoyée (PR #9, #10). `/proc/driver/thermal/`. Pas de zone batterie depuis r64 (`3110c2f9c`), comme le stock (aucun code `mtktsbattery` dans son `vmlinux`) : avant, `read_tbat_value()` écrivait « E_WF: read_tbat_value doesn't exist » toutes les 5 s |
 | `rq_stats` | pas de lecture d'une politique cpufreq absente ni de division par zéro (PR #11) |
 | `cpu_config=` | **rien à faire** : chez le stock, `cpu_config=on` fait seulement croire à 8 CPU (`register_cpu_fake`, `cpus` lu « 0-7 ») ; le LK de l'unité passe `cpu_config=off` |
 
@@ -221,6 +221,7 @@ Colonnes : **Source** (fichiers), **Interface** (ce qu'Android voit), **Stock** 
 | LCM | `drivers/misc/mediatek/lcm/cpt_1024_lvds/` reconstruit du stock, 1024 × 600 LVDS, réglages VESA / JEIDA lus en MetaZone si présents, sinon défaut |
 | `mtkfb` | `drivers/misc/mediatek/video/mt8127/videox/mtkfb.c` : base et taille du tampon lues dans le nœud `atc-framebuffer` (pas d'`atag,videolfb` du LK), `__va()` comme le stock (r49 → r50) ; tampons ARM2 dans le M4U (r52) ; messages d'affichage de l'ARM2 transmis (IRQ ARM2) |
 | Rétroéclairage | `drivers/leds/` : plage Jancar lue en MetaZone (`0x101D7` = marque `0x51525354`, `0x101D8` = haut, `0x101D9` = bas) ; luminosité = `bas + v × (haut − bas) / 255` ; sans marque 0 à 202 comme le stock ; attributs `min_brightness` / `max_brightness` (pourcentages de `jac_settings.json`). **OK r56** |
+| ioctl | `MTKFB_GET_CHANGED_MODE` = `0x80014fcc` (`_IOR('O', 204, 1 octet)`, r64, `5c91b4f39`) : lu plusieurs fois par seconde par `composer@2.1` stock ; le `mtkfb_ioctl` stock renvoie l'octet `changedMode`. Avant r64 : « Not support » à chaque appel (~4 600 fois en 7 min sous r60). Commandes stock 200 à 205 (`0x4fc8`-`0x4fcd`) = chemin de l'écran arrière (`rear_disp_open`, `rear_disp_close`, `displayPathSwitchMode`) : pas encore portées, `changedMode` reste 0 |
 | État | **écran OK r51+, image normale r56+** |
 
 ### 7.5 GPU
@@ -373,6 +374,7 @@ adb shell "su -c 'cat /sys/module/ac8227l_bringup/parameters/time_left'"
 | `/proc/mfi_encrypt` | jancar mfi_encrypt | r33 |
 | `/dev/iAP2Dev`, `/sys/class/carplay/*`, `/sys/atc2ctl`, `/sys/class/dual_role_usb/otg` | CarPlay | r34-r35 |
 | `/proc/gt9xx_disabletp` | GT9xx | r63 (à essayer) |
+| ioctl `MTKFB_GET_CHANGED_MODE` de `/dev/graphics/fb0` | mtkfb | r64 (à essayer) |
 | `/sys/devices/virtual/mtk-adc-cali/mtk-adc-cali/jancar_board_id`, `jancar_board_adc`, `jancar_aux` | auxadc | r60 |
 | `/sys/class/leds/lcd-backlight/min_brightness`, `max_brightness` | leds | r42 |
 | `/proc/arm2_log`, `/proc/last_arm2_log` | arm2_log | r27 |

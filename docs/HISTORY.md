@@ -6,6 +6,7 @@ Généré depuis git et la liste des builds GitHub Actions (`tools` du vault pri
 
 | Build | Commit | Date (UTC) | CI | Essai sur l'unité JCAC10003 |
 |---|---|---|---|---|
+| r64 | `3110c2f9c` thermal: mt8127: no battery thermal zone, as the stock kernel | 2026-12-12 03:07 | vert | pas encore essayé (r63 + ioctl `MTKFB_GET_CHANGED_MODE` + sans zone thermique batterie) |
 | r63 | `412ced84d` btcvsd: static definitions in the mt8127 header (infra_base link clash) | 2026-12-12 02:50 | vert | pas encore essayé (DL2, BT CVSD, `gt9xx_disabletp`, sans clavier MCE, chemin MetaZone) |
 | r62 | `fe5447a4a` metazone: partition path of the AC8227L | 2026-12-12 02:45 | **échec** |  |
 | r61 | `2a6efc4bc` ASoC mt8127: DL2 PCM "MultiMedia2_PLayback", as the stock Jancar kernel | 2026-12-12 02:39 | **échec** |  |
@@ -2264,6 +2265,69 @@ definitions are now static.
 <details><summary>Fichiers</summary>
 
 - `M` `drivers/misc/mediatek/btcvsd/inc/mt8127/AudDrv_BTCVSD.h`
+
+</details>
+
+#### `887eb9208` docs: full kernel reference (KERNEL.md), commit and build history (HISTORY.md), r60 to r63 [skip ci]
+
+12/12/2026 02:58 · documentation, pas de build · 6 fichier(s)
+
+```text
+- docs/KERNEL.md: hardware, boot chain, tree, CI and build checks, every defconfig change with its reason, device
+  tree rules, each subsystem (source, interfaces, stock comparison, test state), interfaces created by LibreHU,
+  test method, known problems.
+- docs/HISTORY.md: generated from git and the GitHub Actions run list: every build rN with its result and the
+  unit test, every commit with its full message and files.
+- STATUS.md: r60 test (board id read, fake MCE IR keyboard, MetaZone path), r61 / r62 build failures, r63 green.
+- MISSING.md: BT CVSD, gt9xx_disabletp and DL2 done in r63; cpu_config needs nothing.
+- README.md, docs/README.md: links and status.
+```
+
+<details><summary>Fichiers</summary>
+
+- `M` `README.md`
+- `A` `docs/HISTORY.md`
+- `A` `docs/KERNEL.md`
+- `M` `docs/MISSING.md`
+- `M` `docs/README.md`
+- `M` `docs/STATUS.md`
+
+</details>
+
+#### `5c91b4f39` mtkfb: MTKFB_GET_CHANGED_MODE (ioctl 0x80014fcc), as the stock kernel
+
+12/12/2026 03:07 · compilé dans r64 · 2 fichier(s)
+
+```text
+The stock composer@2.1 polls ioctl 0x80014fcc, _IOR('O', 204, 1 byte), several times a second: in the r60 logs
+"mtkfb_ioctl 0x80014fcc(Invalid) Not support" about 4 600 times in 7 minutes, from 15.9 s on. The stock Jancar
+mtkfb_ioctl (V1.1.80R6, disassembled) handles it: access_ok, then copy_to_user of the one-byte changedMode,
+-EFAULT on a bad pointer. Commands 200 to 205 (0x4fc8 to 0x4fcd) are the stock rear display path (rear_disp_open,
+rear_disp_close, displayPathSwitchMode), not in this tree yet: changedMode stays 0, the value the composer reads
+while no rear display path is switched.
+```
+
+<details><summary>Fichiers</summary>
+
+- `M` `drivers/misc/mediatek/video/mt8127/videox/mtkfb.c`
+- `M` `drivers/misc/mediatek/video/mt8127/videox/mtkfb.h`
+
+</details>
+
+#### `3110c2f9c` thermal: mt8127: no battery thermal zone, as the stock kernel
+
+12/12/2026 03:07 · build r64 (vert) · 1 fichier(s)
+
+```text
+The stock Jancar kernel has no mtktsbattery code (no mtkts_battery_* or read_tbat_value symbol in its vmlinux);
+ours built mtk_ts_battery.o, whose weak read_tbat_value() logged "E_WF: read_tbat_value doesn't exist" every 5 s
+(61 times in the r60 log) and returned 30. The unit has no battery. mt_idle has weak fallbacks for the two timer
+hooks, and nothing on MT8127 calls them.
+```
+
+<details><summary>Fichiers</summary>
+
+- `M` `drivers/misc/mediatek/thermal/mt8127/Makefile`
 
 </details>
 
