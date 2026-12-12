@@ -95,11 +95,12 @@ typedef struct mtz_dev_info {
 	struct resvd_mem_info reserved_mem_info;
 } mtzdev_info;
 
+/* Same order as WIN32_IOCTL_DATA (stock AC8227L layout). */
 typedef struct {
-	unsigned int InSize;
-	unsigned int OutSize;
 	u32 pInBuf;
+	unsigned int InSize;
 	u32 pOutBuf;
+	unsigned int OutSize;
 	u32 pBytesReturned;
 } MTZ_IOCTL_DATA_32;
 

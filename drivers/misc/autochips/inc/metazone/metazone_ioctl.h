@@ -108,11 +108,17 @@ typedef struct _MTZ_BINARY_T {
 
 
 
+/*
+ * AC8227L: the stock kernel (V1.1.80R6 mtz_ioctl) and the Jancar user space use the Win32
+ * DeviceIoControl order: in buffer, in size, out buffer, out size, bytes returned. The AC8257 port had
+ * the sizes first, so every MetaZone ioctl from Android read a pointer as the in size and failed
+ * ("[MTZ] ioctl buffer too large (in <pointer>, out 4)").
+ */
 typedef struct {
-	unsigned int InSize;
-	unsigned int OutSize;
 	void *pInBuf;
+	unsigned int InSize;
 	void *pOutBuf;
+	unsigned int OutSize;
 	unsigned int *pBytesReturned;
 } WIN32_IOCTL_DATA;
 
