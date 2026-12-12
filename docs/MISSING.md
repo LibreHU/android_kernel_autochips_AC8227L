@@ -2,6 +2,28 @@
 
 Référence : noyau stock Jancar **V1.1.80R6** (AC8227L, PCB JAC10003, ALPS 3.18.79), lu dans les informations de débogage (DWARF) de son `vmlinux`. Comparé à `main` au commit `a17b44f` (06/12/2026). Analyse du firmware stock : [STOCK.md](STOCK.md) ; plan de portage : [PORTING.md](PORTING.md).
 
+## Mise à jour du 12/12/2026 (r60, `f77a75bed`)
+
+Nouvelle comparaison : symboles du `vmlinux` stock V1.1.80R6 (`.symtab`) contre le `System.map` de notre build r59,
+fichier source de chaque fonction manquante retrouvé par les informations de débogage du stock. 2 335 fonctions et
+6 068 objets du stock n'ont pas de symbole chez nous (beaucoup sont des pilotes d'autres dalles tactiles, du débogage
+ou des fonctions mises en ligne autrement). Ce qui touche l'unité JCAC10003, du plus simple au plus long :
+
+| Manque | Effet probable | Source chez nous | À faire |
+|---|---|---|---|
+| `MTK_BTCVSD` (`AudDrv_BTCVSD.c`, DT `mediatek,audio_bt_cvsd`) | son des appels Bluetooth (SCO / CVSD) | présente, option coupée | activer et compiler |
+| Ligne de commande `cpu_config=` (`jancar_setup_cpu_config`, le LK stock passe `cpu_config=off`) | option Jancar ignorée | absente | reprendre du stock |
+| `/proc` `gt9xx_disableTP` (GT9xx) | les applis Jancar ne peuvent pas couper le tactile | absente | reprendre du stock |
+| PCM ALSA `MultiMedia2_PLayback` (DL2) et `Carplay_Voice_Call_Playback` ; `Ext_Speaker_Amp_Change_Ex`, `Apply_Speaker_Gain` (machine `mediatek,ac8227l-soc-machine`) | 13 PCM sur 15 : le HAL audio stock ne trouve pas DL2 ni la voix CarPlay | DL2 dans `sound/soc/mediatek/common` (pas branché), CarPlay absent | ajouter les deux liens DAI |
+| 2e port USB : nœud stock `mediatek,ac8227l-usb11` (dossier `usb21`, pilote hôte `h_musb_*`) ; mode DVR (`usb0=dvre`, attribut `dvr`) | le 2e câble USB ne marche pas ; pas de mode DVR | absent (seul `musb-hdrc.0` démarre) | porter `usb21` |
+| Sortie vidéo CVBS / écran arrière (`tve_*`, `cvbs`, `dpi1_drv.c`, `rear_disp.c`) | pas de sortie vidéo arrière | absent | porter (long) |
+| Côté Android de la caméra de recul analogique (`backcar_tvd_*`, `tvd_mode_detect`, `wch_hw_*`, `vVdpHalIsr`) | recul analogique après la main de l'ARM2 | absent | porter (long) |
+| UVC Jancar : photos (`uvc_*still*`) et H.264 (`h264_decode_seq_parameter_set`) | caméras USB / DVR Jancar | absent | porter |
+| Tas ION réservé MTK (`ion_reserved_heap_*`) ; `mtkfb_lvds_supply_*`, `lcm_get_index` ; `pwm_led_display_ctrl` | mémoire réservée vidéo ; alimentation LVDS et choix de dalle ; LED | absent | à étudier |
+
+Déjà corrigé ces jours-ci : modules stock acceptés (r57), UART du MCU (r58), pilote vidéo `/dev/Vcodec` (r59),
+`jancar_board_id` / `jancar_aux` (r60).
+
 ## Résumé
 
 | | Fichiers | Fonctions |
