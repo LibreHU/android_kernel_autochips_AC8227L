@@ -69,9 +69,8 @@
 #include <linux/mutex.h>
 /* #include <linux/xlog.h> */
 #ifndef _IRQS_H_NOT_SUPPORT
-#include <mach/irqs.h>
+/* LibreHU: <mach/irqs.h> removed, MT8127 has none (IRQ from the DT) */
 /* #include <mach/mt_irq.h> */
-#include <mach/irqs.h>
 #endif
 #include <asm/uaccess.h>
 #include <asm/irq.h>

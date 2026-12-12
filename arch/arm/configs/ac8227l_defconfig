@@ -8,6 +8,9 @@
 # camera sensors.
 # Video codec on like the stock (/dev/Vcodec for the vendor OMX H.264 encoder and decoders; without it
 # MediaCodec fails, e.g. scrcpy: IllegalStateException in dequeueOutputBuffer).
+# BT CVSD on like the stock (/dev/ebc, Bluetooth call audio of the vendor HAL).
+# No MCE IR keyboard decoder: it registers "MCE IR Keyboard/Mouse (gpio-rc-recv)", an alphabetic keyboard for
+# Android, which then hides the soft keyboard (same fix as the AC8257 kernel; the Jancar remote is NEC).
 # CONFIG_MTK_USBFSH is not set
 # CONFIG_MTK_CONN_MD is not set
 # CONFIG_MTK_CONN_LTE_IDC_SUPPORT is not set
@@ -631,7 +634,7 @@ CONFIG_MTK_AUXADC=y
 CONFIG_MTK_BASE_POWER=y
 CONFIG_MTK_BOOT=y
 CONFIG_MTK_BOOT_REASON=y
-CONFIG_MTK_BTCVSD=n
+CONFIG_MTK_BTCVSD=y
 CONFIG_MTK_BTIF=y
 CONFIG_MTK_CACHE_DUMP=y
 CONFIG_MTK_CAM_MAX_NUMBER_OF_CAMERA=2
@@ -1280,7 +1283,7 @@ CONFIG_IR_JVC_DECODER=y
 CONFIG_IR_SONY_DECODER=y
 CONFIG_IR_SANYO_DECODER=y
 CONFIG_IR_SHARP_DECODER=y
-CONFIG_IR_MCE_KBD_DECODER=y
+# CONFIG_IR_MCE_KBD_DECODER is not set
 CONFIG_IR_XMP_DECODER=y
 CONFIG_RC_DEVICES=y
 CONFIG_IR_GPIO_CIR=y
