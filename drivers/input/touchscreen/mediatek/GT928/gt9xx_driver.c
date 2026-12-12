@@ -32,6 +32,18 @@
 /* #endif */
 static int tpd_flag;
 static int tpd_halt;
+/*
+ * LibreHU: /proc/gt9xx_disabletp, as the stock Jancar kernel (V1.1.80R6, gt9xx_disableTP_write_proc /
+ * gt9xx_disableTP_read_proc / touch_event_handler, disassembled 12/12/2026). Write one digit:
+ *   0  touch works (default; also set on resume);
+ *   1  a touch on the screen (x < abs_x_max) sends KEY_JERRY_WAKEUP (press, then release when the finger goes up)
+ *      instead of the touch, so the Jancar apps can wake a dimmed screen; set on suspend too;
+ *   2+ touches are dropped.
+ * Read gives the value and a newline. KEY_JERRY_WAKEUP is Jancar's key code 0x2a0, declared on the touch input device.
+ */
+#define KEY_JERRY_WAKEUP 0x2a0
+static int tpd_disable;
+static s32 tpd_disable_last_x;
 static int tpd_eint_mode = 1;
 static int tpd_polling_time = 50;
 static DECLARE_WAIT_QUEUE_HEAD(waiter);
@@ -1155,6 +1167,35 @@ static const struct file_operations gt_upgrade_proc_fops = {
 	.read = gt91xx_config_read_proc
 };
 
+static ssize_t gt9xx_disabletp_write_proc(struct file *filp, const char __user *buffer, size_t count,
+					  loff_t *off)
+{
+	char c;
+
+	if (count == 0)
+		return 0;
+	if (copy_from_user(&c, buffer, 1))
+		return -EFAULT;
+	if (c >= '0' && c <= '9')
+		tpd_disable = c - '0';
+	GTP_INFO("gt9xx_disabletp = %d", tpd_disable);
+	*off += count;
+	return count;
+}
+
+static ssize_t gt9xx_disabletp_read_proc(struct file *file, char __user *page, size_t size, loff_t *ppos)
+{
+	char buf[16];
+	int len = scnprintf(buf, sizeof(buf), "%d\n", tpd_disable);
+
+	return simple_read_from_buffer(page, size, ppos, buf, len);
+}
+
+static const struct file_operations gt9xx_disabletp_proc_fops = {
+	.write = gt9xx_disabletp_write_proc,
+	.read = gt9xx_disabletp_read_proc
+};
+
 
 
 static int tpd_irq_registration(void)
@@ -1399,6 +1440,9 @@ static s32 tpd_i2c_probe(struct i2c_client *client, const struct i2c_device_id *
 	init_wr_node(client);
 #endif
 
+	if (proc_create("gt9xx_disabletp", 0666, NULL, &gt9xx_disabletp_proc_fops) == NULL)
+		GTP_ERROR("create_proc_entry gt9xx_disabletp failed");
+
 	thread = kthread_run(touch_event_handler, 0, TPD_DEVICE);
 
 	if (IS_ERR(thread)) {
@@ -1406,6 +1450,7 @@ static s32 tpd_i2c_probe(struct i2c_client *client, const struct i2c_device_id *
 		GTP_ERROR(TPD_DEVICE " failed to create kernel thread: %d", err);
 		goto out;
 	}
+	input_set_capability(tpd->dev, EV_KEY, KEY_JERRY_WAKEUP);
 #if 0				/* GTP_HAVE_TOUCH_KEY */
 
 	for (idx = 0; idx < TPD_KEY_COUNT; idx++)
@@ -1819,11 +1864,22 @@ static int touch_event_handler(void *unused)
 #ifdef SPECIAL_TOUCHPAD_ATC
 				special_tp(&input_x, &input_y);
 #endif
-				tpd_down(input_x, input_y, input_w, id);
+				tpd_disable_last_x = input_x;
+				if (tpd_disable == 0 || (tpd_disable == 1 && input_x >= abs_x_max)) {
+					tpd_down(input_x, input_y, input_w, id);
+				} else if (tpd_disable == 1) {
+					input_report_key(tpd->dev, KEY_JERRY_WAKEUP, 1);
+					input_sync(tpd->dev);
+				}
 			}
 		} else if (pre_touch) {
 			//GTP_DEBUG("Touch Release!");
-			tpd_up(0, 0, 0);
+			if (tpd_disable == 0 || (tpd_disable == 1 && tpd_disable_last_x >= abs_x_max)) {
+				tpd_up(0, 0, 0);
+			} else if (tpd_disable == 1) {
+				input_report_key(tpd->dev, KEY_JERRY_WAKEUP, 0);
+				input_sync(tpd->dev);
+			}
 		} else {
 			//GTP_DEBUG("Additional Eint!");
 		}
@@ -2052,6 +2108,7 @@ static void tpd_suspend(struct device *h)
 	disable_irq(touch_irq);
 
 	tpd_halt = 1;
+	tpd_disable = 1;	/* as the stock tpd_suspend */
 	mutex_unlock(&i2c_access);
 
 	ret = gtp_enter_sleep(i2c_client_point);
@@ -2086,6 +2143,7 @@ static void tpd_resume(struct device *h)
 
 	mutex_lock(&i2c_access);
 	tpd_halt = 0;
+	tpd_disable = 0;	/* as the stock tpd_resume */
 
 	enable_irq(touch_irq);
 
