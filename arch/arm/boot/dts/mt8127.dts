@@ -936,6 +936,11 @@
 			compatible = "mediatek,mt8127-soc-dl2-pcm";
 		};
 
+		/* LibreHU: CarPlay voice call PCM ("Carplay_Voice_Call_Playback"), as the stock Jancar DT */
+		mediatek,mt8127-soc-carplay-call-pcm@11220000 {
+			compatible = "mediatek,mt8127-soc-carplay-call-pcm";
+		};
+
 		mediatek,mt8127-soc-dl1-awb-pcm@11220000 {
 			compatible = "mediatek,mt8127-soc-dl1-awb-pcm";
 		};
