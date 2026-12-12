@@ -925,6 +925,11 @@
 			compatible = "mediatek,mt8127-soc-dl1-pcm";
 		};
 
+		/* LibreHU: DL2 PCM ("MultiMedia2_PLayback"), as the stock Jancar DT */
+		mediatek,mt8127-soc-dl2-pcm@11220000 {
+			compatible = "mediatek,mt8127-soc-dl2-pcm";
+		};
+
 		mediatek,mt8127-soc-dl1-awb-pcm@11220000 {
 			compatible = "mediatek,mt8127-soc-dl1-awb-pcm";
 		};

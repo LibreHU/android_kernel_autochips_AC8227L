@@ -499,6 +499,10 @@ irqreturn_t mt_afe_irq_handler(int irq, void *dev_id)/*AudDrv_IRQ_handler*/
 	if (u4RegValue & INTERRUPT_IRQ1_MCU) {
 		if (audio_mem_if[Soc_Aud_Digital_Block_MEM_DL1]->state == true)
 			afe_dl1_interrupt_handler();
+		/* LibreHU: IRQ1 also paces DL2 (mt_soc_pcm_dl2.c), as in the stock Jancar mt_afe_irq_handler */
+		if ((audio_mem_if[Soc_Aud_Digital_Block_MEM_DL2]->state == true)
+		    && (mOffloadSWMode == false))
+			afe_dl2_interrupt_handler();
 	}
 	if (u4RegValue & INTERRUPT_IRQ2_MCU) {
 		if (audio_mem_if[Soc_Aud_Digital_Block_MEM_VUL]->state == true)

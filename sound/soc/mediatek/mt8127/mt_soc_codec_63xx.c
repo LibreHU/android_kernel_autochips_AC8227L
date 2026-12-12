@@ -914,6 +914,18 @@ static struct snd_soc_dai_driver mtk_6323_dai_codecs[] = {
 		      },
 	 },
 	{
+	 /* LibreHU: codec side of DL2 ("MultiMedia2_PLayback") */
+	 .name = MT_SOC_CODEC_TXDAI2_NAME,
+	 .ops = &mt6323_aif1_dai_ops,
+	 .playback = {
+		      .stream_name = MT_SOC_DL2_STREAM_NAME,
+		      .channels_min = 1,
+		      .channels_max = 2,
+		      .rates = SNDRV_PCM_RATE_8000_192000,
+		      .formats = SND_SOC_ADV_MT_FMTS,
+		      },
+	 },
+	{
 	 .name = MT_SOC_CODEC_RXDAI_NAME,
 	 .ops = &mt6323_aif1_dai_ops,
 	 .capture = {

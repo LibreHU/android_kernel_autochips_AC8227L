@@ -144,7 +144,9 @@ static int mtk_pcm_dl1_stop(struct snd_pcm_substream *substream)
 {
 	pr_debug("%s\n", __func__);
 
-	mt_afe_set_irq_state(Soc_Aud_IRQ_MCU_MODE_IRQ1_MCU_MODE, false);
+	/* LibreHU: IRQ1 is shared with DL2 (mt_soc_pcm_dl2.c): leave it on while DL2 plays */
+	if (!mt_afe_get_memory_path_state(Soc_Aud_Digital_Block_MEM_DL2))
+		mt_afe_set_irq_state(Soc_Aud_IRQ_MCU_MODE_IRQ1_MCU_MODE, false);
 	mt_afe_disable_memory_path(Soc_Aud_Digital_Block_MEM_DL1);
 
 	/* here start digital part */

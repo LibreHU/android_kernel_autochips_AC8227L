@@ -707,6 +707,20 @@ static struct snd_soc_dai_link mt_soc_dai_common[] = {
 	 .ops = &mt_machine_audio_ops,
 	 },
 #endif
+	/*
+	 * LibreHU: 2nd playback memory interface (DL2), PCM "MultiMedia2_PLayback" like the stock Jancar kernel.
+	 * Last in the list so that the PCM device numbers of the links above do not move.
+	 */
+	{
+	 .name = "MultiMedia_DL2",
+	 .stream_name = MT_SOC_DL2_STREAM_NAME,
+	 .cpu_dai_name = MT_SOC_DL2DAI_NAME,
+	 .platform_name = MT_SOC_DL2_PCM,
+	 .codec_dai_name = MT_SOC_CODEC_TXDAI2_NAME,
+	 .codec_name = MT_SOC_CODEC_NAME,
+	 .init = mt_soc_audio_init,
+	 .ops = &mt_machine_audio_ops,
+	 },
 };
 
 static const char * const I2S_low_jittermode[] = { "Off", "On" };
