@@ -69,6 +69,14 @@ static int gpio_ioctl_get_pin(const char *name)
 		return -ENODEV;
 
 	gpio = of_get_named_gpio(gpio_ioctl_node, name, 0);
+	/*
+	 * The stock driver calls gpio_request() even for a pin missing from the DT, and gpiolib then
+	 * prints a WARNING with a stack dump for each call ("invalid GPIO -2"). Same result, no dump.
+	 */
+	if (!gpio_is_valid(gpio)) {
+		pr_info_ratelimited("[jancar] gpios_ioctl: %s is not in the DT (%d)\n", name, gpio);
+		return gpio;
+	}
 	gpio_request(gpio, GPIO_IOCTL_LABEL);
 	return gpio;
 }

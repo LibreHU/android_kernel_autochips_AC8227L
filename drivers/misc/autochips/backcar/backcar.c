@@ -124,13 +124,18 @@ static void GPIO_Init(void)
 	int ret = -1;
 	int cur_gpio_val = 0;
 
-	ret = gpio_request(backcar_gpio_num, "BackCar_Init_GPIO");
+	/*
+	 * The stock driver requests the three pins without checking them. On the JCAC10003 only the
+	 * reverse pin is in the DT, so the two others are -ENOENT and gpiolib prints a WARNING with a
+	 * stack dump. Skip the pins that are not valid; the result is the same.
+	 */
+	ret = gpio_is_valid(backcar_gpio_num) ? gpio_request(backcar_gpio_num, "BackCar_Init_GPIO") : -EINVAL;
 	if (ret < 0)
 		BACKCAR_LOG(BACKCAR_ERR, "request backcar gpio bc_failed\n");
 	else if (0 != gpio_direction_input(backcar_gpio_num))
 		BACKCAR_LOG(BACKCAR_ERR, "set backcar gpio direction input bc_failed\n");
 
-	ret = gpio_request(backcar_mcu_gpio_num, "BackCar_MCU_GPIO");
+	ret = gpio_is_valid(backcar_mcu_gpio_num) ? gpio_request(backcar_mcu_gpio_num, "BackCar_MCU_GPIO") : -EINVAL;
 	if (ret < 0) {
 		BACKCAR_LOG(BACKCAR_ERR, "request backcar mcu gpio bc_failed\n");
 	} else {
@@ -141,7 +146,7 @@ static void GPIO_Init(void)
 		gpio_direction_output(backcar_mcu_gpio_num, cur_gpio_val);
 	}
 
-	ret = gpio_request(backcar_SW1_num, "BackCar_SW1_GPIO");
+	ret = gpio_is_valid(backcar_SW1_num) ? gpio_request(backcar_SW1_num, "BackCar_SW1_GPIO") : -EINVAL;
 	if (ret < 0)
 		BACKCAR_LOG(BACKCAR_ERR, "request backcar sw1 gpio bc_failed\n");
 	else
