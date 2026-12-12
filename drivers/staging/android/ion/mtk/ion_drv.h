@@ -236,6 +236,9 @@ void ion_dma_unmap_area_va(void *start, size_t size, ION_DMA_DIR dir);
 
 struct ion_heap *ion_mm_heap_create(struct ion_platform_heap *);
 void ion_mm_heap_destroy(struct ion_heap *);
+/* AC8227L stock: "ion_reserved_mm_heap" (type and id ION_HEAP_TYPE_CUSTOM, 5) on the atc-wchdi-disp zone */
+struct ion_heap *ion_reserved_heap_create(struct ion_platform_heap *);
+void ion_reserved_heap_destroy(struct ion_heap *);
 
 struct ion_heap *ion_fb_heap_create(struct ion_platform_heap *);
 void ion_fb_heap_destroy(struct ion_heap *);

@@ -31,6 +31,23 @@
 #include "ion_drv_priv.h"
 #include "mtk/mtk_ion.h"
 #include "mtk/ion_drv.h"
+#include <linux/of_reserved_mem.h>
+
+/*
+ * AC8227L stock (V1.1.80R6 ion_drv.c): the reserved heap "ion_reserved_mm_heap" uses the "atc-wchdi-disp"
+ * reserved-memory zone (0x90600000, 20 MiB on the JCAC10003), read by reserve_memory_display_fn.
+ */
+static phys_addr_t ion_reserved_base;
+static phys_addr_t ion_reserved_size;
+
+static int __init reserve_memory_display_fn(struct reserved_mem *rmem)
+{
+	pr_info("[ION] reserved heap zone %s: base %pa size %pa\n", rmem->name, &rmem->base, &rmem->size);
+	ion_reserved_base = rmem->base;
+	ion_reserved_size = rmem->size;
+	return 0;
+}
+RESERVEDMEM_OF_DECLARE(reserve_memory_display, "atc-wchdi-disp", reserve_memory_display_fn);
 #ifdef CONFIG_PM
 #include <linux/fb.h>
 #endif
@@ -598,6 +615,9 @@ struct ion_heap *ion_mtk_heap_create(struct ion_platform_heap *heap_data)
 	case ION_HEAP_TYPE_MULTIMEDIA_SEC:
 		heap = ion_sec_heap_create(heap_data);
 		break;
+	case ION_HEAP_TYPE_CUSTOM:
+		heap = ion_reserved_heap_create(heap_data);
+		break;
 	default:
 		heap = ion_heap_create(heap_data);
 	}
@@ -628,6 +648,9 @@ void ion_mtk_heap_destroy(struct ion_heap *heap)
 		break;
 	case ION_HEAP_TYPE_MULTIMEDIA_SEC:
 		ion_sec_heap_destroy(heap);
+		break;
+	case ION_HEAP_TYPE_CUSTOM:
+		ion_reserved_heap_destroy(heap);
 		break;
 	default:
 		ion_heap_destroy(heap);
@@ -739,7 +762,13 @@ static int ion_drv_probe(struct platform_device *pdev)
 		struct ion_platform_heap *heap_data = &pdata->heaps[i];
 		struct ion_heap *heap;
 
-		if (heap_data->type == ION_HEAP_TYPE_CARVEOUT && heap_data->base == 0) {
+		if (heap_data->type == ION_HEAP_TYPE_CUSTOM) {
+			/* stock: the reserved heap takes the atc-wchdi-disp zone, none = no heap */
+			heap_data->base = ion_reserved_base;
+			heap_data->size = ion_reserved_size;
+		}
+		if ((heap_data->type == ION_HEAP_TYPE_CARVEOUT || heap_data->type == ION_HEAP_TYPE_CUSTOM) &&
+		    heap_data->base == 0) {
 			/* reserve for carveout heap failed */
 			heap_data->size = 0;
 			continue;
@@ -808,12 +837,13 @@ static struct ion_platform_heap ion_drv_platform_heaps[] = {
 				.priv = NULL,
 		},
 		{
-				.type = ION_HEAP_TYPE_CARVEOUT,
-				.id = ION_HEAP_TYPE_CARVEOUT,
-				.name = "ion_carveout_heap",
+				/* stock AC8227L: 4th heap = reserved heap (type and id 5), not the empty carveout */
+				.type = ION_HEAP_TYPE_CUSTOM,
+				.id = ION_HEAP_TYPE_CUSTOM,
+				.name = "ion_reserved_mm_heap",
 				.base = 0,
-				.size = 0, /* 32*1024*1024, //reserve in /kernel/arch/arm/mm/init.c ion_reserve(); */
-				.align = 0x1000, /* this must not be 0. (or ion_reserve will fail) */
+				.size = 0, /* set at probe from the atc-wchdi-disp zone */
+				.align = 0x1000,
 				.priv = NULL,
 		},
 };

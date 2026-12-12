@@ -26,6 +26,7 @@
 #include <linux/debugfs.h>
 #include <linux/kthread.h>
 #include <linux/fdtable.h>
+#include <linux/genalloc.h>
 #include "mtk/mtk_ion.h"
 #include "ion_profile.h"
 #include "ion_drv_priv.h"
@@ -44,6 +45,7 @@ typedef struct {
 	ion_mm_buf_debug_info_t dbg_info;
 	ion_mm_buf_destroy_callback_t *destroy_fn;
 	pid_t pid;
+	unsigned long priv_phys;	/* reserved heap only: physical address of the buffer */
 } ion_mm_buffer_info;
 
 #define ION_FUNC_ENTER  /* MMProfileLogMetaString(MMP_ION_DEBUG, MMProfileFlagStart, __func__); */
@@ -916,7 +918,8 @@ long ion_mm_ioctl(struct ion_client *client, unsigned int cmd, unsigned long arg
 
 			buffer = ion_handle_buffer(kernel_handle);
 			buffer_type = buffer->heap->type;
-			if ((int) buffer->heap->type == ION_HEAP_TYPE_MULTIMEDIA) {
+			if ((int) buffer->heap->type == ION_HEAP_TYPE_MULTIMEDIA ||
+			    (int) buffer->heap->type == ION_HEAP_TYPE_CUSTOM) {
 				ion_mm_buffer_info *pBufferInfo = buffer->priv_virt;
 
 				buffer_sec = pBufferInfo->security;
@@ -1014,7 +1017,8 @@ long ion_mm_ioctl(struct ion_client *client, unsigned int cmd, unsigned long arg
 
 			buffer = ion_handle_buffer(kernel_handle);
 			buffer_type = buffer->heap->type;
-			if ((int) buffer->heap->type == ION_HEAP_TYPE_MULTIMEDIA) {
+			if ((int) buffer->heap->type == ION_HEAP_TYPE_MULTIMEDIA ||
+			    (int) buffer->heap->type == ION_HEAP_TYPE_CUSTOM) {
 				ion_mm_buffer_info *pBufferInfo = buffer->priv_virt;
 
 				buffer_sec = pBufferInfo->security;
@@ -1057,7 +1061,8 @@ long ion_mm_ioctl(struct ion_client *client, unsigned int cmd, unsigned long arg
 			}
 			buffer = ion_handle_buffer(kernel_handle);
 			buffer_type = buffer->heap->type;
-			if ((int) buffer->heap->type == ION_HEAP_TYPE_MULTIMEDIA) {
+			if ((int) buffer->heap->type == ION_HEAP_TYPE_MULTIMEDIA ||
+			    (int) buffer->heap->type == ION_HEAP_TYPE_CUSTOM) {
 				ion_mm_buffer_info *pBufferInfo = buffer->priv_virt;
 
 				buffer_sec = pBufferInfo->security;
@@ -1119,3 +1124,142 @@ void shrink_ion_by_scenario(int need_lock)
 		IONMSG("%s: remaining (%d)\n", __func__, nr_to_reclaim - nr_reclaimed);
 }
 #endif
+
+/*
+ * Reserved heap of the stock AC8227L kernel (V1.1.80R6 ion_reserved_heap_*): a gen_pool on the DT zone
+ * "atc-wchdi-disp" (reserve_memory_display_fn in ion_drv.c), heap "ion_reserved_mm_heap", type and id 5.
+ * Buffers carry an ion_mm_buffer_info, so ION_MM_CONFIG_BUFFER and the debug info ioctls handle them like the
+ * multimedia heap, and phys() maps them in the M4U the same way. The zone is "no-map": nothing here writes it
+ * through the kernel linear map (no zeroing at allocation, as the stock).
+ */
+struct ion_reserved_heap {
+	struct ion_heap heap;
+	struct gen_pool *pool;
+	ion_phys_addr_t base;
+	size_t size;
+};
+
+static int ion_reserved_heap_allocate(struct ion_heap *heap, struct ion_buffer *buffer,
+		unsigned long size, unsigned long align, unsigned long flags)
+{
+	struct ion_reserved_heap *rheap = container_of(heap, struct ion_reserved_heap, heap);
+	ion_mm_buffer_info *info;
+	unsigned long paddr;
+
+	if (align > PAGE_SIZE)
+		return -EINVAL;
+	paddr = gen_pool_alloc(rheap->pool, size);
+	if (!paddr) {
+		IONMSG("%s: no room for %lu bytes (free %zu)\n", __func__, size,
+		       gen_pool_avail(rheap->pool));
+		return -ENOMEM;
+	}
+	info = kzalloc(sizeof(*info), GFP_KERNEL);
+	if (!info) {
+		gen_pool_free(rheap->pool, paddr, size);
+		return -ENOMEM;
+	}
+	info->eModuleID = -1;
+	strncpy(info->dbg_info.dbg_name, "nothing", ION_MM_DBG_NAME_LEN);
+	info->priv_phys = paddr;
+	info->pid = buffer->pid;
+	buffer->priv_virt = info;
+	return 0;
+}
+
+static void ion_reserved_heap_free(struct ion_buffer *buffer)
+{
+	struct ion_reserved_heap *rheap = container_of(buffer->heap, struct ion_reserved_heap, heap);
+	ion_mm_buffer_info *info = buffer->priv_virt;
+
+	if (!info)
+		return;
+	if (info->MVA)
+		m4u_dealloc_mva_sg(info->eModuleID, buffer->sg_table, buffer->size, info->MVA);
+	gen_pool_free(rheap->pool, info->priv_phys, buffer->size);
+	buffer->priv_virt = NULL;
+	kfree(info);
+}
+
+static struct sg_table *ion_reserved_heap_map_dma(struct ion_heap *heap, struct ion_buffer *buffer)
+{
+	ion_mm_buffer_info *info = buffer->priv_virt;
+	struct sg_table *table;
+	int ret;
+
+	table = kzalloc(sizeof(*table), GFP_KERNEL);
+	if (!table)
+		return ERR_PTR(-ENOMEM);
+	ret = sg_alloc_table(table, 1, GFP_KERNEL);
+	if (ret) {
+		kfree(table);
+		return ERR_PTR(ret);
+	}
+	sg_set_page(table->sgl, pfn_to_page(PFN_DOWN(info->priv_phys)), buffer->size, 0);
+	return table;
+}
+
+static void ion_reserved_heap_unmap_dma(struct ion_heap *heap, struct ion_buffer *buffer)
+{
+	sg_free_table(buffer->sg_table);
+	kfree(buffer->sg_table);
+}
+
+static int ion_reserved_heap_phys(struct ion_heap *heap, struct ion_buffer *buffer,
+		ion_phys_addr_t *addr, size_t *len)
+{
+	return ion_mm_heap_phys(heap, buffer, addr, len);
+}
+
+static struct ion_heap_ops reserved_heap_ops = {
+	.allocate = ion_reserved_heap_allocate,
+	.free = ion_reserved_heap_free,
+	.phys = ion_reserved_heap_phys,
+	.map_dma = ion_reserved_heap_map_dma,
+	.unmap_dma = ion_reserved_heap_unmap_dma,
+	.map_user = ion_heap_map_user,
+	.map_kernel = ion_heap_map_kernel,
+	.unmap_kernel = ion_heap_unmap_kernel,
+};
+
+static int ion_reserved_heap_debug_show(struct ion_heap *heap, struct seq_file *s, void *unused)
+{
+	struct ion_reserved_heap *rheap = container_of(heap, struct ion_reserved_heap, heap);
+
+	seq_printf(s, "%s: base 0x%lx size %zu free %zu\n", heap->name, (unsigned long)rheap->base,
+		   gen_pool_size(rheap->pool), gen_pool_avail(rheap->pool));
+	return 0;
+}
+
+struct ion_heap *ion_reserved_heap_create(struct ion_platform_heap *heap_data)
+{
+	struct ion_reserved_heap *rheap;
+
+	if (!heap_data->base || !heap_data->size)
+		return ERR_PTR(-EINVAL);
+	rheap = kzalloc(sizeof(*rheap), GFP_KERNEL);
+	if (!rheap)
+		return ERR_PTR(-ENOMEM);
+	rheap->pool = gen_pool_create(PAGE_SHIFT, -1);
+	if (!rheap->pool) {
+		kfree(rheap);
+		return ERR_PTR(-ENOMEM);
+	}
+	rheap->base = heap_data->base;
+	rheap->size = heap_data->size;
+	gen_pool_add(rheap->pool, rheap->base, heap_data->size, -1);
+	rheap->heap.ops = &reserved_heap_ops;
+	rheap->heap.type = ION_HEAP_TYPE_CUSTOM;
+	rheap->heap.debug_show = ion_reserved_heap_debug_show;
+	IONMSG("%s: %s base 0x%lx size 0x%zx\n", __func__, heap_data->name,
+	       (unsigned long)heap_data->base, heap_data->size);
+	return &rheap->heap;
+}
+
+void ion_reserved_heap_destroy(struct ion_heap *heap)
+{
+	struct ion_reserved_heap *rheap = container_of(heap, struct ion_reserved_heap, heap);
+
+	gen_pool_destroy(rheap->pool);
+	kfree(rheap);
+}
