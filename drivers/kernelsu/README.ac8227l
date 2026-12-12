@@ -1,0 +1,31 @@
+KernelSU-Next kernel driver for the AC8227L (JCAC10003), branch ac8257-parity of this kernel: Linux 3.18.79, 32-bit ARM.
+
+Taken from the AC8257 4.9 kernel of LibreHU (android_kernel_autochips_ac8257_4.9, branch stable-4.9.337,
+drivers/kernelsu: KernelSU-Next legacy 465490a2 + 165b87fa + LibreHU fixes, README.ac8257), same userspace API (5) and
+reported version (33314, v3.4.2-legacy). Manual hooks (CONFIG_KSU_MANUAL_HOOK; this kernel has no kprobes):
+fs/exec.c (do_execve_common: 3.18 has no execveat, the hook sees execveat(AT_FDCWD, ..., 0)), fs/open.c (faccessat),
+fs/read_write.c (read), fs/stat.c (vfs_fstatat, newfstat, fstat64), drivers/input/input.c, kernel/reboot.c,
+security/selinux/avc.c, and security/security.c for the three LSM hooks (task_fix_setuid, inode_rename,
+key_permission): Linux 3.18 has no LSM stacking (security_add_hooks() is 4.2), hook/lsm_hooks.c exports
+ksu_lsm_*() that security.c calls after the SELinux operation. path_umount()/can_umount() in fs/namespace.c and the
+selinux_inode()/selinux_cred() helpers in objsec.h, as on the 4.9 kernel; the upstream Kbuild sed commands that edit
+fs/ and security/selinux/ during the build are removed.
+
+Changes for 3.18 / 32-bit ARM:
+- include/arch.h: __arm__ (struct pt_regs uregs[]); hook/patch_memory.h: no text patching on 32-bit ARM;
+- compat/k318/ksu_k318.h (forced with -include after compat/k49): static keys of 4.3 (DEFINE_STATIC_KEY_FALSE,
+  static_branch_*, static_key_enable/disable) on the 3.18 static_key, untagged_addr, ALIGN_DOWN, groups_sort (set_groups
+  sorts by itself before 4.15), d_is_reg;
+- selinux/sepolicy.c: the avtab hash table is a plain array on 3.18 (flex_array only on 4.x-5.0): KSU_AVTAB_FLEX_ARRAY
+  comes from security/selinux/ss/avtab.h (Kbuild);
+- infra/su_mount_ns.c: no nsfs / ns_get_path() before 3.19: the init mount namespace is /proc/1/ns/mnt;
+- manager/throne_tracker.c: filldir_t takes void * on 3.18 (dir_emit() passes the dir_context);
+- runtime/boot_event.c: nuke_ext4_sysfs() logs and does nothing (no ext4_unregister_sysfs() before 4.4);
+- CONFIG_KEYS is off on this kernel: no key_permission hook (init_session_keyring stays NULL).
+
+Symbol CRCs: no change against main (Module.symvers compared, module_layout 0xad738591): the stock vendor modules
+(Wi-Fi, BT, GPS, FM) still load.
+
+Manager: the KernelSU Next v3.4.2 APK has native code for arm64-v8a, x86_64 and riscv64 only (no armeabi-v7a): it does
+not install on this 32-bit unit. A manager and ksud built for armeabi-v7a are needed (not done yet); a manager signed
+with another key also needs KSU_NEXT_MANAGER_SIZE / KSU_NEXT_MANAGER_HASH of that key in Kbuild.

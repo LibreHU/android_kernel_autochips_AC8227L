@@ -1,5 +1,8 @@
 name: Build AC8227L kernel
 
+# Branch ac8257-parity: same build, prerelease latest-ac8257-parity (KernelSU-Next, network and file systems of the
+# AC8257 kernel, every module built in; docs/PARITY.md).
+
 # Builds main (MediaTek ALPS 3.18.79 + MT8127 platform) with ac8227l_defconfig and the AOSP GCC 4.9 ARM
 # toolchain, the compiler MediaTek ALPS O1 uses for 32-bit kernels.
 # Output: zImage-dtb, .config, System.map, Module.symvers and the build log, as artifacts and in the latest-<branch>
@@ -8,7 +11,7 @@ name: Build AC8227L kernel
 
 on:
   push:
-    branches: [main]
+    branches: [main, ac8257-parity]
     paths-ignore:
       - '**.md'
       - 'docs/**'
@@ -40,7 +43,7 @@ concurrency:
 
 jobs:
   build:
-    if: github.ref_name == 'main'
+    if: github.ref_name == 'main' || github.ref_name == 'ac8257-parity'
     runs-on: ubuntu-22.04
     timeout-minutes: 90
     steps:

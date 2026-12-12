@@ -27,6 +27,16 @@
 #include <linux/backing-dev.h>
 #include <net/flow.h>
 
+#ifdef CONFIG_KSU
+/* KernelSU-Next (drivers/kernelsu/hook/lsm_hooks.c): Linux 3.18 has no LSM stacking, its hooks run after SELinux's */
+extern int ksu_lsm_inode_rename(struct inode *old_dir, struct dentry *old_dentry, struct inode *new_dir,
+				struct dentry *new_dentry);
+extern int ksu_lsm_task_fix_setuid(struct cred *new, const struct cred *old, int flags);
+#ifdef CONFIG_KEYS
+extern int ksu_lsm_key_permission(key_ref_t key_ref, const struct cred *cred, unsigned perm);
+#endif
+#endif
+
 #define MAX_LSM_EVM_XATTR	2
 
 /* Boot-time LSM user choice */
@@ -568,8 +578,19 @@ int security_inode_rename(struct inode *old_dir, struct dentry *old_dentry,
 			return err;
 	}
 
+#ifdef CONFIG_KSU
+	{
+		int err = security_ops->inode_rename(old_dir, old_dentry,
+						     new_dir, new_dentry);
+
+		if (err)
+			return err;
+		return ksu_lsm_inode_rename(old_dir, old_dentry, new_dir, new_dentry);
+	}
+#else
 	return security_ops->inode_rename(old_dir, old_dentry,
 					   new_dir, new_dentry);
+#endif
 }
 
 int security_inode_readlink(struct dentry *dentry)
@@ -895,7 +916,15 @@ int security_kernel_module_from_file(struct file *file)
 int security_task_fix_setuid(struct cred *new, const struct cred *old,
 			     int flags)
 {
+#ifdef CONFIG_KSU
+	int ret = security_ops->task_fix_setuid(new, old, flags);
+
+	if (ret)
+		return ret;
+	return ksu_lsm_task_fix_setuid(new, old, flags);
+#else
 	return security_ops->task_fix_setuid(new, old, flags);
+#endif
 }
 
 int security_task_setpgid(struct task_struct *p, pid_t pgid)
@@ -1459,7 +1488,15 @@ void security_key_free(struct key *key)
 int security_key_permission(key_ref_t key_ref,
 			    const struct cred *cred, unsigned perm)
 {
+#ifdef CONFIG_KSU
+	int ret = security_ops->key_permission(key_ref, cred, perm);
+
+	if (ret)
+		return ret;
+	return ksu_lsm_key_permission(key_ref, cred, perm);
+#else
 	return security_ops->key_permission(key_ref, cred, perm);
+#endif
 }
 
 int security_key_getsecurity(struct key *key, char **_buffer)
