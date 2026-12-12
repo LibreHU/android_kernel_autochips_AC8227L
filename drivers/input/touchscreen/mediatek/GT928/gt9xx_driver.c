@@ -1430,7 +1430,7 @@ static s32 tpd_i2c_probe(struct i2c_client *client, const struct i2c_device_id *
 	GTP_DEBUG("gtp_init_panel success");
 	/* Create proc file system */
 	gt91xx_config_proc =
-	    proc_create(GT91XX_CONFIG_PROC_FILE, 0660, NULL, &gt_upgrade_proc_fops);
+	    proc_create(GT91XX_CONFIG_PROC_FILE, 0666, NULL, &gt_upgrade_proc_fops);	/* 0666 as the stock: read by com.jancar.services (system) */
 
 	if (gt91xx_config_proc == NULL) {
 		GTP_ERROR("create_proc_entry %s failed", GT91XX_CONFIG_PROC_FILE);

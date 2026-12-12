@@ -203,10 +203,13 @@ int fsnotify(struct inode *to_tell, __u32 mask, void *data, int data_is,
 	/* global tests shouldn't care about events on child only the specific event */
 	__u32 test_mask = (mask & ~FS_EVENT_ON_CHILD);
 
-	if (file_name != NULL && (strstr(file_name, "spm") || strstr(file_name, "wakeup_sources"))) {
+	/*
+	 * MediaTek debug hook (also in the stock kernel): it printed a WARNING with a stack dump, and
+	 * tainted the kernel, for any file whose name holds "spm" or "wakeup_sources", such as a log
+	 * copy "debugfs_wakeup_sources.txt". Keep the line, drop the stack dump.
+	 */
+	if (file_name != NULL && (strstr(file_name, "spm") || strstr(file_name, "wakeup_sources")))
 		pr_info("#@# %s(%d) mask 0x%x, file_name %s\n", __func__, __LINE__, mask, file_name);
-		WARN_ON(1);
-	}
 
 	if (data_is == FSNOTIFY_EVENT_PATH)
 		mnt = real_mount(((struct path *)data)->mnt);
