@@ -87,26 +87,32 @@ unsigned char uart_rx_history[RECORD_NUMBER][RECORD_LENGTH];
 unsigned int uart_rx_history_cnt[RECORD_NUMBER];
 #endif
 /*---------------------------------------------------------------------------*/
+/*
+ * AC8227L: every port without DMA and without hardware flow control, as the stock
+ * mtk_uart_default_settings (V1.1.80R6 vmlinux). The MCU is on ttyMT1 (uart1) and the CAN box
+ * on ttyMT2; with the MT8127 values (uart0 / uart1 in VFIFO DMA, hw_flow) ttyMT1 received
+ * nothing and com.jancar.services never heard from the MCU.
+ */
 static struct mtk_uart_setting mtk_uart_default_settings[] = {
 	{
-	 .tx_mode = UART_TX_VFIFO_DMA, .rx_mode = UART_RX_VFIFO_DMA, .dma_mode = UART_DMA_MODE_0,
+	 .tx_mode = UART_NON_DMA, .rx_mode = UART_NON_DMA, .dma_mode = UART_DMA_MODE_0,
 	 .tx_trig = UART_FCR_TXFIFO_1B_TRI, .rx_trig = UART_FCR_RXFIFO_12B_TRI,
 
 	 /* .uart_base = AP_UART0_BASE, .irq_num = UART0_IRQ_BIT_ID, .irq_sen = MT_LEVEL_SENSITIVE, */
 #if defined(CONFIG_MTK_CLKMGR) && !defined(CONFIG_MTK_FPGA)
 	 .set_bit = PDN_FOR_UART1, .clr_bit = PDN_FOR_UART1, .pll_id = PDN_FOR_UART1,
 #endif
-	 .sysrq = FALSE, .hw_flow = TRUE, .vff = TRUE,
+	 .sysrq = FALSE, .hw_flow = FALSE, .vff = TRUE,
 	 },
 	{
-	 .tx_mode = UART_TX_VFIFO_DMA, .rx_mode = UART_RX_VFIFO_DMA, .dma_mode = UART_DMA_MODE_0,
+	 .tx_mode = UART_NON_DMA, .rx_mode = UART_NON_DMA, .dma_mode = UART_DMA_MODE_0,
 	 .tx_trig = UART_FCR_TXFIFO_1B_TRI, .rx_trig = UART_FCR_RXFIFO_12B_TRI,
 
 	 /* .uart_base = AP_UART1_BASE, .irq_num = UART1_IRQ_BIT_ID, .irq_sen = MT_LEVEL_SENSITIVE, */
 #if defined(CONFIG_MTK_CLKMGR) && !defined(CONFIG_MTK_FPGA)
 	 .set_bit = PDN_FOR_UART2, .clr_bit = PDN_FOR_UART2, .pll_id = PDN_FOR_UART2,
 #endif
-	 .sysrq = FALSE, .hw_flow = TRUE, .vff = TRUE,
+	 .sysrq = FALSE, .hw_flow = FALSE, .vff = TRUE,
 	 },
 	{
 	 .tx_mode = UART_NON_DMA, .rx_mode = UART_NON_DMA, .dma_mode = UART_DMA_MODE_0,
