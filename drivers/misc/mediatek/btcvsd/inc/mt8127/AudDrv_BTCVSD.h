@@ -96,7 +96,12 @@ typedef struct {
 	kal_uint32 u4BufferSize;	/*TX packetbuf size*/
 } BT_SCO_TX_T;
 
-CVSD_MEMBLOCK_T BT_CVSD_Mem;
+static CVSD_MEMBLOCK_T BT_CVSD_Mem;
+
+/*
+ * LibreHU: the definitions of this header are static: AudDrv_BTCVSD.c is the only file that includes it, and
+ * the global infra_base clashed with the one of drivers/i2c/busses/i2c-mtk.c at link time (r62).
+ */
 
 /* LibreHU: GET_BTCVSD_RX/TX_TIME_BUFFER_INFO ioctls of AudDrv_BTCVSD.c, same layout as the mt6580 / mt6570 headers */
 struct time_buffer_info {
@@ -105,24 +110,24 @@ struct time_buffer_info {
 };
 
 /* here is temp address for ioremap BT hardware register */
-void *BTSYS_PKV_BASE_ADDRESS = 0;
-void *BTSYS_SRAM_BANK2_BASE_ADDRESS = 0;
-void *AUDIO_INFRA_BASE_VIRTUAL = 0;
+static void *BTSYS_PKV_BASE_ADDRESS = 0;
+static void *BTSYS_SRAM_BANK2_BASE_ADDRESS = 0;
+static void *AUDIO_INFRA_BASE_VIRTUAL = 0;
 
 #ifdef CONFIG_OF
-unsigned long btsys_pkv_physical_base = 0;
-unsigned long btsys_sram_bank2_physical_base = 0;
-unsigned long infra_base = 0;
+static unsigned long btsys_pkv_physical_base = 0;
+static unsigned long btsys_sram_bank2_physical_base = 0;
+static unsigned long infra_base = 0;
 /* INFRA_MISC address=AUDIO_INFRA_BASE_PHYSICAL + INFRA_MISC_OFFSET */
-unsigned long infra_misc_offset = 0;
+static unsigned long infra_misc_offset = 0;
 /* bit 11 of INFRA_MISC */
-unsigned long conn_bt_cvsd_mask = 0;
+static unsigned long conn_bt_cvsd_mask = 0;
 /* BTSYS_PKV_BASE_ADDRESS+cvsd_mcu_read_offset */
-unsigned long cvsd_mcu_read_offset = 0;
+static unsigned long cvsd_mcu_read_offset = 0;
 /* BTSYS_PKV_BASE_ADDRESS+cvsd_mcu_write_offset */
-unsigned long cvsd_mcu_write_offset = 0;
+static unsigned long cvsd_mcu_write_offset = 0;
 /* BTSYS_PKV_BASE_ADDRESS+cvsd_packet_indicator */
-unsigned long cvsd_packet_indicator = 0;
+static unsigned long cvsd_packet_indicator = 0;
 #else
 #define AUDIO_BTSYS_PKV_PHYSICAL_BASE  (0x18000000)
 #define AUDIO_BTSYS_SRAM_BANK2_PHYSICAL_BASE  (0x18080000)
@@ -136,6 +141,6 @@ unsigned long cvsd_packet_indicator = 0;
 #define CVSD_PACKET_INDICATOR (0xFD8)
 #endif
 #define AP_BT_CVSD_IRQ_LINE (218)
-u32 btcvsd_irq_number = AP_BT_CVSD_IRQ_LINE;
+static u32 btcvsd_irq_number = AP_BT_CVSD_IRQ_LINE;
 
 #endif
