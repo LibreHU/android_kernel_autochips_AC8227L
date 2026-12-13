@@ -1,0 +1,13 @@
+MediaTek vendor GT928 recovery touch quirk
+========================================
+
+Optional property on the GT928 I2C client node (mediatek,cap_touch):
+
+- xyauto,gt928-twrp-touch: on the tested XYAUTO 9520 only, the recovery
+  image uses TWRP with its own rotated framebuffer and swapped touch
+  axes. In recovery, report the 1024x600 controller positions reflected
+  and transposed, advertise the matching transposed ABS limits, and keep
+  touch active through recovery framebuffer blank notifications.
+
+  Other boot modes retain the normal driver behavior. Add this property
+  only to the board overlay for the tested controller and TWRP setup.

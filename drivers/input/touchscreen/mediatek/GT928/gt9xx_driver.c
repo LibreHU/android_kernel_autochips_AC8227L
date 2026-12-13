@@ -22,6 +22,7 @@
 #include <linux/of_device.h>
 #include <linux/of_gpio.h>
 #include <linux/of_irq.h>
+#include <mt_boot_common.h>
 
 #define USE_REGULATOR_FRAMEWORK
 
@@ -238,6 +239,11 @@ struct st_tpd_info tpd_info;
 u8 int_type = 0;
 u32 abs_x_max = 0;
 u32 abs_y_max = 0;
+
+#define XYAUTO_GT928_RAW_X_MAX 1024
+#define XYAUTO_GT928_RAW_Y_MAX 600
+
+static bool xyauto_recovery_touch;
 u8 gtp_rawdiff_mode = 0;
 u8 cfg_len = 0;
 
@@ -1443,11 +1449,17 @@ static s32 tpd_i2c_probe(struct i2c_client *client, const struct i2c_device_id *
 	if (proc_create("gt9xx_disabletp", 0666, NULL, &gt9xx_disabletp_proc_fops) == NULL)
 		GTP_ERROR("create_proc_entry gt9xx_disabletp failed");
 
+	xyauto_recovery_touch = get_boot_mode() == RECOVERY_BOOT &&
+		of_property_read_bool(client->dev.of_node,
+				      "xyauto,gt928-twrp-touch") &&
+		abs_x_max && abs_y_max == XYAUTO_GT928_RAW_Y_MAX;
+
 	thread = kthread_run(touch_event_handler, 0, TPD_DEVICE);
 
 	if (IS_ERR(thread)) {
 		err = PTR_ERR(thread);
 		GTP_ERROR(TPD_DEVICE " failed to create kernel thread: %d", err);
+		xyauto_recovery_touch = false;
 		goto out;
 	}
 	input_set_capability(tpd->dev, EV_KEY, KEY_JERRY_WAKEUP);
@@ -1621,6 +1633,17 @@ static void gtp_esd_check_func(struct work_struct *work)
 static int tpd_history_x = 0, tpd_history_y;
 static void tpd_down(s32 x, s32 y, s32 size, s32 id)
 {
+	s32 report_x = x;
+	s32 report_y = y;
+
+#ifdef BUILD_JAC_BSP
+	report_x = 1024 - x;
+#endif
+	if (xyauto_recovery_touch) {
+		report_x = XYAUTO_GT928_RAW_Y_MAX - y;
+		report_y = XYAUTO_GT928_RAW_X_MAX - x;
+	}
+
 	if ((!size) && (!id)) {
 		input_report_abs(tpd->dev, ABS_MT_PRESSURE, 100);
 		input_report_abs(tpd->dev, ABS_MT_TOUCH_MAJOR, 100);
@@ -1632,12 +1655,8 @@ static void tpd_down(s32 x, s32 y, s32 size, s32 id)
 	}
 
 	input_report_key(tpd->dev, BTN_TOUCH, 1);
-#ifdef BUILD_JAC_BSP
-	input_report_abs(tpd->dev, ABS_MT_POSITION_X, 1024-x);
-#else
-	input_report_abs(tpd->dev, ABS_MT_POSITION_X, x);
-#endif
-	input_report_abs(tpd->dev, ABS_MT_POSITION_Y, y);
+	input_report_abs(tpd->dev, ABS_MT_POSITION_X, report_x);
+	input_report_abs(tpd->dev, ABS_MT_POSITION_Y, report_y);
 	input_mt_sync(tpd->dev);
 	TPD_DEBUG_SET_TIME;
 	TPD_EM_PRINT(x, y, x, y, id, 1);
@@ -1739,13 +1758,18 @@ static int touch_event_handler(void *unused)
 		set_current_state(TASK_RUNNING);
 
 		mutex_lock(&i2c_access);
-		disable_irq(touch_irq);
+		if (!xyauto_recovery_touch)
+			disable_irq(touch_irq);
 
 		if (tpd_halt) {
 			mutex_unlock(&i2c_access);
 			//GTP_DEBUG("return for interrupt after suspend...  ");
 			continue;
 		}
+
+		/* In XYAUTO recovery, suspend owns IRQ depth while halted. */
+		if (xyauto_recovery_touch)
+			disable_irq(touch_irq);
 
 		ret = gtp_i2c_read(i2c_client_point, point_data, 12);
 
@@ -2211,11 +2235,22 @@ static void tpd_on(void)
 	tpd_halt = 0;
 }
 
+static bool gt928_recovery_abs_limits(u32 *x, u32 *y)
+{
+	if (!xyauto_recovery_touch)
+		return false;
+
+	*x = XYAUTO_GT928_RAW_Y_MAX;
+	*y = XYAUTO_GT928_RAW_X_MAX;
+	return true;
+}
+
 static struct tpd_driver_t tpd_device_driver = {
 	.tpd_device_name = "gt9xx",
 	.tpd_local_init = tpd_local_init,
 	.suspend = tpd_suspend,
 	.resume = tpd_resume,
+	.recovery_abs_limits = gt928_recovery_abs_limits,
 #ifdef TPD_HAVE_BUTTON
 	.tpd_have_button = 1,
 #else
