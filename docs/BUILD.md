@@ -47,10 +47,12 @@ ne coupe pas les horloges qu'aucun pilote ne prend (celles de l'écran allumé p
 
 | Image (16 Mio, taille des partitions du scatter stock) | Contenu | Partition |
 |---|---|---|
-| `boot_ac8227l.img` | ce noyau + ramdisk Android stock V1.1.21R7 | `BOOTIMG` (`fastboot flash bootimg` : le LK ne connaît pas `boot`) |
 | `recovery_test_ac8227l.img` | même noyau et même ramdisk, outils de mise au point actifs (ci-dessous) | `recovery` : un plantage finit par un démarrage normal sur le noyau stock |
 | `recovery_ac8227l.img` | ce noyau + ramdisk de recovery stock V1.1.21R7 | `recovery` |
-| `boot_bootmenu_ac8227l.img` | ce noyau + ramdisk Android stock V1.1.21R7 avec le menu de démarrage en `/init` (TWRP / Android / Fastboot, Android au bout de 3 s) | `BOOTIMG` |
+| `boot_bootmenu_ac8227l.img` | ce noyau + ramdisk Android stock V1.1.21R7 avec le menu de démarrage en `/init` (TWRP / Android / Fastboot, Android au bout de 3 s) | `BOOTIMG` (`fastboot flash bootimg` : le LK ne connaît pas `boot`) |
+
+Le noyau est toujours publié avec le menu de démarrage (décision du 13/12/2026) : plus d'image `boot_ac8227l.img`
+sans menu. Retour : le `boot.img` stock.
 
 Ramdisks : `tools/ac8227l/stock/`, publiés avec l'accord du propriétaire du projet. La CI prend ceux de
 **V1.1.21R7** (unité JCAC10003 du propriétaire, `buildvariant=userdebug`) : le ramdisk V1.1.80R6 importe
@@ -60,7 +62,7 @@ Boot menu : code dans [`tools/ac8227l/bootmenu`](../tools/ac8227l/bootmenu/READM
 de l'arbre device, branche `TWRP`). La CI le compile (clang + lld, ARM32 statique sans libc ; `gen_ui.py` avec
 Pillow), puis `ramdisk_bootmenu.py` renomme `/init` en `/init.stock` et met le menu en `/init` dans le ramdisk
 stock. TWRP = `boot-recovery` dans `MISC` (le LK démarre `RECOVERY`), Fastboot = `bootonce-bootloader` dans `MISC`
-(LK modifié seulement). Pas encore essayé avec ce noyau ; retour : `boot_ac8227l.img` ou le `boot.img` stock.
+(LK modifié seulement). Pas encore essayé avec ce noyau ; retour : le `boot.img` stock.
 
 `Module.symvers` est publié avec chaque build : il sert à vérifier que les modules stock de `/vendor/lib/modules`
 (Wi-Fi, Bluetooth, GPS, FM, compilés avec `MODVERSIONS`) acceptent notre noyau (CRC des symboles, [AUDIT.md](AUDIT.md)).
@@ -88,7 +90,7 @@ du preloader après coupure d'alimentation) perd la RAM, donc le journal.
 ### Outils (`drivers/misc/librehu/ac8227l_bringup.c`, `CONFIG_AC8227L_BRINGUP`)
 Compilés dans tous les noyaux, actifs seulement avec `ac8227l_bringup.enable=1` sur la ligne de commande : la CI
 l'ajoute à `recovery_test_ac8227l.img` seulement (avec `initcall_debug ignore_loglevel log_buf_len=2M`), jamais à
-`boot_ac8227l.img`. Ligne de commande différente : `workflow_dispatch`, champ `test_cmdline`.
+`boot_bootmenu_ac8227l.img`. Ligne de commande différente : `workflow_dispatch`, champ `test_cmdline`.
 - Efface tôt les trois demandes : drapeau RTC à l'initcall tardif, compteur et `MISC` dès que la MetaZone et l'eMMC
   répondent (toutes les 2 s pendant 30 s). Seule une commande AOSP `boot-…` est effacée (`bootonce-bootloader` du LK
   modifié reste).
