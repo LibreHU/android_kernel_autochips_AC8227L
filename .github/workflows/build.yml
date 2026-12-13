@@ -113,8 +113,8 @@ jobs:
           # vendor has no init.jancar.rc (V1.1.80R6 imports /vendor/etc/init/init.jancar.rc), command line userdebug
           RD=v1.1.21r7
           CMD="buildvariant=userdebug"
-          # boot partition: this kernel + the stock Android ramdisk
-          python3 tools/ac8227l/mkbootimg.py "$K" $ST/boot_ramdisk_$RD.cpio.gz dist/boot_ac8227l.img --size 16777216 --cmdline "$CMD" --cmdline-append "$EXTRA"
+          # boot partition: only the image with the boot menu (decision of the owner, 13/12/2026: the kernel always comes
+          # with the menu); no boot image without it any more (back to stock: the stock boot.img)
           # recovery partition, for testing: same kernel and ramdisk, plus the bring-up tools of
           # drivers/misc/librehu/ac8227l_bringup.c (clears the LK recovery requests so that a crash ends with a
           # normal boot on the stock kernel, timed panic, restarts turned into a panic) and a verbose log; the console
@@ -154,7 +154,6 @@ jobs:
             echo "Stock boot images end with a 256-byte signature that these images do not have: a locked LK refuses them."
             echo
             echo "- \`zImage-dtb\`: kernel with the device tree appended ($DEFCONFIG)"
-            echo "- \`boot_ac8227l.img\`: boot partition (16 MiB), this kernel + stock V1.1.21R7 Android ramdisk"
             echo "- \`recovery_test_ac8227l.img\`: the same kernel and ramdisk for the recovery partition, with the bring-up tools on (\`ac8227l_bringup.enable=1\`: a crash or a hang ends with a normal stock boot, log in \`/proc/last_kmsg\`; docs/BUILD.md)"
             echo "- \`recovery_ac8227l.img\`: recovery partition, this kernel + stock V1.1.21R7 recovery ramdisk"
             echo "- \`boot_bootmenu_ac8227l.img\`: boot partition (16 MiB), this kernel + stock V1.1.21R7 Android ramdisk with the boot menu as /init (TWRP / Android / Fastboot, Android after 3 s; tools/ac8227l/bootmenu)"
@@ -167,6 +166,8 @@ jobs:
           else
             gh release create "$TAG" --title "Kernel $BRANCH $NAME" --notes-file notes.md --prerelease=true --verify-tag
           fi
+          # boot image without the menu, published until 13/12/2026: removed from the release
+          gh release delete-asset "$TAG" boot_ac8227l.img -y 2>/dev/null || true
           gh release upload "$TAG" dist/* --clobber
 
       - uses: actions/upload-artifact@v4

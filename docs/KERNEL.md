@@ -107,7 +107,8 @@ Détail : [BUILD.md](BUILD.md).
   numéro de build **rN** est le `run_number` GitHub Actions. Durée ≈ 5 min.
 - **Sorties** (artefact + pré-version `latest-main`) : `zImage`, `zImage-dtb`, `config`, `System.map`,
   `Module.symvers`, `build.log`, `BUILD_INFO.txt` (sha256 de chaque fichier, ligne `recovery_test cmdline append`),
-  `boot_ac8227l.img`, `recovery_ac8227l.img`, `recovery_test_ac8227l.img` (16 Mio chacune).
+  `boot_bootmenu_ac8227l.img` (seule image boot depuis le 13/12/2026), `recovery_ac8227l.img`,
+  `recovery_test_ac8227l.img` (16 Mio chacune).
 - **Échec** : `errors.txt` dans l'artefact `build-log-<sha>`.
 
 ### 4.1 Avertissements bloquants
