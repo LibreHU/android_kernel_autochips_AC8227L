@@ -368,6 +368,7 @@ static struct platform_driver tpd_driver = {
 	},
 };
 static struct tpd_driver_t *g_tpd_drv;
+static bool tpd_keep_awake_during_fb_blank;
 /* hh: use fb_notifier */
 static struct notifier_block tpd_fb_notifier;
 /* use fb_notifier */
@@ -392,6 +393,13 @@ static int tpd_fb_notifier_callback(struct notifier_block *self, unsigned long e
 
 	blank = *(int *)evdata->data;
 	TPD_DMESG("fb_notify(blank=%d)\n", blank);
+	/* The XYAUTO recovery UI can blank while the panel is still scanning. */
+	if (tpd_keep_awake_during_fb_blank &&
+	    (blank == FB_BLANK_POWERDOWN || blank == FB_BLANK_UNBLANK)) {
+		pr_err("H7_TOUCH_BLANK_GUARD action=ignore blank=%d suspend_flag=%d driver=%s irq_lifecycle=unchanged\n",
+		       blank, tpd_suspend_flag, g_tpd_drv->tpd_device_name);
+		return 0;
+	}
 	switch (blank) {
 	case FB_BLANK_UNBLANK:
 		TPD_DMESG("LCD ON Notify\n");
@@ -448,6 +456,20 @@ static void tpd_create_attributes(struct device *dev, struct tpd_attrs *attrs)
 /* The input device and what goes with it, once a touch driver is loaded (at boot, or later by tpd_retry_work). */
 static void tpd_register_input(struct platform_device *pdev, int touch_type)
 {
+	u32 x, y;
+
+	tpd_keep_awake_during_fb_blank = g_tpd_drv->recovery_abs_limits &&
+		g_tpd_drv->recovery_abs_limits(&x, &y);
+	if (tpd_keep_awake_during_fb_blank) {
+		TPD_RES_X = x;
+		TPD_RES_Y = y;
+		tpd_mode_min = TPD_RES_Y / 2;
+		tpd_mode_max = TPD_RES_Y;
+		tpd_mode_keypad_tolerance = TPD_RES_X * TPD_RES_X / 1600;
+		pr_err("H7_RECOVERY_TOUCH_ABS profile=xyauto-9520-gt928 source=dt x=%u y=%u\n",
+		       x, y);
+	}
+
 	touch_resume_workqueue = create_singlethread_workqueue("touch_resume");
 	INIT_WORK(&touch_resume_work, touch_resume_workqueue_callback);
 	/* use fb_notifier */
@@ -749,6 +771,7 @@ int tpd_driver_add(struct tpd_driver_t *tpd_drv)
 			tpd_driver_list[i].resume = tpd_drv->resume;
 			tpd_driver_list[i].tpd_have_button = tpd_drv->tpd_have_button;
 			tpd_driver_list[i].attrs = tpd_drv->attrs;
+			tpd_driver_list[i].recovery_abs_limits = tpd_drv->recovery_abs_limits;
 			break;
 		}
 		if (strcmp(tpd_driver_list[i].tpd_device_name, tpd_drv->tpd_device_name) == 0)

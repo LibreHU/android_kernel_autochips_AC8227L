@@ -137,6 +137,8 @@ struct tpd_driver_t {
 	void (*resume)(struct device *h);
 	int tpd_have_button;
 	struct tpd_attrs attrs;
+	/* Active recovery profile supplies ABS bounds and keeps touch awake. */
+	bool (*recovery_abs_limits)(u32 *x, u32 *y);
 };
 
 
