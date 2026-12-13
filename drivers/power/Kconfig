@@ -397,6 +397,15 @@ config BATTERY_GOLDFISH
 	  Say Y to enable support for the battery and AC power in the
 	  Goldfish emulator.
 
+config LIBREHU_FAKE_BATTERY
+	bool "LibreHU: battery always full, on mains (head unit without battery)"
+	help
+	  Registers a battery at 100 %, full, and mains online, for head units
+	  without a battery and without a battery driver (Jancar JCAC10003,
+	  AC8227L): without it the health HAL finds no battery and Android
+	  shows 0 %. Each supply is skipped if a real driver registered that
+	  name. Off with librehu_battery.enable=0 on the kernel command line.
+
 source "drivers/power/reset/Kconfig"
 
 if !ARCH_MT8173

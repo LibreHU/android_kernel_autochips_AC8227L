@@ -282,6 +282,12 @@
 #include <linux/blkdev.h>
 #include <linux/times.h>
 
+/*
+ * LibreHU: size of the sense buffer of cdrom_read_cdda_bpc(), SCSI_SENSE_BUFFERSIZE of scsi/scsi_cmnd.h (96).
+ * That header is not included: its types change the symbol CRCs of the cdrom exports (MODVERSIONS).
+ */
+#define LIBREHU_CDDA_SENSE_LEN	96
+
 #include <asm/uaccess.h>
 
 /* used to tell the module to turn on full debugging messages */
@@ -2164,6 +2170,7 @@ static int cdrom_read_cdda_bpc(struct cdrom_device_info *cdi, __u8 __user *ubuf,
 	struct bio *bio;
 	unsigned int len;
 	int nr, ret = 0;
+	unsigned char sense[LIBREHU_CDDA_SENSE_LEN];
 
 	if (!q)
 		return -ENXIO;
@@ -2207,10 +2214,20 @@ static int cdrom_read_cdda_bpc(struct cdrom_device_info *cdi, __u8 __user *ubuf,
 		rq->timeout = 60 * HZ;
 		bio = rq->bio;
 
+		/*
+		 * LibreHU: own sense buffer. blk_execute_rq() only lends rq->sense one on its stack and
+		 * sets it back to NULL before returning, so after a failed READ CD rq->sense was NULL and
+		 * reading the sense key oopsed (seen on the AC8257 4.9 kernel with a USB CD drive:
+		 * "Accessing user space memory outside uaccess.h routines" in
+		 * mmc_ioctl_cdrom_read_audio; block/blk-exec.c of this 3.18 does the same). Later kernels
+		 * allocate the sense buffer with the request (scsi_req).
+		 */
+		memset(sense, 0, sizeof(sense));
+		rq->sense = sense;
+		rq->sense_len = 0;
 		if (blk_execute_rq(q, cdi->disk, rq, 0)) {
-			struct request_sense *s = rq->sense;
 			ret = -EIO;
-			cdi->last_sense = s->sense_key;
+			cdi->last_sense = ((struct request_sense *)sense)->sense_key;
 		}
 
 		if (blk_rq_unmap_user(bio))
