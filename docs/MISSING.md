@@ -20,7 +20,7 @@ l'usage :
 | Protection d'écriture de l'eMMC (`sw_wp_en`) | notre noyau laisse tout écrire | absent |
 | Caméra MTK (ISP, capteurs : 33 fichiers incomplets) | appareils photo MTK ; le recul TP9950 / TP9951 a son pilote | partiel |
 | Enregistrement d'écran MetaZone (`0x101DF`, taille et timings) | lu par `cpt_1024_lvds` comme le stock | code présent, **jamais essayé** : la JCAC10003 V1.1.21R7 n'en a pas ; vu sur une carte JAC_8229C2 (720 × 1280) le 16/12/2026 |
-| Modules stock de la V1.1.80R6 (`/vendor`) | CRC vérifiés seulement avec ceux de la V1.1.21R7 (r39 : 0 écart) | à vérifier (sauvegarde V1.1.80R6 dans le dépôt privé du projet) |
+| Modules stock de la V1.1.80R6 (`/vendor`) | CRC vérifiés seulement avec ceux de la V1.1.21R7 (r39 : 0 écart) | à vérifier (modules lus dans une sauvegarde V1.1.80R6) |
 
 ## Mise à jour du 12/12/2026 (r60 `f77a75bed`, r63 `412ced84d`, r67 à r70)
 
