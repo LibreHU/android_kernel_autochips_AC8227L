@@ -141,7 +141,21 @@ dépend pas de la puce : tout est lu en MetaZone.
 - Différences avec le stock : bornes vérifiées en lisant la table (le stock peut écrire hors de `init_setting[]`) ;
   sans `lcm_index=`, LibreHU prend `cpt_1024_lvds` (le stock prend le pilote 0, MIPI).
 - Source : DWARF du `vmlinux` stock 21R7 (`NT35532_FHD_DSI_VDO_TRULY.c`, lignes 64 à 405), mêmes chaînes en 80R6.
-  Décalages de `LCM_PARAMS` vérifiés sur l'objet compilé. **Pas encore essayé sur une unité.**
+  Décalages de `LCM_PARAMS` vérifiés sur l'objet compilé. **Essayé le 16/12/2026 sur une carte JAC_8229C2** (r78, avec le
+  ramdisk V1.1.80R6 de l'unité) : démarre, écran OK ([STATUS.md](STATUS.md#essais-sur-la-carte-jac_8229c2-écran-mipi-720--1280)).
+
+### Réglages d'image Jancar (PQ) : structure plus courte que le stock
+- `DISP_PQ_PARAM` du stock (DWARF du `vmlinux` V1.1.21R7) : 0x30 octets = `u4SHPGain`, `u4SatGain`, `u4Contrast`,
+  `u4Brightness`, `u4HueAdj[4]`, `u4SatAdj[4]` ; le nôtre (`dispsys/ddp_drv.h`) : 0x28 octets, sans contraste ni
+  luminosité. La taille fait partie du numéro d'ioctl : `DISP_IOCTL_SET_PQPARAM` / `SET_PQ_CAM_PARAM` /
+  `SET_PQ_GAL_PARAM` valent `0x4030xxxx` côté stock et `0x4028xxxx` chez nous.
+- `/vendor/bin/pq` (service `pq` de `init.ac8227l.rc`) envoie au démarrage `0x49c07835` (TDSHP, accepté),
+  `0x40307839` et `0x4030783b` (refusés) ; les réglages d'image Jancar passent par `libPQjni.so` / `libjni_pq.so`.
+- Effet vu sur une JAC_8229C2 : noirs plus profonds qu'avec le noyau stock. À faire si l'on veut le rendu stock et
+  des réglages d'image actifs : porter la structure 0x30 et l'usage stock de `u4Contrast` / `u4Brightness` dans le
+  moteur COLOR (fonctions à relire dans le `vmlinux` stock).
+- `DDP_GAMMA_SUPPORT` : actif dans le stock (`g_gamma_lut`, `bls_gamma_tuning`), commenté chez nous ; table par défaut
+  linéaire dans les deux, donc sans effet tant qu'aucune table n'est chargée.
 
 ### Ce qui manque à notre noyau pour garder l'écran et démarrer
 | # | Écart | Effet probable | Correction |

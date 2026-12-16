@@ -24,6 +24,7 @@ Premiers essais sur une unité le 09/12/2026 : voir [Essais sur l'unité JCAC100
 | Plage de rétroéclairage Jancar (08/12/2026) : reconstruite du noyau stock. MetaZone `0x101D7` = `0x51525354` (marque), `0x101D8` = haut, `0x101D9` = bas (0 à 255) ; toute luminosité passe par `bas + valeur × (haut − bas) / 255`. Attributs `min_brightness` / `max_brightness` (pourcentage, écrits depuis `jac_settings.json` par le recovery et les réglages usine : `haut = 255 − min × 2,55`, `bas = 255 − max × 2,55`). Sans marque : 0 à 202 comme le stock (`drivers/leds/`) | compilé en local, CI à suivre |
 | Suite des logs r64 et parité stock (12/12/2026) : `ioctl` MetaZone dans l'ordre Win32 (r66), 2e port USB `usb21` (r67), tas ION réservé + alimentation LVDS + `lcm_index` (r69), PCM `Carplay_Voice_Call_Playback` (r70) | CI verte, 0 CRC changé ; pas encore essayé sur l'unité ([MISSING.md](MISSING.md), [AUDIT.md](AUDIT.md)) |
 | Correctifs du noyau Jancar AC8257 (16/12/2026) : `mtk_tpd`, FocalTech (états d'alimentation facultatifs, retrait qui ne bloque plus), GT928 / `goodix_tool`, `dualarm` (attente bornée), `backcar` (passage de main ARM2, libération des réserves), tueur de mémoire (`librehu.service` et `jancar.services` épargnés, `/sys/module/lowmemorykiller/parameters/protect`), codes `KEY_JERRY_*` | CI verte `r77-6d4b3f28d` (9 avertissements génériques, aucun dans ces fichiers), pas essayé ([TOUCH.md](TOUCH.md), [AUTOCHIPS.md](AUTOCHIPS.md)) |
+| Écran MIPI des cartes JAC_8229C2 (16/12/2026) : pilote `nt35532_fhd_dsi_vdo_truly` reconstruit du stock (réglages et table d'init MIPI lus en MetaZone), choisi par `lcm_index=0` ; menu de démarrage tourné sur fb portrait | CI verte `r78-3da995cfb` ; **essayé sur une JAC_8229C2 le 16/12/2026 : démarre, écran OK** ([Essais sur la carte JAC_8229C2](#essais-sur-la-carte-jac_8229c2-écran-mipi-720--1280)) |
 | Démarrage sur une unité | 09/12/2026, JCAC10003 (image `recovery_test` en `RECOVERY`) : **Android démarre depuis r49** (adb, `uname` = notre build), **écran allumé depuis r51**, **tactile et luminosité depuis r56**, **MCU, Wi-Fi et BT depuis r58**, identifiant de carte depuis r60 ; r63 à essayer (DL2, BT CVSD, `gt9xx_disabletp`, sans faux clavier IR, MetaZone lue) ; détail et correctifs dans [Essais sur l'unité JCAC10003](#essais-sur-lunité-jcac10003) |
 
 ## Essais sur l'unité JCAC10003
@@ -48,6 +49,25 @@ Méthode `recovery_test` ([BUILD.md](BUILD.md)) : l'image va dans `RECOVERY`, `B
 | r60 (`f77a75bed`, 12/12) | fonctionne : `jancar_board_id` lu au démarrage (`thermal_manager`), encodeur vidéo matériel actif (`MtkOmxVencEncod`) ; **Android croit à un clavier physique** et cache le clavier virtuel ; MetaZone illisible | (1) `IR_MCE_KBD_DECODER` crée « MCE IR Keyboard/Mouse (gpio-rc-recv) », clavier alphabétique (`dumpsys input` : `KeyboardType 2`) ; (2) le pilote `metazone` venu de l'AC8257 ouvre `/dev/block/platform/bootdevice/by-name/metazone`, absent ici (« [MTZ] open … file error » × 16) ; le stock ouvre `/dev/block/platform/soc/11230000.mmc/by-name/METAZONE` | (1) décodeur coupé, comme l'AC8257 : `fbaddb01e` ; (2) chemin du stock : `fe5447a4a` ; avec les ajouts du 12/12 (BT CVSD, `gt9xx_disabletp`, DL2 : `fbaddb01e`, `ededd3883`, `2a6efc4bc`) |
 | r61, r62 (CI) | échecs de compilation | r61 : `struct time_buffer_info` absente de l'en-tête BT CVSD MT8127 ; r62 : `multiple definition of 'infra_base'` (en-tête BT CVSD contre `i2c-mtk.c`) | `aa69de5cb`, `412ced84d` : **r63 vert**, 0 CRC changé, `module_layout` `0xad738591`, à essayer |
 | r64 (CI, 12/12) | relecture d'un diagnostic externe des logs r60 | `composer@2.1` appelle l'ioctl `0x80014fcc` (`_IOR('O', 204, 1 octet)`) plusieurs fois par seconde : le `mtkfb_ioctl` stock renvoie l'octet `changedMode`, le nôtre « Not support » ; zone thermique batterie absente du stock, la nôtre écrit « read_tbat_value doesn't exist » toutes les 5 s | `5c91b4f39` (ioctl 204 comme le stock), `3110c2f9c` (pas de zone batterie) |
+
+## Essais sur la carte JAC_8229C2 (écran MIPI 720 × 1280)
+Carte `JAC_8229C2_VER_06` (`961AM CP 2+64GB ASP_AHD_MIPI`), firmware stock V1.1.80R6, dalle MIPI DSI 720 × 1280 portrait
+montée en paysage (même dalle que l'UJC201 AC8257). Le LK passe `lcm_index=0` (les JCAC10003 LVDS : `lcm_index=1`).
+
+| Essai | Résultat | Cause | Correctif |
+|---|---|---|---|
+| `boot` = image GitHub de ce noyau (avant r78) | écran inutilisable | un seul pilote d'écran compilé (`cpt_1024_lvds`) : réglages LVDS envoyés à une dalle MIPI | pilote MIPI `nt35532_fhd_dsi_vdo_truly` (`3da995cfb`, r78) |
+| `boot` = noyau r78 + ramdisk stock V1.1.80R6 **de l'unité** + menu de démarrage (16/12/2026) | **démarre jusqu'à Android, écran OK** | — | — |
+| idem : rendu | noirs plus profonds qu'avec le noyau stock (jugé plus beau) | `DISP_PQ_PARAM` stock = 0x30 octets (`u4Contrast`, `u4Brightness` ajoutés par Autochips / Jancar), le nôtre 0x28 : les ioctl PQ de `/vendor/bin/pq` (`0x40307839`, `0x4030783b`) et des réglages d'image Jancar sont refusés, le moteur COLOR garde les valeurs MediaTek | ouvert : porter la structure stock ou garder ce rendu ([MISSING.md](MISSING.md)) |
+| Wi-Fi, BT, GPS, FM | absents (attendu) | `wmt_drv.ko` / `wlan_drv_gen2.ko` du vendor V1.1.80R6 attendent d'autres CRC que ce noyau | connectivité intégrée au noyau, en cours |
+
+Règles tirées de ces essais :
+- le ramdisk doit venir du **même firmware** que le système de l'unité : V1.1.21R7 garde `/init.jancar.rc` dans le
+  ramdisk, V1.1.80R6 l'importe de `/vendor/etc/init/init.jancar.rc` (et `/dev/input/*` passe de `0660` à `0664`) ;
+  `boot_bootmenu_ac8227l.img` des releases porte le ramdisk V1.1.21R7 : pas pour une unité V1.1.80R6 ;
+- sauvegarde complète avant tout essai ; une JAC_8229C2 a redémarré en boucle après l'écriture d'anciennes images
+  (3 demandes de recovery persistantes du LK stock : drapeau RTC, compteur MetaZone `0x101A2`, `boot-recovery` dans
+  `MISC`), retour par sa sauvegarde.
 
 ## Avant un premier essai
 - **Écran et montage** (ajoutés le 06/12/2026, pas essayés) : pilote d'écran `cpt_1024_lvds` reconstruit du stock

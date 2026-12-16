@@ -4,8 +4,13 @@ Généré depuis git et la liste des builds GitHub Actions (`tools` du vault pri
 
 ## Builds
 
-| Build | Commit | Date (UTC) | CI | Essai sur l'unité JCAC10003 |
+| Build | Commit | Date (UTC) | CI | Essai sur une unité (JCAC10003 sauf carte nommée) |
 |---|---|---|---|---|
+| r78 | `3da995cfb` lcm: MetaZone MIPI DSI panel driver (stock nt35532_fhd_dsi_vdo_truly) | 2026-12-16 19:37 | vert | JAC_8229C2 (V1.1.80R6, écran MIPI 720 × 1280), avec le ramdisk V1.1.80R6 de l'unité : **démarre, écran OK** ; noirs plus profonds que le stock (PQ Jancar refusé, [MISSING.md](MISSING.md)) |
+| r77 | `6d4b3f28d` docs: fixes taken from the Jancar AC8257 kernel (touch, dualarm, backcar, LMK, KEY_JERRY) | 2026-12-16 12:31 | vert |  |
+| r75 | `9ad5f172e` ci: boot image always with the boot menu | 2026-12-13 02:15 | vert |  |
+| r72 | `bdd84964a` ci: boot_bootmenu_ac8227l.img, this kernel with the boot menu as /init | 2026-12-12 12:36 | vert |  |
+| r71 | `3a9297c17` btcvsd: AUDIO_INFRA_BASE_VIRTUAL __maybe_unused; docs: audit of 12/12, r65 to r70 | 2026-12-12 12:35 | annulé |  |
 | r70 | `77f9eea16` sound: CarPlay voice call PCM "Carplay_Voice_Call_Playback", as the stock kernel | 2026-12-12 12:29 | vert |  |
 | r69 | `5063dff4e` mtkfb: LVDS supply and lcm_index as the stock; ion_drv: include linux/of.h | 2026-12-12 12:22 | vert |  |
 | r68 | `75823544a` usb21: dual_role_init is unused on port 1 (no warning) | 2026-12-12 12:18 | **échec** |  |
