@@ -602,8 +602,17 @@ LCM_DRIVER *disphal_get_lcm_driver(const char *lcm_name, unsigned int *lcm_index
 		int idx = lcm_get_index();
 
 		if (idx < 0 || idx >= lcm_count) {
+			int i;
+
+			/*
+			 * The stock kernel falls back to driver 0 (the MIPI one). LibreHU falls back to
+			 * cpt_1024_lvds, the only panel of the kernels built before the MIPI driver.
+			 */
 			pr_err("lcm index invalid, use default 0!(index:%d, lcm_count:%d)\n", idx, lcm_count);
 			idx = 0;
+			for (i = 0; i < lcm_count; i++)
+				if (lcm_driver_list[i]->name && !strcmp(lcm_driver_list[i]->name, "cpt_1024_lvds"))
+					idx = i;
 		}
 		lcm = lcm_driver_list[idx];
 		lcm->set_util_funcs(&lcm_utils);

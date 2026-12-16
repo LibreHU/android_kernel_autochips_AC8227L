@@ -34,7 +34,7 @@ modèles AC8227L existent (JCAC10S08…) avec une autre carte mémoire réservé
 | GPU | ARM Mali-450, **2 processeurs de pixels** (PP0, PP1) sur cette puce, pilote Utgard r8p0 | désassemblage stock, r56 |
 | PMIC | **MT6350** (identifiant `0x1050` / `0x2050`), traité comme un MT6323 comme le fait le stock | r45 → `707b7c198` |
 | Stockage | eMMC, contrôleur `11230000.mmc`, 25 partitions GPT (noms en majuscules : `ANDROID`, `VENDOR`, `METAZONE`, `MISC`…) | `/proc/partitions`, `/proc/mounts` |
-| Écran | LVDS 1024 × 600, pilote `cpt_1024_lvds` | DT stock, unité |
+| Écran | LVDS 1024 × 600 (`cpt_1024_lvds`) ou MIPI DSI réglé par la MetaZone (`nt35532_fhd_dsi_vdo_truly`, 720 × 1280 portrait sur JAC_8229C2), choisi par `lcm_index=` du LK | DT stock, unité |
 | Tactile | Goodix GT911 (pilote GT928 de Jancar) | unité, r56 |
 | Connectivité | combo interne `CONSYS_8127` : Wi-Fi, Bluetooth, GPS ; FM MT6627 ; pilotes en modules stock (`/vendor/lib/modules`) | stock |
 | MCU | sur `/dev/ttyMT1`, 115200 bauds, protocole JAC_V1 ([MCU.md](MCU.md)) ; boîtier CAN sur `/dev/ttyMT2` | `lsof` du stock |
@@ -133,7 +133,7 @@ Base : configuration du noyau stock (`IKCONFIG` de JCAC10003 V1.1.80R6) reprise 
 
 | Option | Valeur | Pourquoi |
 |---|---|---|
-| `CUSTOM_KERNEL_LCM` / `LCM_WIDTH` / `LCM_HEIGHT` | `cpt_1024_lvds`, 1024, 600 | écran du stock (au lieu du 1280 × 800 provisoire) |
+| `CUSTOM_KERNEL_LCM` / `LCM_WIDTH` / `LCM_HEIGHT` | `nt35532_fhd_dsi_vdo_truly cpt_1024_lvds`, 1024, 600 | les deux pilotes du stock, dans son ordre (`lcm_index=0` MIPI, `1` LVDS) |
 | `CUSTOM_KERNEL_IMGSENSOR` | `tp9950_yuv` | décodeur de la caméra de recul |
 | `MTK_GPU_SUPPORT` | y | Mali-450 (r50) |
 | `MTK_IMGSENSOR` | y | caméra |
@@ -219,7 +219,7 @@ Colonnes : **Source** (fichiers), **Interface** (ce qu'Android voit), **Stock** 
 
 | Élément | Détail |
 |---|---|
-| LCM | `drivers/misc/mediatek/lcm/cpt_1024_lvds/` reconstruit du stock, 1024 × 600 LVDS, réglages VESA / JEIDA lus en MetaZone si présents, sinon défaut |
+| LCM | `drivers/misc/mediatek/lcm/cpt_1024_lvds/` reconstruit du stock, 1024 × 600 LVDS, réglages VESA / JEIDA lus en MetaZone si présents, sinon défaut ; `drivers/misc/mediatek/lcm/nt35532_fhd_dsi_vdo_truly/` reconstruit du stock (16/12/2026), MIPI DSI, réglages et table d'init lus en MetaZone |
 | `mtkfb` | `drivers/misc/mediatek/video/mt8127/videox/mtkfb.c` : base et taille du tampon lues dans le nœud `atc-framebuffer` (pas d'`atag,videolfb` du LK), `__va()` comme le stock (r49 → r50) ; tampons ARM2 dans le M4U (r52) ; messages d'affichage de l'ARM2 transmis (IRQ ARM2) |
 | Rétroéclairage | `drivers/leds/` : plage Jancar lue en MetaZone (`0x101D7` = marque `0x51525354`, `0x101D8` = haut, `0x101D9` = bas) ; luminosité = `bas + v × (haut − bas) / 255` ; sans marque 0 à 202 comme le stock ; attributs `min_brightness` / `max_brightness` (pourcentages de `jac_settings.json`). **OK r56** |
 | ioctl | `MTKFB_GET_CHANGED_MODE` = `0x80014fcc` (`_IOR('O', 204, 1 octet)`, r64, `5c91b4f39`) : lu plusieurs fois par seconde par `composer@2.1` stock ; le `mtkfb_ioctl` stock renvoie l'octet `changedMode`. Avant r64 : « Not support » à chaque appel (~4 600 fois en 7 min sous r60). Commandes stock 200 à 205 (`0x4fc8`-`0x4fcd`) = chemin de l'écran arrière (`rear_disp_open`, `rear_disp_close`, `displayPathSwitchMode`) : pas encore portées, `changedMode` reste 0 |

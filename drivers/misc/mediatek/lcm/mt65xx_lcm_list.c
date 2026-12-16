@@ -45,6 +45,13 @@ LCM_DRIVER *lcm_driver_list[] = {
 #if defined(CPT_CLAP070WP03XG_LVDS)
 	&cpt_clap070wp03xg_lvds_lcm_drv,
 #endif
+/*
+ * Stock AC8227L order: the LK passes lcm_index=0 for the MIPI panels and lcm_index=1 for the
+ * 1024 x 600 LVDS panel, so nt35532_fhd_dsi_vdo_truly stays right before cpt_1024_lvds.
+ */
+#if defined(NT35532_FHD_DSI_VDO_TRULY)
+	&nt35532_fhd_dsi_vdo_truly_lcm_drv,
+#endif
 #if defined(CPT_1024_LVDS)
 	&cpt_1024_lvds_lcm_drv,
 #endif
@@ -61,6 +68,9 @@ unsigned char lcm_name_list[][128] = {
 
 #if defined(CPT_CLAP070WP03XG_LVDS)
     "cpt_clap070wp03xg_lvds",
+#endif
+#if defined(NT35532_FHD_DSI_VDO_TRULY)
+    "nt35532_fhd_dsi_vdo_truly",
 #endif
 #if defined(CPT_1024_LVDS)
     "cpt_1024_lvds",

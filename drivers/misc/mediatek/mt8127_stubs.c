@@ -51,3 +51,8 @@ u32 __weak MetaZone_Read(unsigned int u4Idx, unsigned int *pu4Data)
 {
 	return 1;
 }
+
+u32 __weak MetaZone_ReadBinary(unsigned int u4Idx, char *pbData, unsigned int u4Size)
+{
+	return 1;
+}

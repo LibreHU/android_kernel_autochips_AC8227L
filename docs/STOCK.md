@@ -98,7 +98,7 @@ androidboot.serialno=… androidboot.bootreason=wdt_by_pass_pwk mrdump_ddrsv=no
 | `usb0=` / `usb1=` `dvre`, `dvrd`, `dvrn` (caméra USB : l'hôte ne coupe pas la caméra) | `musb_disable_disconnect_flag` (usb20), `h_musb_*` (usb11) | **pas porté** ([CARPLAY.md](CARPLAY.md)) |
 | `usbo=` / `usb1=` `high`, `full`, `null` (vitesse des ports) | usb20 / usb11 (le noyau stock contient `usbo=full`, `usb1=full`) | **pas porté** : nos ports restent en haute vitesse, la valeur de l'unité |
 | `cpu_config=off` | `jancar_setup_cpu_config` (`drivers/base/cpu.c`) | pas porté ([MISSING.md](MISSING.md)) ; `off` = pas de faux cœurs |
-| `lcm_index=1`, `bus_width=0`, `display_bit=0` | affichage (le noyau stock contient `lcm_index=`) | pas lus : un seul panneau compilé (`cpt_1024_lvds`), sans effet tant qu'on ne vise que cet écran |
+| `lcm_index=1`, `bus_width=0`, `display_bit=0` | affichage (le noyau stock contient `lcm_index=`) | `lcm_index=` lu depuis r69 ; deux pilotes depuis le 16/12/2026 (`0` = `nt35532_fhd_dsi_vdo_truly` MIPI, `1` = `cpt_1024_lvds`), comme le stock |
 
 Le stock tape `usb1=` deux fois (vitesse puis mode DVR) : le noyau garde la dernière valeur lue par chaque pilote.
 
