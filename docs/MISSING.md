@@ -2,6 +2,26 @@
 
 Référence : noyau stock Jancar **V1.1.80R6** (AC8227L, PCB JAC10003, ALPS 3.18.79), lu dans les informations de débogage (DWARF) de son `vmlinux`. Comparé à `main` au commit `a17b44f` (06/12/2026). Analyse du firmware stock : [STOCK.md](STOCK.md) ; plan de portage : [PORTING.md](PORTING.md).
 
+## Mise à jour du 16/12/2026 (r77 `6d4b3f28d`, correctifs du noyau Jancar AC8257)
+
+Repris du noyau Jancar AC8257 (sources reçues en décembre 2026) : correctifs `mtk_tpd`, FocalTech V2.0, GT928 /
+`goodix_tool`, `dualarm`, `backcar` (passage de main ARM2), tueur de mémoire (`librehu.service`, `jancar.services`),
+codes `KEY_JERRY_*` ([TOUCH.md](TOUCH.md), [AUTOCHIPS.md](AUTOCHIPS.md)). Reste, par ordre d'importance pour
+l'usage :
+
+| Manque | Effet probable | État |
+|---|---|---|
+| Veille Jancar : `enter_suspend_status_to_MCU`, `resume_set_gpio_default`, `set_gpio_default_suspend` (`mt_sleep.c`) ; `spm_vcc5v_enable`, `spm_vdi_enable` (`mt_spm.c`) | broches et alimentations pas mises dans l'état attendu en veille, MCU pas prévenu par sa broche ; consommation, réveil | absent ; le code AC8257 du zip donne la méthode, les valeurs AC8227L sont à lire dans le binaire stock |
+| Bloc ARM2 de `backcar` (`CONFIG_ATC_ARM2_ENABLE`, sans Kconfig) | passage de main de la caméra de recul rapide : code présent (16/12), pas compilé | à décider après un essai de recul |
+| Côté Android du recul analogique (`backcar_tvd_*`, `tvd_mode_detect`, `wch_hw_*`, `vVdpHalIsr`) et CMDQ | recul analogique une fois l'ARM2 rendu | absent (long) |
+| Sortie vidéo arrière CVBS (`tve_*`, `dpi1_drv.c`, `rear_disp.c`) | pas d'écran arrière | absent (long) |
+| UVC Jancar (photos, H.264) | caméras USB / DVR Jancar | absent |
+| Tactiles d'autres dalles : Hynitron (`hyn_driver_release_mtk`, `hyn_cst3xx`), Jadard JD9366T, Synaptics DSX ; FocalTech stock V3.4 (nous : V2.0) | dalles d'autres unités sans tactile | absent, pas de sources (le CST3xx de l'AC8257 demande des fonctions de Linux 4.x) |
+| Protection d'écriture de l'eMMC (`sw_wp_en`) | notre noyau laisse tout écrire | absent |
+| Caméra MTK (ISP, capteurs : 33 fichiers incomplets) | appareils photo MTK ; le recul TP9950 / TP9951 a son pilote | partiel |
+| Enregistrement d'écran MetaZone (`0x101DF`, taille et timings) | lu par `cpt_1024_lvds` comme le stock | code présent, **jamais essayé** : la JCAC10003 V1.1.21R7 n'en a pas ; vu sur une carte JAC_8229C2 (720 × 1280) le 16/12/2026 |
+| Modules stock de la V1.1.80R6 (`/vendor`) | CRC vérifiés seulement avec ceux de la V1.1.21R7 (r39 : 0 écart) | à vérifier (sauvegarde V1.1.80R6 dans le dépôt privé du projet) |
+
 ## Mise à jour du 12/12/2026 (r60 `f77a75bed`, r63 `412ced84d`, r67 à r70)
 
 Nouvelle comparaison : symboles du `vmlinux` stock V1.1.80R6 (`.symtab`) contre le `System.map` de notre build r59,
