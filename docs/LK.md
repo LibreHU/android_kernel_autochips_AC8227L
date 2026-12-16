@@ -129,3 +129,23 @@ Le LK a son propre programme de mise à jour (`[UPG]`), sans Android ni PC :
 - **Aucune vérification de signature trouvée** dans ce chemin (pas d'appel aux fonctions de vérification, pas de
   hachage). C'est une piste pour réparer une unité sans PC, mais elle écrit le preloader et la GPT : une erreur de
   fichier peut rendre l'unité irrécupérable sans SP Flash Tool. Ne pas tester sans plan de secours.
+
+## LK patché (`tools/lkpatch` de l'arbre device)
+
+[`tools/lkpatch`](https://github.com/LibreHU/android_device_alps_8227l_demo/tree/main/tools/lkpatch) (et la page
+[lk-patch.html](https://librehu.github.io/lk-patch.html) du site, même résultat dans le navigateur) patche le LK stock
+de l'unité, trouvé dans sa propre sauvegarde. Expérimental : pas encore démarré sur une unité.
+
+- Drapeau RTC recovery (bit 4 de `RTC_PDN1`) : lu puis effacé, donc à usage unique.
+- Commande de `MISC` (`boot-recovery`, `bootonce-bootloader`) : les 32 octets de la commande sont effacés et le
+  secteur 0 réécrit avant de choisir le mode ; le statut et les arguments du recovery restent. `bootonce-bootloader`
+  choisit fastboot (mode `0x63`).
+- Compteur MetaZone `0x101A2` : plus lu ni incrémenté.
+- Drapeau RTC fastboot (bit 13, posé par `reboot bootloader` du noyau et par `fastboot reboot-bootloader`) : lu à la
+  fin du choix du mode, effacé, et choisit fastboot. Le LK stock le pose sans jamais le lire.
+- `flashing unlock` / `flashing lock` : sans attente des touches Volume, sans effacement de `userdata`.
+- Écran « Orange State » de 5 s : sauté (option pour le garder) ; l'état `orange` reste transmis au noyau.
+
+Rien n'est à un offset fixe : chaque endroit est trouvé par la forme du code et refusé s'il manque ou s'il est trouvé
+deux fois. Vérifié sur les LK V1.1.21R7 et V1.1.80R6 (mêmes endroits que le LK patché à la main qui marche sur une
+JCAC10003, et nouveau code exécuté dans un émulateur avec les vraies fonctions du LK).
