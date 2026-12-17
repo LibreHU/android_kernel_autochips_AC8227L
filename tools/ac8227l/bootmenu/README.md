@@ -3,10 +3,13 @@
 Derived from the device tree `tools/bootmenu` (TWRP branch). The kernel CI builds one experimental
 `boot_bootmenu_ac8227l.img` for the two [stock profiles](../../../docs/STOCK.md) from r80 onwards.
 
-At boot: TWRP / Android / Fastboot on the 1024 x 600 screen, Android by itself after 3 s; a touch pauses, a touch on
-a card chooses. On a portrait framebuffer (MIPI 720 x 1280 or 800 x 1280 panel mounted in landscape, as on the
-JAC_8229C2 or the UJC201) the menu is turned 90 degrees clockwise, like the stock logo, and centred; touch X is
-inverted as in the stock `pointercal` files.
+The menu fills 1024 × 600, 1280 × 720 and 1280 × 800 screens. The renderer selects a native
+layout from the visible dimensions of fb0, independently of the Android profile. A portrait
+framebuffer (720 × 1280 or 800 × 1280) rotates clockwise. Other large panels retain a centred
+1024 × 600 layout. Jancar GT9xx touch uses the raw 600-unit landscape Y axis on these units.
+Each card takes its hit area from its displayed position. Inverted X has no effect on selection.
+
+Android starts after 3 seconds. Touch pauses the countdown. Release on the same card to confirm.
 
 | Choice | Effect |
 |---|---|
@@ -18,7 +21,9 @@ No screen (no fb0 or unknown format): Android at once.
 
 - `bootmenu.c`: static ARM32 (Cortex-A7), no libc, direct system calls.
 - `build.sh`: clang + lld; `gen_ui.py` (Pillow, Roboto fonts under the Apache 2.0 licence in `fonts/`) writes
-  `ui_data.h`.
+  `ui_data.h` and per-resolution previews. The default binary expects two stock profiles.
+  For an existing single Android ramdisk (e.g. LineageOS), build with `sh build.sh --single /absolute/output/path`.
+  This version restores only `/init.stock` and needs no VENDOR probe.
 - `ramdisk_bootmenu.py` stores the common files once, with the menu at `/init`, the 21R7 binary
   at `/init.stock` and four 80R6 alternatives suffixed `.80r6`. Unexpected differences fail the build.
 - `profiles.h` checks the read-only VENDOR build and Jancar import layout. Only when unreadable,
@@ -32,6 +37,8 @@ From this directory with clang, lld, Pillow and qemu-user installed, run the che
 ```sh
 tmp=$(mktemp -d)
 sh build.sh
+sh build.sh --display-test "$tmp/display-test"
+qemu-arm "$tmp/display-test"
 python3 ramdisk_bootmenu.py ../stock/boot_ramdisk_v1.1.21r7.cpio.gz \
   ../stock/boot_ramdisk_v1.1.80r6.cpio.gz bootmenu "$tmp/dual.gz"
 sh build.sh "$tmp/profile-test"

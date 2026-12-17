@@ -127,6 +127,8 @@ jobs:
           BM=tools/ac8227l/bootmenu
           DUAL="$RUNNER_TEMP/boot_ramdisk_bootmenu.cpio.gz"
           sh "$BM/build.sh"
+          sh "$BM/build.sh" --display-test "$RUNNER_TEMP/display-test"
+          qemu-arm "$RUNNER_TEMP/display-test"
           python3 "$BM/ramdisk_bootmenu.py" "$ST/boot_ramdisk_$RD.cpio.gz" "$ST/boot_ramdisk_v1.1.80r6.cpio.gz" "$BM/bootmenu" "$DUAL"
           sh "$BM/build.sh" "$RUNNER_TEMP/profile-test"
           python3 "$BM/test_profiles.py" "$RUNNER_TEMP/profile-test" "$DUAL"
