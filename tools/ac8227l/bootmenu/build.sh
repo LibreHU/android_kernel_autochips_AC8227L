@@ -3,6 +3,8 @@
 set -e
 cd "$(dirname "$0")"
 [ -f ui_data.h ] || python3 gen_ui.py
+src=bootmenu.c; out=bootmenu
+if [ "$#" -eq 1 ]; then src=test_profiles.c; out=$1; fi
 clang --target=armv7a-linux-gnueabi -mcpu=cortex-a7 -marm -mfloat-abi=soft -O2 -ffreestanding -fno-stack-protector \
-      -nostdlib -static -fno-builtin -fuse-ld=lld -Wl,-e,_start -Wl,--gc-sections -s -o bootmenu bootmenu.c
-echo "OK : tools/bootmenu/bootmenu ($(wc -c < bootmenu) octets)"
+      -nostdlib -static -fno-builtin -fuse-ld=lld -Wl,-e,_start -Wl,--gc-sections -s -o "$out" "$src"
+echo "OK : $out ($(wc -c < "$out") octets)"

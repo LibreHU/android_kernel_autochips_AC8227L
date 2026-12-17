@@ -29,7 +29,7 @@ static sl sys6(sl n,sl a,sl b,sl c,sl d,sl e,sl f){
 void*memset(void*d,int c,unsigned int n){volatile unsigned char*p=d;while(n--)*p++=(unsigned char)c;return d;}
 void*memcpy(void*d,const void*s,unsigned int n){volatile unsigned char*p=d;const unsigned char*q=s;while(n--)*p++=*q++;return d;}
 /* numeros ARM EABI (arch/arm/include/uapi/asm/unistd.h) */
-enum{SYS_exit=1,SYS_read=3,SYS_write=4,SYS_close=6,SYS_execve=11,SYS_getpid=20,SYS_sync=36,SYS_rename=38,SYS_fsync=118,
+enum{SYS_exit=1,SYS_read=3,SYS_write=4,SYS_close=6,SYS_unlink=10,SYS_execve=11,SYS_getpid=20,SYS_sync=36,SYS_rename=38,SYS_fsync=118,
  SYS_ioctl=54,SYS_umount2=52,SYS_reboot=88,SYS_munmap=91,SYS_nanosleep=162,SYS_mmap2=192,SYS_clock_gettime=263,
  SYS_openat=322,SYS_mkdirat=323,SYS_mknodat=324,SYS_ppoll=336,SYS_mount=21};
 #define AT_FDCWD -100
@@ -161,18 +161,41 @@ static int has_line(const char*b,const char*l){	/* une ligne de b vaut exactemen
  while(*b){const char*q=l,*p=b;while(*q&&*p==*q){p++;q++;}if(!*q&&(*p=='\n'||!*p))return 1;
   while(*b&&*b!='\n')b++;if(*b)b++;}
  return 0;}
-static int misc_open(void){	/* partition GPT "MISC" de mmcblk0 (nom en majuscules sur ces unites) */
+static int partition_node(const char *part,const char *node){
  char p[64],b[256];
  for(int t=0;t<30;t++){
   for(int i=1;i<64;i++){
    char*o=pstr(p,"/sys/class/block/mmcblk0p");o=pnum(o,i);pstr(o,"/uevent");
-   if(rdfile(p,b,sizeof b)<=0||!has_line(b,"PARTNAME=MISC"))continue;
+   if(rdfile(p,b,sizeof b)<=0||!has_line(b,part))continue;
    o=pstr(p,"/sys/class/block/mmcblk0p");o=pnum(o,i);pstr(o,"/dev");
-   const char*n=testmode?"/tmp/bm_misc":"/dev/bm_misc";
-   if(mknode(p,n,0060000/*S_IFBLK*/)<0){klog("MISC : mknod echec",0);return -1;}
-   return op(n,O_RDWR|O_CLOEXEC);}
+   return mknode(p,node,0060000/*S_IFBLK*/);}
   msleep(100);}
- klog("MISC introuvable",0);return -1;}
+ return -1;}
+
+static int misc_open(void){
+ const char*n=testmode?"/tmp/bm_misc":"/dev/bm_misc";
+ if(partition_node("PARTNAME=MISC",n)<0){klog("MISC introuvable",0);return -1;}
+ return op(n,O_RDWR|O_CLOEXEC);}
+
+#ifdef PROFILE_TEST
+#define ROOT "."
+#define PROBE "./vendor"
+#else
+#define ROOT ""
+#define PROBE "/dev/bm_probe"
+#endif
+#include "profiles.h"
+
+static enum profile probe_vendor(void){
+ const char*node="/dev/bm_vendor";
+ if(partition_node("PARTNAME=VENDOR",node)<0)return UNKNOWN;
+ if(sys(SYS_mkdirat,AT_FDCWD,PROBE,0700,0)<0)return UNKNOWN;
+ /* Read-only ext4, no journal replay, no suid/dev/exec. Release before Android mounts it. */
+ if(sys6(SYS_mount,(sl)node,(sl)PROBE,(sl)"ext4",15,(sl)"noload",0)<0)return UNKNOWN;
+ enum profile result=vendor_profile();
+ if(sys(SYS_umount2,PROBE,0,0,0)<0)return INCONSISTENT;
+ return result;}
+
 static int misc_cmd(const char*cmd){	/* ecrit la commande (cmd vide = effacer) */
  char c[BCB_CMD];memset(c,0,sizeof c);for(int i=0;cmd[i]&&i<BCB_CMD-1;i++)c[i]=cmd[i];
  int fd=misc_open();if(fd<0)return -1;
@@ -193,18 +216,26 @@ static void do_reboot(const char*cmd){	/* cmd : commande MISC, ou 0 = redemarrag
  for(;;)msleep(1000);}
 
 static char**g_argv,**g_envp;
+static int profile_failed;
 static void boot_android(void){
+ if(profile_failed)return;
  if(testmode){klog("test : Android choisi (rien d'autre hors PID 1)",0);sys(SYS_exit,0,0,0,0);}
+ misc_clear_stale();		/* apres l'affichage du menu : l'eMMC est la, pas d'attente ajoutee */
+ enum profile vendor=probe_vendor();
+ char cmdline[4096];
+ if(rdfile("/proc/cmdline",cmdline,sizeof cmdline)<0)cmdline[0]=0;
+ enum profile selected=select_profile(vendor,cmdline);
+ if(restore_profile(selected)<0){
+  klogn("ramdisk selection/restore failed, Android disabled, profile=",selected);
+  profile_failed=1;
+  return;}
  if(fbm)sys(SYS_munmap,fbm,fbsz,0,0);
  cl(fbfd);
- misc_clear_stale();		/* apres l'affichage du menu : l'eMMC est la, pas d'attente ajoutee */
- klog("init stock",0);
+ klog(vendor==UNKNOWN?"ramdisk (lcm_index) ":"ramdisk (VENDOR) ",selected==R21?"21R7":"80R6");
  cl(kmsg);kmsg=-1;
  sys(SYS_umount2,"/dev",2/*MNT_DETACH*/,0,0);
  sys(SYS_umount2,"/sys",2,0,0);
  sys(SYS_umount2,"/proc",2,0,0);
- /* le vrai init reprend sa place : sa 2e etape, ueventd et watchdogd passent par /init */
- sys(SYS_rename,"/init.stock","/init",0,0);
  char*av[]={"/init",0};
  sys(SYS_execve,"/init",av,g_envp,0);
  do_reboot("boot-recovery");}
@@ -226,11 +257,13 @@ static void choose(int a){
  pressed=a;msg=a==A_TWRP?MSG_TWRP:a==A_FASTBOOT?MSG_FASTBOOT:MSG_BOOTING;draw(now_ms());msleep(a==A_ANDROID?50:350);
  if(a==A_TWRP)do_reboot("boot-recovery");
  if(a==A_FASTBOOT)do_reboot("bootonce-bootloader");
- boot_android();}
+ boot_android();
+ /* No valid profile. Keep the menu available without setting a persistent recovery request. */
+ paused=1;pressed=-1;msg=MSG_PAUSED;dirty=1;}
 
 static void run(void){
  int tp=-1;
- if(fb_open()<0){klog("pas d'affichage : Android direct",0);boot_android();}
+ if(fb_open()<0){klog("pas d'affichage : Android direct",0);boot_android();for(;;)msleep(1000);}
  t0=tlast=now_ms();draw(t0);
  tp=tp_open(25,0);
  t0=tlast=now_ms();
@@ -242,7 +275,7 @@ static void run(void){
   if(tp<0&&now-tpscan>=250){tpscan=now;tp=tp_open(1,1);}
   if(!paused){int rem=AUTOBOOT_S*1000-(int)(now-t0);if(rem<=0)choose(A_ANDROID);
    int m=AUTOBOOT_S-(rem+999)/1000;if(m<0)m=0;msg=m;}
-  else if(now-tlast>60000)choose(A_ANDROID);            /* oubli : Android au bout d'une minute */
+  else if(!profile_failed&&now-tlast>60000)choose(A_ANDROID);            /* oubli : Android au bout d'une minute */
   if(!paused||dirty){draw(now);dirty=0;}
   if(tp<0){msleep(40);continue;}
   struct{s32 fd;s16 ev,rev;}pf={tp,1/*POLLIN*/,0};sl ts[2]={0,40000000};
