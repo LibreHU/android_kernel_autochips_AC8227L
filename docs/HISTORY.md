@@ -6,6 +6,7 @@ Généré depuis git et la liste des builds GitHub Actions (`tools` du vault pri
 
 | Build | Commit | Date (UTC) | CI | Essai sur une unité (JCAC10003 sauf carte nommée) |
 |---|---|---|---|---|
+| r81 | `4aa66db66` AC8227L: render native full-screen boot menus at 1280x800 and 1280x720 | 2026-12-17 12:13 | vert | Affichage et tactile simulés sous QEMU, validation matérielle en attente |
 | r80 | `5c632663e` AC8227L: select the stock 21R7 or 80R6 root in one boot menu image | 2026-12-17 07:38 | vert | Sélection 21R7 et 80R6 vérifiée sous QEMU, essais sur cartes en attente |
 | r79 | `c86da2efb` AC8227L: build WMT, Gen2 Wi-Fi, Bluetooth, GPS and MT6627 FM into the kernel | 2026-12-17 07:14 | vert |  |
 | r78 | `3da995cfb` lcm: MetaZone MIPI DSI panel driver (stock nt35532_fhd_dsi_vdo_truly) | 2026-12-16 19:37 | vert | JAC_8229C2 (V1.1.80R6, écran MIPI 720 × 1280), avec le ramdisk V1.1.80R6 de l'unité : **démarre, écran OK** ; noirs plus profonds que le stock (PQ Jancar refusé, [MISSING.md](MISSING.md)) |
@@ -2914,5 +2915,38 @@ Agent: OpenAI Codex
 - `M` `tools/ac8227l/bootmenu/ramdisk_bootmenu.py`
 - `A` `tools/ac8227l/bootmenu/test_profiles.c`
 - `A` `tools/ac8227l/bootmenu/test_profiles.py`
+
+</details>
+
+#### `36318c7e4` docs: document r80 ramdisk selection, QEMU checks and recovery scope [skip ci]
+
+17/12/2026 08:43 · documentation, pas de build · 8 fichier(s)
+
+<details><summary>Fichiers</summary>
+
+- `M` `README.md`
+- `M` `docs/BUILD.md`
+- `M` `docs/CONNECTIVITY.md`
+- `M` `docs/HISTORY.md`
+- `M` `docs/STATUS.md`
+- `M` `docs/STOCK.md`
+- `M` `tools/ac8227l/bootmenu/README.md`
+- `M` `tools/ac8227l/stock/README.md`
+
+</details>
+
+#### `4aa66db66` AC8227L: render native full-screen boot menus at 1280x800 and 1280x720
+
+17/12/2026 13:13 · build r81 (vert) · 7 fichier(s)
+
+<details><summary>Fichiers</summary>
+
+- `M` `.github/workflows/build.yml`
+- `M` `tools/ac8227l/bootmenu/.gitignore`
+- `M` `tools/ac8227l/bootmenu/README.md`
+- `M` `tools/ac8227l/bootmenu/bootmenu.c`
+- `M` `tools/ac8227l/bootmenu/build.sh`
+- `M` `tools/ac8227l/bootmenu/gen_ui.py`
+- `A` `tools/ac8227l/bootmenu/test_display.c`
 
 </details>

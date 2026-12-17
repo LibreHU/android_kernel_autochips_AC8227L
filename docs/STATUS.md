@@ -50,6 +50,20 @@ Méthode `recovery_test` ([BUILD.md](BUILD.md)) : l'image va dans `RECOVERY`, `B
 | r61, r62 (CI) | échecs de compilation | r61 : `struct time_buffer_info` absente de l'en-tête BT CVSD MT8127 ; r62 : `multiple definition of 'infra_base'` (en-tête BT CVSD contre `i2c-mtk.c`) | `aa69de5cb`, `412ced84d` : **r63 vert**, 0 CRC changé, `module_layout` `0xad738591`, à essayer |
 | r64 (CI, 12/12) | relecture d'un diagnostic externe des logs r60 | `composer@2.1` appelle l'ioctl `0x80014fcc` (`_IOR('O', 204, 1 octet)`) plusieurs fois par seconde : le `mtkfb_ioctl` stock renvoie l'octet `changedMode`, le nôtre « Not support » ; zone thermique batterie absente du stock, la nôtre écrit « read_tbat_value doesn't exist » toutes les 5 s | `5c91b4f39` (ioctl 204 comme le stock), `3110c2f9c` (pas de zone batterie) |
 
+## Menu plein écran r81 du 17/12/2026
+
+[Build 50050235254](https://github.com/LibreHU/android_kernel_autochips_AC8227L/actions/runs/50050235254)
+du commit `4aa66db66`. SHA-256 de `boot_bootmenu_ac8227l.img` (16 Mio)
+`cebad2b145d91430c25f151e2e2fe38a2ef8ce513a18560f7708502f6ca5226c`.
+
+Le menu choisit son rendu suivant les dimensions visibles de fb0. Il occupe tout l’écran
+en 1280 × 800 et en 1280 × 720, y compris lorsque le framebuffer est tourné. Le visuel
+1024 × 600 reste identique. Le test ARM contrôle les pixels, le pas entre les lignes,
+la barre de progression et les zones tactiles dans les deux orientations en 16 et 32 bits.
+Les tests des deux profils de la r80 passent sur le ramdisk publié. Restent à vérifier
+sur carte l’affichage, le tactile et le démarrage. Cette image contient les racines Android
+stock. LineageOS intègre séparément un menu compilé pour sa propre racine.
+
 ## Image commune r80 du 17/12/2026
 
 [Build 50002466332](https://github.com/LibreHU/android_kernel_autochips_AC8227L/actions/runs/50002466332)
