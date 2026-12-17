@@ -90,7 +90,12 @@ jobs:
           ls dist/zImage* >/dev/null
           cp out/.config dist/config
           cp out/System.map dist/
-          # Symbol CRCs (MODVERSIONS): to check that the stock /vendor/lib/modules (Wi-Fi, BT, GPS, FM) still load
+          # Check the final link, not just compilation of the individual drivers.
+          if grep -qx 'CONFIG_MTK_COMBO_DRV_BUILD_IN=y' out/.config; then
+            for symbol in mtk_wcn_common_drv_init mtk_wcn_stpbt_drv_init mtk_wcn_fm_init mt8127_gps_init mtk_wcn_wmt_wifi_init mtk_wcn_wlan_gen2_init; do
+              grep -E " [Tt] $symbol$" out/System.map
+            done
+          fi
           cp out/Module.symvers dist/
           cp build.log dist/
           strings out/vmlinux | grep -m1 '^Linux version' | tee dist/BUILD_INFO.txt

@@ -54,10 +54,9 @@ firmware analysis (boot.img, mounts, device tree), MCU protocol, porting plan fr
   the boot image and halts the unit if one is missing: never rename them.
 - The device tree is still the MT8127 one for the rest. The stock AC8227L device tree renames every
   MT8127 block to `mediatek,ac8227l-*`.
-- Wi-Fi, Bluetooth, GPS and FM are out-of-tree MediaTek modules on stock units too
-  (`wmt_drv.ko`, `wlan_drv_gen2.ko`, `bt_drv.ko`, `gps_drv.ko`, `fmradio_drv.ko`, combo chip
-  `CONSYS_8127`, FM `MT6627`). This tree only has the connectivity adapter. They are built with `MODVERSIONS`:
-  the CI publishes `Module.symvers` to check their symbol CRCs against each build ([docs/AUDIT.md](docs/AUDIT.md)).
+- [Built-in connectivity](docs/CONNECTIVITY.md) (experimental): WMT, Gen2 Wi-Fi, Bluetooth,
+  GPS and MT6627 FM. Still needs the vendor firmware, loader and HALs. Hardware validation
+  pending on both JCAC10003 variants. **Do not flash 21R7 boot images on 80R6.**
 - Stock command-line keys not handled yet: `usb0=` / `usb1=` DVR mode, `usbo=` / `usb1=` port speed, `cpu_config=`
   ([docs/STOCK.md](docs/STOCK.md)).
 - Mali-450 GPU: MT8127 platform glue from the BQ Aquaris M10 3.18 kernel (GPL), checked against the stock binary,

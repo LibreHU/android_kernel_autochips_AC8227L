@@ -37,3 +37,4 @@ else
 default:
 	$(MAKE) -C $(KERNELDIR) M=$(PWD) modules
 endif
+obj-$(CONFIG_MTK_COMBO_DRV_BUILD_IN) += combo/
