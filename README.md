@@ -4,10 +4,9 @@ Kernel work for car head units built on the **Autochips AC8227L**, a derivative 
 MediaTek MT8127 (4× Cortex-A7, 32-bit ARMv7, Mali-450 MP4 "Utgard" GPU). Stock units run
 Android 8.1 on a MediaTek ALPS **3.18.79** kernel with a device tree.
 
-**Status: bring-up.** `main` holds a MediaTek ALPS 3.18.79 tree with the MT8127 platform code added. Tested on a
-JCAC10003 unit with the `recovery_test` image only (stock `BOOTIMG` untouched): since 09/12/2026 it boots
-Android; display, touch and backlight work since r56, MCU, Wi-Fi and Bluetooth since r58; not complete yet. Test log and fixes:
-[docs/STATUS.md](docs/STATUS.md). Do not flash it to `BOOTIMG`.
+**Status: bring-up.** `main` holds a MediaTek ALPS 3.18.79 tree with the MT8127 platform code added. Previous builds reached Android on
+21R7 (LVDS) and 80R6 (MIPI, r78 with its own ramdisk). The r80 dual-profile boot image and built-in
+radios need testing on both units. See [test results](docs/STATUS.md).
 
 ## What is on `main`
 
@@ -56,7 +55,7 @@ firmware analysis (boot.img, mounts, device tree), MCU protocol, porting plan fr
   MT8127 block to `mediatek,ac8227l-*`.
 - [Built-in connectivity](docs/CONNECTIVITY.md) (experimental): WMT, Gen2 Wi-Fi, Bluetooth,
   GPS and MT6627 FM. Still needs the vendor firmware, loader and HALs. Hardware validation
-  pending on both JCAC10003 variants. **Do not flash 21R7 boot images on 80R6.**
+  pending on both JCAC10003 variants. **CI boot images through r79 and both recovery images are 21R7 only.**
 - Stock command-line keys not handled yet: `usb0=` / `usb1=` DVR mode, `usbo=` / `usb1=` port speed, `cpu_config=`
   ([docs/STOCK.md](docs/STOCK.md)).
 - Mali-450 GPU: MT8127 platform glue from the BQ Aquaris M10 3.18 kernel (GPL), checked against the stock binary,
@@ -77,7 +76,7 @@ the compiler MediaTek ALPS O1 uses for 32-bit kernels. Stock kernels are built w
 GCC 6.3.1 (2017.05); the Linaro release server no longer serves it.
 Output: `out/arch/arm/boot/zImage-dtb` (kernel + `ac8227l_dtbo.dtb`). The CI keeps it with
 `.config`, `System.map`, `Module.symvers` and the build log as artifacts, and in the `latest-main` prerelease,
-with untested boot / recovery images packed with the stock V1.1.21R7 ramdisks of the project owner's unit
+with one experimental `boot_bootmenu_ac8227l.img` for 21R7 and 80R6 and two 21R7 recovery images
 (`tools/ac8227l/`, [docs/BUILD.md](docs/BUILD.md)).
 
 ## Next steps

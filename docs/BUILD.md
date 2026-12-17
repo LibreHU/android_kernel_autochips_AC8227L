@@ -37,7 +37,7 @@ finale de 256 octets.
 - **En-tête MediaTek du noyau** : comme le stock, le script place l'en-tête `KERNEL` de 512 octets (magic
   `0x58881688`, taille, nom, puis `0xff`) devant un `zImage-dtb` nu (`--no-mtk-header` pour s'en passer ; le LK
   stock démarre les deux). Le ramdisk n'en a pas, comme le stock.
-- **Ramdisk** : celui du stock V1.1.21R7, octet pour octet (boot et recovery).
+- **Ramdisk** de BOOTIMG commun aux deux versions depuis r80. Les deux images de recovery restent en 21R7.
 - **Signature** : les images stock finissent par 256 octets juste après la dernière page. Elle signe le contenu
   stock : la recopier sur une image modifiée ne sert à rien, et on n'a pas la clé pour en faire une. Nos images n'en
   ont pas (voir [LK.md](LK.md), « Démarrage vérifié »).
@@ -47,22 +47,24 @@ ne coupe pas les horloges qu'aucun pilote ne prend (celles de l'écran allumé p
 
 | Image (16 Mio, taille des partitions du scatter stock) | Contenu | Partition |
 |---|---|---|
-| `recovery_test_ac8227l.img` | même noyau et même ramdisk, outils de mise au point actifs (ci-dessous) | `recovery` : un plantage finit par un démarrage normal sur le noyau stock |
+| `recovery_test_ac8227l.img` | ramdisk Android stock 21R7 uniquement, outils de mise au point actifs (ci-dessous) | `recovery` : un plantage finit par un démarrage normal sur le noyau stock |
 | `recovery_ac8227l.img` | ce noyau + ramdisk de recovery stock V1.1.21R7 | `recovery` |
-| `boot_bootmenu_ac8227l.img` | ce noyau + ramdisk Android stock V1.1.21R7 avec le menu de démarrage en `/init` (TWRP / Android / Fastboot, Android au bout de 3 s) | `BOOTIMG` (`fastboot flash bootimg` : le LK ne connaît pas `boot`) |
+| `boot_bootmenu_ac8227l.img` | ce noyau + profils Android 21R7 et 80R6 avec le menu de démarrage en `/init` (TWRP / Android / Fastboot, Android au bout de 3 s) | `BOOTIMG` (`fastboot flash bootimg` : le LK ne connaît pas `boot`) |
 
 Le noyau est toujours publié avec le menu de démarrage (décision du 13/12/2026) : plus d'image `boot_ac8227l.img`
 sans menu. Retour : le `boot.img` stock.
 
-Ramdisks : `tools/ac8227l/stock/`, publiés avec l'accord du propriétaire du projet. La CI prend ceux de
-**V1.1.21R7** (unité JCAC10003 du propriétaire, `buildvariant=userdebug`) : le ramdisk V1.1.80R6 importe
-`/vendor/etc/init/init.jancar.rc`, absent du vendor V1.1.21R7 ([STOCK.md](STOCK.md)).
+La CI assemble les deux ramdisks Android de `tools/ac8227l/stock/` avec le
+[menu de démarrage](../tools/ac8227l/bootmenu/README.md) en `/init`. Une seule ligne de commande
+est possible dans l’en-tête. BOOTIMG conserve `buildvariant=user clk_ignore_unused` pour les deux
+cartes. Le 21R7 stock indique `userdebug`, à vérifier sur l’unité. Les deux images de recovery
+conservent `buildvariant=userdebug`.
 
-Boot menu : code dans [`tools/ac8227l/bootmenu`](../tools/ac8227l/bootmenu/README.md) (copie de `tools/bootmenu`
-de l'arbre device, branche `TWRP`). La CI le compile (clang + lld, ARM32 statique sans libc ; `gen_ui.py` avec
-Pillow), puis `ramdisk_bootmenu.py` renomme `/init` en `/init.stock` et met le menu en `/init` dans le ramdisk
-stock. TWRP = `boot-recovery` dans `MISC` (le LK démarre `RECOVERY`), Fastboot = `bootonce-bootloader` dans `MISC`
-(LK modifié seulement). Pas encore essayé avec ce noyau ; retour : le `boot.img` stock.
+Le menu rétablit la racine Android du firmware détecté ([comparaison et critères](STOCK.md)).
+La CI compile le sélecteur ARM32 et vérifie sous QEMU les deux arborescences et les refus sur
+données incohérentes. Les tests utilisent des répertoires temporaires. Le montage ext4 est également vérifié en machine virtuelle
+([STATUS.md](STATUS.md)). Le démarrage et la connectivité restent à valider sur chaque carte. TWRP et Fastboot conservent
+leurs commandes MISC respectives `boot-recovery` et `bootonce-bootloader` (LK modifié pour Fastboot).
 
 `Module.symvers` est publié avec chaque build : il sert à vérifier que les modules stock de `/vendor/lib/modules`
 (Wi-Fi, Bluetooth, GPS, FM, compilés avec `MODVERSIONS`) acceptent notre noyau (CRC des symboles, [AUDIT.md](AUDIT.md)).

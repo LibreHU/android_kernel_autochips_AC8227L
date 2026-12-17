@@ -20,9 +20,10 @@ the six drivers into the kernel instead. No firmware, HAL or ROM is replaced.
 
 ## Test on each board separately
 
-Use the correct board's own ramdisk and keep a known working backup.
-**CI boot and recovery images are for V1.1.21R7 only.** On JAC_8229C2
-(V1.1.80R6, MIPI) the kernel needs repacking with the matching ramdisk.
+Keep a known working backup. From r80, `boot_bootmenu_ac8227l.img` contains both
+stock profiles. Check dmesg for `bootmenu: ramdisk (VENDOR) 21R7` or `80R6` before
+testing the radios. Record any `(lcm_index)` fallback. Both recovery images and
+the CI boot images up to r79 are **21R7 only**.
 The previous r78 screen test does not validate these drivers.
 
 1. Cold boot. Check dmesg for CONSYS, chip ID 0x8127, EMI, WMT and the four

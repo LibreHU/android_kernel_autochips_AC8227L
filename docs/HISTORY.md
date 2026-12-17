@@ -6,6 +6,8 @@ Généré depuis git et la liste des builds GitHub Actions (`tools` du vault pri
 
 | Build | Commit | Date (UTC) | CI | Essai sur une unité (JCAC10003 sauf carte nommée) |
 |---|---|---|---|---|
+| r80 | `5c632663e` AC8227L: select the stock 21R7 or 80R6 root in one boot menu image | 2026-12-17 07:38 | vert | Sélection 21R7 et 80R6 vérifiée sous QEMU, essais sur cartes en attente |
+| r79 | `c86da2efb` AC8227L: build WMT, Gen2 Wi-Fi, Bluetooth, GPS and MT6627 FM into the kernel | 2026-12-17 07:14 | vert |  |
 | r78 | `3da995cfb` lcm: MetaZone MIPI DSI panel driver (stock nt35532_fhd_dsi_vdo_truly) | 2026-12-16 19:37 | vert | JAC_8229C2 (V1.1.80R6, écran MIPI 720 × 1280), avec le ramdisk V1.1.80R6 de l'unité : **démarre, écran OK** ; noirs plus profonds que le stock (PQ Jancar refusé, [MISSING.md](MISSING.md)) |
 | r77 | `6d4b3f28d` docs: fixes taken from the Jancar AC8257 kernel (touch, dualarm, backcar, LMK, KEY_JERRY) | 2026-12-16 12:31 | vert |  |
 | r75 | `9ad5f172e` ci: boot image always with the boot menu | 2026-12-13 02:15 | vert |  |
@@ -2574,3 +2576,343 @@ O03/O04 and O00/O01), gain ramp 0x40 at prepare, and the mixer control "Audio Ca
 
 </details>
 
+#### `3a9297c17` btcvsd: AUDIO_INFRA_BASE_VIRTUAL __maybe_unused; docs: audit of 12/12, r65 to r70
+
+12/12/2026 12:35 · build r71 (annulé) · 5 fichier(s)
+
+```text
+- AudDrv_BTCVSD.h (mt8127): the variable is used only by the non-DT path, last warning of ours in the build.
+- AUDIT.md: review of everything changed since the 08/12 audit (user entry points, CRC checks, warnings).
+- MISSING.md: usb21 port, ION reserved heap, LVDS supply, lcm_index and CarPlay voice PCM done; DVR mode left.
+- STATUS.md, HISTORY.md: builds r65 to r70, unit result of r64.
+```
+
+<details><summary>Fichiers</summary>
+
+- `M` `docs/AUDIT.md`
+- `M` `docs/HISTORY.md`
+- `M` `docs/MISSING.md`
+- `M` `docs/STATUS.md`
+- `M` `drivers/misc/mediatek/btcvsd/inc/mt8127/AudDrv_BTCVSD.h`
+
+</details>
+
+#### `bdd84964a` ci: boot_bootmenu_ac8227l.img, this kernel with the boot menu as /init
+
+12/12/2026 12:36 · build r72 (vert) · 12 fichier(s)
+
+```text
+- tools/ac8227l/bootmenu: copy of tools/bootmenu of the device tree (branch TWRP): bootmenu.c (static ARM32,
+  no libc), build.sh (clang + lld), gen_ui.py (Pillow, Roboto fonts, Apache 2.0), plus ramdisk_bootmenu.py
+  (/init -> /init.stock, menu -> /init in a stock ramdisk).
+- build.yml: clang, lld and python3-pil on the runner; the menu is built and packed with the stock V1.1.21R7
+  Android ramdisk and this kernel into boot_bootmenu_ac8227l.img (16 MiB), listed in the release notes.
+- BUILD.md: the new image and how it is made.
+```
+
+<details><summary>Fichiers</summary>
+
+- `M` `.github/workflows/build.yml`
+- `M` `docs/BUILD.md`
+- `A` `tools/ac8227l/bootmenu/.gitignore`
+- `A` `tools/ac8227l/bootmenu/README.md`
+- `A` `tools/ac8227l/bootmenu/bootmenu.c`
+- `A` `tools/ac8227l/bootmenu/build.sh`
+- `A` `tools/ac8227l/bootmenu/fonts/LICENSE`
+- `A` `tools/ac8227l/bootmenu/fonts/Roboto-Bold.ttf`
+- `A` `tools/ac8227l/bootmenu/fonts/Roboto-Medium.ttf`
+- `A` `tools/ac8227l/bootmenu/fonts/Roboto-Regular.ttf`
+- `A` `tools/ac8227l/bootmenu/gen_ui.py`
+- `A` `tools/ac8227l/bootmenu/ramdisk_bootmenu.py`
+
+</details>
+
+### 13/12/2026
+
+#### `9ad5f172e` ci: boot image always with the boot menu
+
+13/12/2026 02:15 · build r75 (vert) · 3 fichier(s)
+
+```text
+The release keeps boot_bootmenu_ac8227l.img as the only boot image;
+boot_ac8227l.img (no menu) is no longer built and is removed from the
+latest-main release. Back to stock: the stock boot.img. Docs updated.
+```
+
+<details><summary>Fichiers</summary>
+
+- `M` `.github/workflows/build.yml`
+- `M` `docs/BUILD.md`
+- `M` `docs/KERNEL.md`
+
+</details>
+
+### 16/12/2026
+
+#### `eab548c5c` touch: mtk_tpd: fixes of the Jancar AC8257 sources and own ones
+
+16/12/2026 12:30 · compilé dans r77 · 1 fichier(s)
+
+```text
+- tpd_get_dts_info(): drop the node reference
+- tpd_gpio_as_int() / tpd_gpio_output(): skip a missing pinctrl or state
+- fb notifier: ignore an event without data
+- tpd_driver_remove(): skip empty slots
+- touch_resume workqueue: fall back to system_wq
+- tpd_probe(): log a pinctrl failure, kzalloc, no dangling tpd, no leak
+  on an LCM size error
+- tpd_driver_add(): look for the name first, report a full list
+```
+
+<details><summary>Fichiers</summary>
+
+- `M` `drivers/input/touchscreen/mediatek/mtk_tpd.c`
+
+</details>
+
+#### `9e8256be0` touch: focaltech: fixes of the Jancar AC8257 sources, optional power states
+
+16/12/2026 12:30 · compilé dans r77 · 1 fichier(s)
+
+```text
+- fts_input_report_key(): key_down cleared on the device data, not
+  data[index]
+- probe: i2c_set_clientdata(), reset fts_data and clientdata on error
+- remove: stop the thread, free the IRQ, reset fts_data
+- event thread also wakes on kthread_stop() (the Jancar remove waited
+  forever)
+- state_focal_power_output0/1 are optional: the AC8227L device trees
+  have none; tpd_gpio_output_focal() skips missing states instead of
+  passing an error pointer to pinctrl
+```
+
+<details><summary>Fichiers</summary>
+
+- `M` `drivers/input/touchscreen/mediatek/focaltech_touch/focaltech_core.c`
+
+</details>
+
+#### `bafb02800` input: KEY_JERRY_* codes; gt928: proc and tool bounds
+
+16/12/2026 12:30 · compilé dans r77 · 3 fichier(s)
+
+```text
+- include/uapi/linux/input.h: Jancar KEY_JERRY_POWER..MENU (0x290-0x295)
+  and KEY_JERRY_WAKEUP (0x2a0), free up to Linux 4.19
+- gt9xx_driver: local KEY_JERRY_WAKEUP only when not defined; config
+  proc write copies at most count bytes, NUL-terminated, %14s
+- goodix_tool: read through a vzalloc buffer and copy_to_user, header
+  checked before use, data copied with copy_from_user, IC_TYPE bounded
+  (same code as the AC8257 4.9 and 4.19 kernels)
+```
+
+<details><summary>Fichiers</summary>
+
+- `M` `drivers/input/touchscreen/mediatek/GT928/goodix_tool.c`
+- `M` `drivers/input/touchscreen/mediatek/GT928/gt9xx_driver.c`
+- `M` `include/uapi/linux/input.h`
+
+</details>
+
+#### `b86e9b5f5` autochips: dualarm and backcar ARM2 handover fixes
+
+16/12/2026 12:30 · compilé dans r77 · 2 fichier(s)
+
+```text
+- dual_hal: spin_lock_irqsave() (the lock is also taken from the
+  interrupt path), bounded 50 ms wait for the previous message instead
+  of an endless busy loop
+- backcar APP_READY: static wait queue woken only by MSG_ARM2_RESPONSE,
+  10 s limit (1 s from suspend); on timeout the ARM2 clocks and memory
+  are kept and APP_READY is not sent twice; no wake lock from suspend;
+  suspend refused with -EBUSY when the ARM2 does not stop
+- copy_to_user() errors return -EFAULT; no copy without a user buffer
+- free_memblock_runtime() only for regions read from the DT
+(same code as the AC8257 4.9 and 4.19 kernels; ARM2 parts build with
+CONFIG_ATC_ARM2_ENABLE only)
+```
+
+<details><summary>Fichiers</summary>
+
+- `M` `drivers/misc/autochips/backcar/backcar.c`
+- `M` `drivers/misc/autochips/dualarm/dual_hal.c`
+
+</details>
+
+#### `4e26502f7` lowmemorykiller: never kill librehu.service and jancar.services
+
+16/12/2026 12:30 · compilé dans r77 · 1 fichier(s)
+
+```text
+Comm list in /sys/module/lowmemorykiller/parameters/protect, same code
+as the AC8257 4.9 and 4.19 kernels. The stock AC8227L kernel protects
+nothing; the Jancar AC8257 one skips jancar.services.
+```
+
+<details><summary>Fichiers</summary>
+
+- `M` `drivers/staging/android/lowmemorykiller.c`
+
+</details>
+
+#### `6d4b3f28d` docs: fixes taken from the Jancar AC8257 kernel (touch, dualarm, backcar, LMK, KEY_JERRY)
+
+16/12/2026 12:30 · build r77 (vert) · 3 fichier(s)
+
+<details><summary>Fichiers</summary>
+
+- `M` `docs/AUTOCHIPS.md`
+- `M` `docs/STATUS.md`
+- `M` `docs/TOUCH.md`
+
+</details>
+
+#### `9d47dc263` docs: status, Jancar AC8257 fixes built in r77
+
+16/12/2026 12:39 · compilé dans r78 · 1 fichier(s)
+
+<details><summary>Fichiers</summary>
+
+- `M` `docs/STATUS.md`
+
+</details>
+
+#### `fa4bb29c1` docs: what the AC8227L kernel still lacks after the Jancar AC8257 fixes
+
+16/12/2026 13:58 · compilé dans r78 · 1 fichier(s)
+
+<details><summary>Fichiers</summary>
+
+- `M` `docs/MISSING.md`
+
+</details>
+
+#### `c211e18b4` docs: MISSING wording
+
+16/12/2026 13:58 · compilé dans r78 · 1 fichier(s)
+
+<details><summary>Fichiers</summary>
+
+- `M` `docs/MISSING.md`
+
+</details>
+
+#### `2de638eef` docs: LK, the patched LK made by tools/lkpatch [skip ci]
+
+16/12/2026 17:07 · documentation, pas de build · 1 fichier(s)
+
+<details><summary>Fichiers</summary>
+
+- `M` `docs/LK.md`
+
+</details>
+
+#### `3da995cfb` lcm: MetaZone MIPI DSI panel driver (stock nt35532_fhd_dsi_vdo_truly)
+
+16/12/2026 19:37 · build r78 (vert) · 15 fichier(s)
+
+```text
+The stock AC8227L kernels build two panel drivers, nt35532_fhd_dsi_vdo_truly
+then cpt_1024_lvds, and the LK picks one with lcm_index= (0 on MIPI boards
+such as JAC_8229C2 with a portrait 720x1280 panel, 1 on the 1024x600 LVDS
+JCAC10003). With only cpt_1024_lvds built, a MIPI panel got LVDS timings
+and showed nothing usable.
+
+Rebuild the MIPI driver from the stock debug information: DSI timings,
+lane count and clock from the MetaZone panel record, init table from the
+MetaZone binary items 0x100A5.., suspend / resume sequence with VMCH and
+the panel GPIOs shared with cpt_1024_lvds. The table parser checks its
+bounds (the stock one does not). Without lcm_index=, fall back to
+cpt_1024_lvds instead of driver 0.
+
+Boot menu: on a portrait framebuffer, draw the menu turned 90 degrees
+clockwise (as the stock logo) and centred, with touch X inverted as in the
+stock pointercal files.
+```
+
+<details><summary>Fichiers</summary>
+
+- `M` `README.md`
+- `M` `arch/arm/configs/ac8227l_defconfig`
+- `M` `docs/KERNEL.md`
+- `M` `docs/MISSING.md`
+- `M` `docs/STOCK.md`
+- `M` `drivers/misc/mediatek/lcm/cpt_1024_lvds/cpt_1024_lvds.c`
+- `M` `drivers/misc/mediatek/lcm/cpt_1024_lvds/cpt_1024_lvds.h`
+- `M` `drivers/misc/mediatek/lcm/mt65xx_lcm_list.c`
+- `M` `drivers/misc/mediatek/lcm/mt65xx_lcm_list.h`
+- `A` `drivers/misc/mediatek/lcm/nt35532_fhd_dsi_vdo_truly/Makefile`
+- `A` `drivers/misc/mediatek/lcm/nt35532_fhd_dsi_vdo_truly/nt35532_fhd_dsi_vdo_truly.c`
+- `M` `drivers/misc/mediatek/mt8127_stubs.c`
+- `M` `drivers/misc/mediatek/video/mt8127/videox/disp_hal.c`
+- `M` `tools/ac8227l/bootmenu/README.md`
+- `M` `tools/ac8227l/bootmenu/bootmenu.c`
+
+</details>
+
+#### `f73ced086` docs: r78 tried on a JAC_8229C2 (MIPI screen OK), PQ param size vs stock [skip ci]
+
+16/12/2026 22:54 · documentation, pas de build · 4 fichier(s)
+
+```text
+- STATUS: trials on the JAC_8229C2 board (V1.1.80R6, MIPI 720x1280): the
+  old kernel gave an unusable screen (LVDS settings), r78 with the unit's
+  own V1.1.80R6 ramdisk boots with the screen OK; ramdisk must match the
+  firmware of the unit.
+- MISSING: DISP_PQ_PARAM is 0x30 bytes in the stock (u4Contrast,
+  u4Brightness), 0x28 here, so the PQ ioctls of /vendor/bin/pq and of the
+  Jancar picture settings are refused (deeper blacks); DDP_GAMMA_SUPPORT.
+- HISTORY: builds r71 to r78.
+```
+
+<details><summary>Fichiers</summary>
+
+- `M` `README.md`
+- `M` `docs/HISTORY.md`
+- `M` `docs/MISSING.md`
+- `M` `docs/STATUS.md`
+
+</details>
+
+### 17/12/2026
+
+#### `c86da2efb` AC8227L: build WMT, Gen2 Wi-Fi, Bluetooth, GPS and MT6627 FM into the kernel
+
+17/12/2026 08:14 · build r79 (vert) · 308 fichier(s)
+
+```text
+Adapt MediaTek O1 drivers to MT8127 and initialize clients once from wmt_loader. Keep the vendor firmware, reject duplicate modules and check the six driver entry points in System.map. Hardware testing pending.
+
+Agent: OpenAI Codex
+```
+
+<details><summary>Fichiers (308, par dossier)</summary>
+
+- `.github` : 1
+- `README.md` : 1
+- `arch` : 1
+- `docs` : 1
+- `drivers` : 303
+- `kernel` : 1
+
+</details>
+
+#### `5c632663e` AC8227L: select the stock 21R7 or 80R6 root in one boot menu image
+
+17/12/2026 08:38 · build r80 (vert) · 7 fichier(s)
+
+```text
+Agent: OpenAI Codex
+```
+
+<details><summary>Fichiers</summary>
+
+- `M` `.github/workflows/build.yml`
+- `M` `tools/ac8227l/bootmenu/bootmenu.c`
+- `M` `tools/ac8227l/bootmenu/build.sh`
+- `A` `tools/ac8227l/bootmenu/profiles.h`
+- `M` `tools/ac8227l/bootmenu/ramdisk_bootmenu.py`
+- `A` `tools/ac8227l/bootmenu/test_profiles.c`
+- `A` `tools/ac8227l/bootmenu/test_profiles.py`
+
+</details>

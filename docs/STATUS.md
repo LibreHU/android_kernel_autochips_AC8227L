@@ -10,8 +10,8 @@ Premiers essais sur une unité le 09/12/2026 : voir [Essais sur l'unité JCAC100
 | Compilation de tous les objets | OK depuis `226f727` |
 | Édition de liens de `vmlinux` | OK depuis `34a6567` (CI r8, 06/12/2026) |
 | `zImage-dtb` | OK : 5 878 678 octets, DTB ajouté `ac8227l_dtbo` ; `Linux version 3.18.79-g34a65672 (dokt@librehu) (gcc version 4.9.x 20150123 (prerelease))` |
-| Images boot / recovery de test | `9478c2e` : `boot_ac8227l.img`, `recovery_test_ac8227l.img`, `recovery_ac8227l.img` (ramdisks stock V1.1.21R7 depuis le 08/12/2026, [BUILD.md](BUILD.md)) |
-| Boot menu | fait côté arbre device (branche `twrp`, `tools/bootmenu/`, release `bootmenu-8227l-1` : noyau stock V1.1.21R7 + menu) ; pas encore dans les images de ce noyau |
+| Images boot / recovery de test | r80, BOOTIMG 21R7 + 80R6, les deux images de recovery restent en 21R7 ([BUILD.md](BUILD.md)) |
+| Boot menu | intégré au noyau via le ramdisk de la CI, sélection du profil par VENDOR ([STOCK.md](STOCK.md)), validation matérielle en attente |
 | Pilotes Autochips (`drivers/misc/autochips/`, 11 pilotes) | compilés (07/12/2026, CI verte `r27-03c9783c2`, `zImage-dtb` 6 004 103 octets), pas essayés ([AUTOCHIPS.md](AUTOCHIPS.md)) |
 | Suite Autochips (07/12/2026) : libération des réserves (`free_memblock_runtime`), messages ARM2 → `mtkfb`, SD en veille rapide, TDA7729 | compilés, pas essayés ([AUTOCHIPS.md](AUTOCHIPS.md)) |
 | Caméra de recul TP9950 / TP9951 (`tp9950_yuv`, `MTK_IMGSENSOR`) | compilée sans avertissement (CI build 10, `25dd8ac`), pas essayée sur une unité ([CAMERA.md](CAMERA.md)) |
@@ -50,6 +50,22 @@ Méthode `recovery_test` ([BUILD.md](BUILD.md)) : l'image va dans `RECOVERY`, `B
 | r61, r62 (CI) | échecs de compilation | r61 : `struct time_buffer_info` absente de l'en-tête BT CVSD MT8127 ; r62 : `multiple definition of 'infra_base'` (en-tête BT CVSD contre `i2c-mtk.c`) | `aa69de5cb`, `412ced84d` : **r63 vert**, 0 CRC changé, `module_layout` `0xad738591`, à essayer |
 | r64 (CI, 12/12) | relecture d'un diagnostic externe des logs r60 | `composer@2.1` appelle l'ioctl `0x80014fcc` (`_IOR('O', 204, 1 octet)`) plusieurs fois par seconde : le `mtkfb_ioctl` stock renvoie l'octet `changedMode`, le nôtre « Not support » ; zone thermique batterie absente du stock, la nôtre écrit « read_tbat_value doesn't exist » toutes les 5 s | `5c91b4f39` (ioctl 204 comme le stock), `3110c2f9c` (pas de zone batterie) |
 
+## Image commune r80 du 17/12/2026
+
+[Build 50002466332](https://github.com/LibreHU/android_kernel_autochips_AC8227L/actions/runs/50002466332)
+du commit `5c632663e`. SHA-256 de `boot_bootmenu_ac8227l.img` (16 Mio)
+`694107e7c96fc174d5a0b8117b78aa87fede835c0b9abb6a1a22218698ebde8d`.
+
+- Ramdisk extrait de la publication, contrôlé sous QEMU ARM avec les deux vendors. Les fichiers
+  et liens rétablis correspondent aux archives d’origine (31 entrées pour 21R7, 30 pour 80R6).
+- Essai complémentaire du binaire du menu publié comme PID 1 dans QEMU vexpress-a9
+  (Linux ARM 6.12, sans écran ni `lcm_index`). Une copie de chaque partition ext4 a été présentée
+  sur une carte SD virtuelle avec GPT. Montage en lecture seule, démontage, sélection par VENDOR
+  et exécution de la cible attendue réussis dans les deux cas. Pour observer le relais, deux
+  programmes témoins ont remplacé les deux `init` Android dans cette copie de test.
+- **À valider** sur JAC_829C1 et JAC_8229C2 avec le noyau AC8227L, les vrais `init`, la dalle,
+  le tactile et les radios. Vérifier particulièrement la ligne commune `buildvariant=user` sur 21R7.
+
 ## Essais sur la carte JAC_8229C2 (écran MIPI 720 × 1280)
 Carte `JAC_8229C2_VER_06` (`961AM CP 2+64GB ASP_AHD_MIPI`), firmware stock V1.1.80R6, dalle MIPI DSI 720 × 1280 portrait
 montée en paysage (même dalle que l'UJC201 AC8257). Le LK passe `lcm_index=0` (les JCAC10003 LVDS : `lcm_index=1`).
@@ -64,7 +80,9 @@ montée en paysage (même dalle que l'UJC201 AC8257). Le LK passe `lcm_index=0` 
 Règles tirées de ces essais :
 - le ramdisk doit venir du **même firmware** que le système de l'unité : V1.1.21R7 garde `/init.jancar.rc` dans le
   ramdisk, V1.1.80R6 l'importe de `/vendor/etc/init/init.jancar.rc` (et `/dev/input/*` passe de `0660` à `0664`) ;
-  `boot_bootmenu_ac8227l.img` des releases porte le ramdisk V1.1.21R7 : pas pour une unité V1.1.80R6 ;
+  jusqu’à r79, `boot_bootmenu_ac8227l.img` de la CI contient uniquement le 21R7. À partir de r80,
+  vérifier sur chaque carte la ligne `bootmenu: ramdisk (VENDOR)` suivie du bon profil, le démarrage
+  complet, les droits des entrées, les services Jancar et les [radios](CONNECTIVITY.md) ;
 - sauvegarde complète avant tout essai ; une JAC_8229C2 a redémarré en boucle après l'écriture d'anciennes images
   (3 demandes de recovery persistantes du LK stock : drapeau RTC, compteur MetaZone `0x101A2`, `boot-recovery` dans
   `MISC`), retour par sa sauvegarde.
