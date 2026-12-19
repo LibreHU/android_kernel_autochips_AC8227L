@@ -2,13 +2,15 @@
 
 Généré depuis git et la liste des builds GitHub Actions (`tools` du vault privé : `gen_history.py`). **rN** = numéro du build CI (`run_number`) sur `main`. Un commit poussé avec d'autres est compilé par le build du dernier ; les commits `[skip ci]` (documentation) n'ont pas de build. Messages de commit recopiés tels quels (anglais), sans les lignes de co-auteur. Essais sur l'unité : [STATUS.md](STATUS.md) ; vue par sous-système : [KERNEL.md](KERNEL.md).
 
+Les SHA des r79 à r81 désignent les sources après réécriture de l’historique le 19/12. Les images déjà compilées gardent leur identifiant de build d’origine.
+
 ## Builds
 
 | Build | Commit | Date (UTC) | CI | Essai sur une unité (JCAC10003 sauf carte nommée) |
 |---|---|---|---|---|
-| r81 | `4aa66db66` AC8227L: render native full-screen boot menus at 1280x800 and 1280x720 | 2026-12-17 12:13 | vert | Affichage et tactile simulés sous QEMU, validation matérielle en attente |
-| r80 | `5c632663e` AC8227L: select the stock 21R7 or 80R6 root in one boot menu image | 2026-12-17 07:38 | vert | Sélection 21R7 et 80R6 vérifiée sous QEMU, essais sur cartes en attente |
-| r79 | `c86da2efb` AC8227L: build WMT, Gen2 Wi-Fi, Bluetooth, GPS and MT6627 FM into the kernel | 2026-12-17 07:14 | vert |  |
+| r81 | `ab08b121d` AC8227L: render native full-screen boot menus at 1280x800 and 1280x720 | 2026-12-17 12:13 | vert | Affichage et tactile simulés sous QEMU, validation matérielle en attente |
+| r80 | `ae7eda383` AC8227L: select the stock 21R7 or 80R6 root in one boot menu image | 2026-12-17 07:38 | vert | Sélection 21R7 et 80R6 vérifiée sous QEMU, essais sur cartes en attente |
+| r79 | `ffe5830b2` AC8227L: build WMT, Gen2 Wi-Fi, Bluetooth, GPS and MT6627 FM into the kernel | 2026-12-17 07:14 | vert |  |
 | r78 | `3da995cfb` lcm: MetaZone MIPI DSI panel driver (stock nt35532_fhd_dsi_vdo_truly) | 2026-12-16 19:37 | vert | JAC_8229C2 (V1.1.80R6, écran MIPI 720 × 1280), avec le ramdisk V1.1.80R6 de l'unité : **démarre, écran OK** ; noirs plus profonds que le stock (PQ Jancar refusé, [MISSING.md](MISSING.md)) |
 | r77 | `6d4b3f28d` docs: fixes taken from the Jancar AC8257 kernel (touch, dualarm, backcar, LMK, KEY_JERRY) | 2026-12-16 12:31 | vert |  |
 | r75 | `9ad5f172e` ci: boot image always with the boot menu | 2026-12-13 02:15 | vert |  |
@@ -2877,7 +2879,7 @@ stock pointercal files.
 
 ### 17/12/2026
 
-#### `c86da2efb` AC8227L: build WMT, Gen2 Wi-Fi, Bluetooth, GPS and MT6627 FM into the kernel
+#### `ffe5830b2` AC8227L: build WMT, Gen2 Wi-Fi, Bluetooth, GPS and MT6627 FM into the kernel
 
 17/12/2026 08:14 · build r79 (vert) · 308 fichier(s)
 
@@ -2898,7 +2900,7 @@ Agent: OpenAI Codex
 
 </details>
 
-#### `5c632663e` AC8227L: select the stock 21R7 or 80R6 root in one boot menu image
+#### `ae7eda383` AC8227L: select the stock 21R7 or 80R6 root in one boot menu image
 
 17/12/2026 08:38 · build r80 (vert) · 7 fichier(s)
 
@@ -2918,7 +2920,7 @@ Agent: OpenAI Codex
 
 </details>
 
-#### `36318c7e4` docs: document r80 ramdisk selection, QEMU checks and recovery scope [skip ci]
+#### `055fa4d73` docs: document r80 ramdisk selection, QEMU checks and recovery scope [skip ci]
 
 17/12/2026 08:43 · documentation, pas de build · 8 fichier(s)
 
@@ -2935,7 +2937,7 @@ Agent: OpenAI Codex
 
 </details>
 
-#### `4aa66db66` AC8227L: render native full-screen boot menus at 1280x800 and 1280x720
+#### `ab08b121d` AC8227L: render native full-screen boot menus at 1280x800 and 1280x720
 
 17/12/2026 13:13 · build r81 (vert) · 7 fichier(s)
 

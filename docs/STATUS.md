@@ -52,8 +52,7 @@ Méthode `recovery_test` ([BUILD.md](BUILD.md)) : l'image va dans `RECOVERY`, `B
 
 ## Menu plein écran r81 du 17/12/2026
 
-[Build 50050235254](https://github.com/LibreHU/android_kernel_autochips_AC8227L/actions/runs/50050235254)
-du commit `4aa66db66`. SHA-256 de `boot_bootmenu_ac8227l.img` (16 Mio)
+[Sources r81](https://github.com/LibreHU/android_kernel_autochips_AC8227L/commit/ab08b121d). SHA-256 de `boot_bootmenu_ac8227l.img` (16 Mio)
 `cebad2b145d91430c25f151e2e2fe38a2ef8ce513a18560f7708502f6ca5226c`.
 
 Le menu choisit son rendu suivant les dimensions visibles de fb0. Il occupe tout l’écran
@@ -66,8 +65,7 @@ stock. LineageOS intègre séparément un menu compilé pour sa propre racine.
 
 ## Image commune r80 du 17/12/2026
 
-[Build 50002466332](https://github.com/LibreHU/android_kernel_autochips_AC8227L/actions/runs/50002466332)
-du commit `5c632663e`. SHA-256 de `boot_bootmenu_ac8227l.img` (16 Mio)
+[Sources r80](https://github.com/LibreHU/android_kernel_autochips_AC8227L/commit/ae7eda383). SHA-256 de `boot_bootmenu_ac8227l.img` (16 Mio)
 `694107e7c96fc174d5a0b8117b78aa87fede835c0b9abb6a1a22218698ebde8d`.
 
 - Ramdisk extrait de la publication, contrôlé sous QEMU ARM avec les deux vendors. Les fichiers
