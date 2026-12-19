@@ -1739,13 +1739,12 @@ static int touch_event_handler(void *unused)
 		set_current_state(TASK_RUNNING);
 
 		mutex_lock(&i2c_access);
-		disable_irq(touch_irq);
-
+		/* Suspend already owns the IRQ mask for any pending event. */
 		if (tpd_halt) {
 			mutex_unlock(&i2c_access);
-			//GTP_DEBUG("return for interrupt after suspend...  ");
 			continue;
 		}
+		disable_irq(touch_irq);
 
 		ret = gtp_i2c_read(i2c_client_point, point_data, 12);
 
@@ -2216,6 +2215,7 @@ static struct tpd_driver_t tpd_device_driver = {
 	.tpd_local_init = tpd_local_init,
 	.suspend = tpd_suspend,
 	.resume = tpd_resume,
+	.keep_awake_on_blank = true,
 #ifdef TPD_HAVE_BUTTON
 	.tpd_have_button = 1,
 #else

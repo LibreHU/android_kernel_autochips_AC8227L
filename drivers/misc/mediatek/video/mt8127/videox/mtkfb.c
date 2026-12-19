@@ -3,6 +3,7 @@
 #include <linux/mm.h>
 #include <linux/init.h>
 #include <linux/fb.h>
+#include <linux/mtk_tpd_blank.h>
 #include <linux/delay.h>
 #include <linux/device.h>
 #include <linux/platform_device.h>
@@ -3477,6 +3478,7 @@ static void mtkfb_shutdown(struct platform_device *pdev)
 {
 	MSG_FUNC_ENTER();
 	DISP_FB("mtkfb_shutdown()\n");
+	tpd_panel_shutdown();
 	mtkfb_suspend();
 	mtkfb_lvds_supply_disable();
 	DISP_FB("leave mtkfb_shutdown\n");

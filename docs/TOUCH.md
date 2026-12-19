@@ -2,6 +2,30 @@
 
 État du 08/12/2026, fait comme le noyau LibreHU AC8257 4.9 (`stable-4.9.337`). Compilé, pas essayé sur une unité.
 
+## GT928 et extinction de l’écran (essai du 19/12/2026)
+
+Sur Jancar avec le GT928 enregistré, `mtk_tpd.sleep_on_blank=0` par défaut. Le tactile reste
+actif pendant `FB_BLANK_POWERDOWN`. Au rallumage, une seule paire suspend/reprise réinitialise
+le Goodix. Le succès de `gtp_send_cfg()` quand l’envoi est désactivé évite déjà les cinq resets.
+Le thread teste maintenant `tpd_halt` sous le verrou I²C avant de masquer l’IRQ
+([ordre proposé en PR 15](https://github.com/LibreHU/android_kernel_autochips_AC8227L/pull/15)).
+Le calcul des coordonnées et le Device Tree restent identiques.
+
+Le pilote LVDS garde la commande d’alimentation et VGP1 sans les réactiver une seconde fois.
+La préparation de la veille système ou l’arrêt exécute la coupure différée après suspension du tactile.
+En cas de pilote différent ou d’échec de l’inscription aux notifications PM, la coupure reste immédiate.
+Le maintien peut augmenter la consommation écran éteint. Il ne garantit pas le réveil du système au toucher.
+
+### Validation sur unité à faire
+
+- Lire `/sys/module/mtk_tpd/parameters/sleep_on_blank` (N par défaut). Sur une console root,
+  écrire `1` pour retrouver le comportement antérieur au prochain cycle, `0` pour réactiver le maintien.
+- Comparer `getevent -lt` et le compteur tactile de `/proc/interrupts` écran allumé, éteint et rallumé.
+  Enchaîner les cycles avec un doigt posé, puis tester une vraie veille et la reprise au contact.
+- Vérifier le retour de l’image, du rétroéclairage et du tactile, les erreurs I²C et la consommation.
+  En recovery, `mtkfb_blank()` ignore la commande de dalle. Tester aussi sous Android avec ce noyau.
+  Les images TWRP embarquant un autre noyau ne prennent pas ce correctif.
+
 ## Pilotes
 
 `mtk_tpd` essaie les pilotes dans l'ordre de l'édition de liens ; le premier qui trouve sa puce gagne.
