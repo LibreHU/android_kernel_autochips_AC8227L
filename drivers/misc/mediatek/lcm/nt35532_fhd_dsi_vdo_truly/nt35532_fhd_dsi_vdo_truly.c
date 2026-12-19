@@ -26,6 +26,7 @@
 #include <linux/kernel.h>
 #include <linux/string.h>
 #include "lcm_drv.h"
+#include <linux/mtk_tpd_blank.h>
 #include "../cpt_1024_lvds/cpt_1024_lvds.h"
 
 /* Stock defaults, replaced by the MetaZone panel record */
@@ -254,21 +255,29 @@ static void lcm_init(void)
 {
 }
 
-static void lcm_suspend(void)
+static void mipi_power_off(void)
 {
-	pr_info("[LCM] lcm_suspend()\n");
-	push_table(lcm_suspend_setting, ARRAY_SIZE(lcm_suspend_setting), 1);
 	lcm_vgp_supply_disable();
 	vmch_set(0);
 }
 
+static void lcm_suspend(void)
+{
+	pr_info("[LCM] lcm_suspend()\n");
+	push_table(lcm_suspend_setting, ARRAY_SIZE(lcm_suspend_setting), 1);
+	tpd_panel_power_off(mipi_power_off);
+}
+
 static void lcm_resume(void)
 {
-	lcm_vgp_supply_enable();
+	bool retained = tpd_panel_power_retained();
+
+	if (!retained)
+		lcm_vgp_supply_enable();
 	pr_info("[LCM] lcm_resume()\n");
 	lcm_set_gpio_output(GPIO_LCD_PWR_EN, 1);
 	lcm_set_gpio_output(GPIO_LCD_RST, 0);
-	if (lcd_power_delay > 2) {
+	if (!retained && lcd_power_delay > 2) {
 		/* full power cycle of the panel, as the stock driver */
 		vmch_set(0);
 		lcm_set_gpio_output(GPIO_LCD_PWR_EN, 0);

@@ -35,6 +35,8 @@
 #include <linux/slab.h>
 #include <linux/uaccess.h>
 #include <linux/fb.h>
+#include <linux/mtk_tpd_blank.h>
+#include <linux/suspend.h>
 
 #ifdef CONFIG_COMPAT
 #include <linux/compat.h>
@@ -348,7 +350,6 @@ static int tpd_probe(struct platform_device *pdev);
 static int tpd_remove(struct platform_device *pdev);
 static struct work_struct tpd_init_work;
 static struct workqueue_struct *tpd_init_workqueue;
-static int tpd_suspend_flag;
 int tpd_register_flag = 0;
 /* global variable definitions */
 struct tpd_device *tpd = 0;
@@ -376,50 +377,130 @@ static struct platform_driver tpd_driver = {
 static struct tpd_driver_t *g_tpd_drv;
 /* hh: use fb_notifier */
 static struct notifier_block tpd_fb_notifier;
-/* use fb_notifier */
+static bool sleep_on_blank = !IS_ENABLED(CONFIG_JANCAR_SOLUTION);
+module_param(sleep_on_blank, bool, 0644);
+MODULE_PARM_DESC(sleep_on_blank, "Put the Goodix controller to sleep on display blank");
+
+/* The panel can blank before the FB notifier. Latch its decision until
+ * unblank, even if the parameter changes while the display is off.
+ */
+static DEFINE_MUTEX(tpd_blank_lock);
+static enum { TPD_ACTIVE, TPD_KEPT, TPD_ASLEEP } tpd_state;
+static void (*panel_off)(void);
+static bool tpd_pm_registered;
+static bool tpd_suspending;
+
+static bool tpd_keep_awake(void)
+{
+	if (!READ_ONCE(tpd_pm_registered) || tpd_suspending ||
+	    !READ_ONCE(tpd_register_flag))
+		return false;
+	if (tpd_state != TPD_ACTIVE)
+		return tpd_state == TPD_KEPT;
+	return panel_off || !READ_ONCE(sleep_on_blank);
+}
+
+void tpd_panel_power_off(void (*power_off)(void))
+{
+	mutex_lock(&tpd_blank_lock);
+	if (tpd_keep_awake())
+		panel_off = power_off;
+	else
+		power_off();
+	mutex_unlock(&tpd_blank_lock);
+}
+
+bool tpd_panel_power_retained(void)
+{
+	bool retained;
+
+	mutex_lock(&tpd_blank_lock);
+	retained = panel_off != NULL;
+	panel_off = NULL;
+	mutex_unlock(&tpd_blank_lock);
+	return retained;
+}
+
+void tpd_panel_shutdown(void)
+{
+	mutex_lock(&tpd_blank_lock);
+	tpd_suspending = true;
+	/* Quiesce I2C before cutting the shared supply. */
+	if (tpd_state == TPD_KEPT) {
+		g_tpd_drv->suspend(NULL);
+		tpd_state = TPD_ASLEEP;
+	}
+	if (panel_off) {
+		panel_off();
+		panel_off = NULL;
+	}
+	mutex_unlock(&tpd_blank_lock);
+}
+
+static int tpd_pm_notify(struct notifier_block *nb, unsigned long event,
+			 void *unused)
+{
+	switch (event) {
+	case PM_HIBERNATION_PREPARE:
+	case PM_SUSPEND_PREPARE:
+		tpd_panel_shutdown();
+		break;
+	case PM_POST_HIBERNATION:
+	case PM_POST_SUSPEND:
+		mutex_lock(&tpd_blank_lock);
+		tpd_suspending = false;
+		mutex_unlock(&tpd_blank_lock);
+		break;
+	}
+	return NOTIFY_OK;
+}
+
+static struct notifier_block tpd_pm_nb = {
+	.notifier_call = tpd_pm_notify,
+};
+
 static void touch_resume_workqueue_callback(struct work_struct *work)
 {
-	TPD_DEBUG("GTP touch_resume_workqueue_callback\n");
-	g_tpd_drv->resume(NULL);
-	tpd_suspend_flag = 0;
+	mutex_lock(&tpd_blank_lock);
+	/* The Goodix wake path resets the controller and unmasks the IRQ.
+	 * Pair it with one suspend even after a screen-only blank.
+	 */
+	if (tpd_state == TPD_KEPT)
+		g_tpd_drv->suspend(NULL);
+	if (tpd_state != TPD_ACTIVE) {
+		g_tpd_drv->resume(NULL);
+		tpd_state = TPD_ACTIVE;
+	}
+	mutex_unlock(&tpd_blank_lock);
 }
+
 static int tpd_fb_notifier_callback(struct notifier_block *self, unsigned long event, void *data)
 {
-	struct fb_event *evdata = NULL;
+	struct fb_event *evdata = data;
 	int blank;
-	int err = 0;
 
-	TPD_DEBUG("tpd_fb_notifier_callback\n");
-
-	evdata = data;
-	/* If we aren't interested in this event, skip it immediately ... (LibreHU: or without data) */
-	if (event != FB_EVENT_BLANK || !evdata || !evdata->data)
+	if (event != FB_EVENT_BLANK || !evdata || !evdata->data || !g_tpd_drv)
 		return 0;
 
 	blank = *(int *)evdata->data;
 	TPD_DMESG("fb_notify(blank=%d)\n", blank);
 	switch (blank) {
 	case FB_BLANK_UNBLANK:
-		TPD_DMESG("LCD ON Notify\n");
-		if (g_tpd_drv && tpd_suspend_flag) {
-			err = queue_work(touch_resume_workqueue, &touch_resume_work);
-			if (!err) {
-				TPD_DMESG("start touch_resume_workqueue failed\n");
-				return err;
-			}
-		}
+		queue_work(touch_resume_workqueue, &touch_resume_work);
 		break;
 	case FB_BLANK_POWERDOWN:
-		TPD_DMESG("LCD OFF Notify\n");
-		if (g_tpd_drv && !tpd_suspend_flag) {
-			err = cancel_work_sync(&touch_resume_work);
-			if (!err)
-				TPD_DMESG("cancel touch_resume_workqueue err = %d\n", err);
-			g_tpd_drv->suspend(NULL);
+		cancel_work_sync(&touch_resume_work);
+		mutex_lock(&tpd_blank_lock);
+		if (tpd_state == TPD_ACTIVE) {
+			if (tpd_keep_awake()) {
+				TPD_DMESG("keeping Goodix awake on blank\n");
+				tpd_state = TPD_KEPT;
+			} else {
+				g_tpd_drv->suspend(NULL);
+				tpd_state = TPD_ASLEEP;
+			}
 		}
-		tpd_suspend_flag = 1;
-		break;
-	default:
+		mutex_unlock(&tpd_blank_lock);
 		break;
 	}
 	return 0;
@@ -468,6 +549,13 @@ static void tpd_register_input(struct platform_device *pdev, int touch_type)
 	tpd_fb_notifier.notifier_call = tpd_fb_notifier_callback;
 	if (fb_register_client(&tpd_fb_notifier))
 		TPD_DMESG("register fb_notifier fail!\n");
+	else if (IS_ENABLED(CONFIG_JANCAR_SOLUTION) &&
+		 g_tpd_drv->keep_awake_on_blank) {
+		if (register_pm_notifier(&tpd_pm_nb))
+			pr_warn("mtk_tpd: no PM notifier, using sleep on blank\n");
+		else
+			WRITE_ONCE(tpd_pm_registered, true);
+	}
 	/* TPD_TYPE_CAPACITIVE handle */
 	if (touch_type == 1) {
 
@@ -502,7 +590,7 @@ static void tpd_register_input(struct platform_device *pdev, int touch_type)
 	if (input_register_device(tpd->dev))
 		TPD_DMESG("input_register_device failed.(tpd)\n");
 	else
-		tpd_register_flag = 1;
+		WRITE_ONCE(tpd_register_flag, 1);
 	if (g_tpd_drv->tpd_have_button)
 		tpd_button_init();
 
@@ -730,6 +818,15 @@ EXPORT_SYMBOL(tpd);
 
 static int tpd_remove(struct platform_device *pdev)
 {
+	if (tpd_pm_registered) {
+		unregister_pm_notifier(&tpd_pm_nb);
+		WRITE_ONCE(tpd_pm_registered, false);
+		tpd_panel_shutdown();
+	}
+	if (g_tpd_drv) {
+		fb_unregister_client(&tpd_fb_notifier);
+		cancel_work_sync(&touch_resume_work);
+	}
 	/* LibreHU: not registered when no touch driver loaded (input_unregister_device on it would oops) */
 	if (tpd_register_flag)
 		input_unregister_device(tpd->dev);
@@ -783,6 +880,8 @@ int tpd_driver_add(struct tpd_driver_t *tpd_drv)
 			tpd_driver_list[i].resume = tpd_drv->resume;
 			tpd_driver_list[i].tpd_have_button = tpd_drv->tpd_have_button;
 			tpd_driver_list[i].attrs = tpd_drv->attrs;
+			tpd_driver_list[i].keep_awake_on_blank =
+				tpd_drv->keep_awake_on_blank;
 			return 0;
 		}
 	}

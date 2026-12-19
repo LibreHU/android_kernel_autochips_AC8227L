@@ -25,6 +25,7 @@
 #include <linux/of_gpio.h>
 #include <linux/string.h>
 #include "lcm_drv.h"
+#include <linux/mtk_tpd_blank.h>
 #include "cpt_1024_lvds.h"
 
 /* Stock defaults */
@@ -199,7 +200,7 @@ static int set_lcd_power_delay_kthread(void *unused)
 	return 0;
 }
 
-static void lcm_suspend(void)
+static void lvds_power_off(void)
 {
 	lcm_set_gpio_output(GPIO_LCD_PWR_EN, 0);
 	MDELAY(20);
@@ -207,8 +208,16 @@ static void lcm_suspend(void)
 	lcm_vgp_supply_disable();
 }
 
+static void lcm_suspend(void)
+{
+	tpd_panel_power_off(lvds_power_off);
+}
+
 static void lcm_resume(void)
 {
+	if (tpd_panel_power_retained())
+		return;
+
 	if ((int)lcd_power_delay > 2) {
 		struct task_struct *t = kthread_create(set_lcd_power_delay_kthread, NULL,
 						       "set_lcd_power_delay_kthread");

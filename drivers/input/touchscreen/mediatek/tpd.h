@@ -137,6 +137,7 @@ struct tpd_driver_t {
 	void (*resume)(struct device *h);
 	int tpd_have_button;
 	struct tpd_attrs attrs;
+	bool keep_awake_on_blank;
 };
 
 

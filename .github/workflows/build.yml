@@ -39,7 +39,7 @@ concurrency:
 
 jobs:
   build:
-    if: github.ref_name == 'main'
+    if: github.ref_name == 'main' || (github.event_name == 'workflow_dispatch' && github.ref_name == 'test/gt928-blank')
     runs-on: ubuntu-22.04
     timeout-minutes: 90
     steps:
@@ -143,6 +143,7 @@ jobs:
           retention-days: 30
 
       - name: Prerelease of the branch (latest-<branch>)
+        if: github.ref_name == 'main'
         env:
           GH_TOKEN: ${{ github.token }}
           BRANCH: ${{ github.ref_name }}
