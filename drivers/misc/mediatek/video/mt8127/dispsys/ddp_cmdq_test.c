@@ -742,7 +742,7 @@ static int32_t cmdq_write_test_config_proc(struct file *file,
 	CMDQ_LOG("enter write /proc/cmdq_test/test\n");
 	/* copy user input */
 	len = (count < (sizeof(desc) - 1)) ? count : (sizeof(desc) - 1);
-	if (copy_from_user(desc, userBuf, count)) {
+	if (copy_from_user(desc, userBuf, len)) {
 		CMDQ_LOG("CMDQ, copy data fail, line=%d", __LINE__);
 		return 0;
 	}
@@ -755,7 +755,7 @@ static int32_t cmdq_write_test_config_proc(struct file *file,
 		return 0;
 	}
 
-	if ((0 > testType) || (2 < testType) || (-1 == newTestSuit)) {
+	if ((0 > testType) || (1 < testType) || (-1 == newTestSuit)) {
 		CMDQ_LOG("CMDQ, testType = %d, newTestSuit=%d", testType, newTestSuit);
 		return 0;
 	}
