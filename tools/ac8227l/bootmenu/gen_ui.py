@@ -114,7 +114,8 @@ def render(layout, pressed=-1, msg=None):
 
 def rle(img, box):
     x, y, w, h = box
-    px = img.crop((x, y, x + w, y + h)).getdata()
+    raw = img.crop((x, y, x + w, y + h)).tobytes()  # RGB; getdata() goes away in Pillow 14
+    px = zip(raw[0::3], raw[1::3], raw[2::3])
     for (r, g, b), run in groupby(px):
         count = sum(1 for _ in run)
         while count:

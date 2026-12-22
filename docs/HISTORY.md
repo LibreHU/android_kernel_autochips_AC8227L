@@ -1,6 +1,6 @@
 # Historique du noyau AC8227L (`main`), commit par commit et build par build
 
-Généré depuis git et la liste des builds GitHub Actions (`tools` du vault privé : `gen_history.py`). **rN** = numéro du build CI (`run_number`) sur `main`. Un commit poussé avec d'autres est compilé par le build du dernier ; les commits `[skip ci]` (documentation) n'ont pas de build. Messages de commit recopiés tels quels (anglais), sans les lignes de co-auteur. Essais sur l'unité : [STATUS.md](STATUS.md) ; vue par sous-système : [KERNEL.md](KERNEL.md).
+Généré depuis git et la liste des builds GitHub Actions. **rN** = numéro du build CI (`run_number`) sur `main`. Un commit poussé avec d'autres est compilé par le build du dernier ; les commits `[skip ci]` (documentation) n'ont pas de build. Messages de commit recopiés tels quels (anglais), sans les lignes de co-auteur. Essais sur l'unité : [STATUS.md](STATUS.md) ; vue par sous-système : [KERNEL.md](KERNEL.md).
 
 Les SHA des r79 à r81 désignent les sources après réécriture de l’historique le 19/12. Les images déjà compilées gardent leur identifiant de build d’origine.
 
@@ -8,6 +8,7 @@ Les SHA des r79 à r81 désignent les sources après réécriture de l’histori
 
 | Build | Commit | Date (UTC) | CI | Essai sur une unité (JCAC10003 sauf carte nommée) |
 |---|---|---|---|---|
+| r84 | `bb4cf3730` Input: GT928: log a failed request_irq() | 2026-12-22 08:48 | vert |  |
 | r81 | `ab08b121d` AC8227L: render native full-screen boot menus at 1280x800 and 1280x720 | 2026-12-17 12:13 | vert | Affichage et tactile simulés sous QEMU, validation matérielle en attente |
 | r80 | `ae7eda383` AC8227L: select the stock 21R7 or 80R6 root in one boot menu image | 2026-12-17 07:38 | vert | Sélection 21R7 et 80R6 vérifiée sous QEMU, essais sur cartes en attente |
 | r79 | `ffe5830b2` AC8227L: build WMT, Gen2 Wi-Fi, Bluetooth, GPS and MT6627 FM into the kernel | 2026-12-17 07:14 | vert |  |

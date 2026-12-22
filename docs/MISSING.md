@@ -12,7 +12,7 @@ l'usage :
 | Manque | Effet probable | État |
 |---|---|---|
 | Veille Jancar : `enter_suspend_status_to_MCU`, `resume_set_gpio_default`, `set_gpio_default_suspend` (`mt_sleep.c`) ; `spm_vcc5v_enable`, `spm_vdi_enable` (`mt_spm.c`) | broches et alimentations pas mises dans l'état attendu en veille, MCU pas prévenu par sa broche ; consommation, réveil | absent ; le code AC8257 du zip donne la méthode, les valeurs AC8227L sont à lire dans le binaire stock |
-| Bloc ARM2 de `backcar` (`CONFIG_ATC_ARM2_ENABLE`, sans Kconfig) | passage de main de la caméra de recul rapide : code présent (16/12), pas compilé | à décider après un essai de recul |
+| Essai du bloc ARM2 de `backcar` (`CONFIG_ATC_ARM2_ENABLE`, défini dans `backcar.c`) | passage de main de la caméra de recul rapide : code compilé depuis r77 ; si l'ARM2 ne répond jamais, la mise en veille est refusée (`-EBUSY` après 1 s) | à essayer : recul, puis veille |
 | Côté Android du recul analogique (`backcar_tvd_*`, `tvd_mode_detect`, `wch_hw_*`, `vVdpHalIsr`) et CMDQ | recul analogique une fois l'ARM2 rendu | absent (long) |
 | Sortie vidéo arrière CVBS (`tve_*`, `dpi1_drv.c`, `rear_disp.c`) | pas d'écran arrière | absent (long) |
 | UVC Jancar (photos, H.264) | caméras USB / DVR Jancar | absent |

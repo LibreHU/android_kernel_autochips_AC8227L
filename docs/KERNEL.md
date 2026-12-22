@@ -210,7 +210,7 @@ Colonnes : **Source** (fichiers), **Interface** (ce qu'Android voit), **Stock** 
 
 | Élément | Détail |
 |---|---|
-| Réserves | `mm/memblock.c` : `free_memblock_runtime`, libération des réserves de recul après la main de l'ARM2, comme le stock ; debugfs `memblock/release`, `4k`, `4m`, `32m`… |
+| Réserves | `mm/memblock.c` : `free_memblock_runtime`, libération des réserves de recul après la main de l'ARM2, comme le stock |
 | M4U | tampons ARM2 mappés 1:1 (`disphal_config_m4u_table`) pour que l'OVL puisse les lire (r51 : fautes M4U `DISP_OVL_0` → reset watchdog ; corrigé r52) |
 | `mm/page_alloc.c` | seuils de journalisation des allocations (`dump_order_threshold`, `log_order_threshold`) |
 | zram | `ZSMALLOC=y` |

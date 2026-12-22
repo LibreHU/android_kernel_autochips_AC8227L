@@ -43,7 +43,7 @@ jobs:
     runs-on: ubuntu-22.04
     timeout-minutes: 90
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           fetch-depth: 1
 
@@ -136,7 +136,7 @@ jobs:
           echo "boot: 21R7 + 80R6, recovery: 21R7 only" >> dist/BUILD_INFO.txt
           sha256sum dist/* | tee -a dist/BUILD_INFO.txt
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: ac8227l-kernel-${{ github.sha }}
           path: dist/
@@ -174,7 +174,7 @@ jobs:
           gh release delete-asset "$TAG" boot_ac8227l.img -y 2>/dev/null || true
           gh release upload "$TAG" dist/* --clobber
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         if: failure()
         with:
           name: build-log-${{ github.sha }}
