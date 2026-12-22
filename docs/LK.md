@@ -205,4 +205,7 @@ vraies fonctions du LK).
 - Le second certificat contient l'empreinte du LK d'origine, donc un LK modifié ne lui correspond plus. C'est le
   **preloader** qui décide s'il vérifie le LK : jamais, seulement sur une unité verrouillée, ou toujours
   ([wiki de kaeru](https://github.com/R0rt1z2/kaeru/wiki/Can-I-use-kaeru-on-my-device%3F)). Dans le troisième cas
-  l'unité ne démarre plus. Le réglage de l'UJC201 n'est pas connu : il faut lire son preloader d'abord.
+  l'unité ne démarre plus. Le réglage du preloader de l'UJC201 n'a pas été lu directement, mais le journal de démarrage
+  d'une unité dit secure boot éteint (`hw sbc: 0`, `sboot_state = 0x0`) et unité déverrouillée (`lock_state = 0x3`), et
+  ne montre aucun contrôle du LK. Un refus est donc peu probable, sans être exclu. Ce journal se lit dans
+  `/proc/pl_lk` (root).
