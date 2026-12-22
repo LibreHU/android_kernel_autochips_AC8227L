@@ -8,6 +8,8 @@ Les SHA des r79 à r81 désignent les sources après réécriture de l’histori
 
 | Build | Commit | Date (UTC) | CI | Essai sur une unité (JCAC10003 sauf carte nommée) |
 |---|---|---|---|---|
+| r91 | `80af57833` docs: audit of 22/12/2026, what was fixed and what stays open | 2026-12-22 22:30 | vert | Corrections de sécurité ([AUDIT.md](AUDIT.md)) : code générique essayé sous QEMU, pas essayé sur une unité ; 621 symboles des modules du stock inchangés |
+| r89 | `ba26dbcc8` docs, ci: the ARM2 handover is built in; Node 24 actions; gen_ui without getdata() | 2026-12-22 12:31 | vert | Relecture du 22/12/2026 (tactile, CarPlay, `gpios`) |
 | r84 | `bb4cf3730` Input: GT928: log a failed request_irq() | 2026-12-22 08:48 | vert |  |
 | r81 | `ab08b121d` AC8227L: render native full-screen boot menus at 1280x800 and 1280x720 | 2026-12-17 12:13 | vert | Affichage et tactile simulés sous QEMU, validation matérielle en attente |
 | r80 | `ae7eda383` AC8227L: select the stock 21R7 or 80R6 root in one boot menu image | 2026-12-17 07:38 | vert | Sélection 21R7 et 80R6 vérifiée sous QEMU, essais sur cartes en attente |
@@ -2925,6 +2927,10 @@ Agent: OpenAI Codex
 
 17/12/2026 08:43 · documentation, pas de build · 8 fichier(s)
 
+```text
+Agent: OpenAI Codex
+```
+
 <details><summary>Fichiers</summary>
 
 - `M` `README.md`
@@ -2942,6 +2948,10 @@ Agent: OpenAI Codex
 
 17/12/2026 13:13 · build r81 (vert) · 7 fichier(s)
 
+```text
+Agent: OpenAI Codex
+```
+
 <details><summary>Fichiers</summary>
 
 - `M` `.github/workflows/build.yml`
@@ -2953,3 +2963,446 @@ Agent: OpenAI Codex
 - `A` `tools/ac8227l/bootmenu/test_display.c`
 
 </details>
+
+#### `bb2fd19ef` docs: record r81 native boot menu checks and image hash [skip ci]
+
+17/12/2026 13:21 · documentation, pas de build · 2 fichier(s)
+
+```text
+Agent: OpenAI Codex
+```
+
+<details><summary>Fichiers</summary>
+
+- `M` `docs/HISTORY.md`
+- `M` `docs/STATUS.md`
+
+</details>
+
+### 19/12/2026
+
+#### `804b6be2d` docs: link kernel builds to their current source revisions [skip ci]
+
+19/12/2026 19:42 · documentation, pas de build · 2 fichier(s)
+
+```text
+Agent: OpenAI Codex
+```
+
+<details><summary>Fichiers</summary>
+
+- `M` `docs/HISTORY.md`
+- `M` `docs/STATUS.md`
+
+</details>
+
+### 22/12/2026
+
+#### `3b84130b9` docs: LK.md, who shows the boot logo, LK of the AC8257 (UJC201) [skip ci]
+
+22/12/2026 01:06 · documentation, pas de build · 1 fichier(s)
+
+<details><summary>Fichiers</summary>
+
+- `M` `docs/LK.md`
+
+</details>
+
+#### `43fde88ba` docs: LK.md, secure boot state seen on a UJC201 [skip ci]
+
+22/12/2026 01:11 · documentation, pas de build · 1 fichier(s)
+
+<details><summary>Fichiers</summary>
+
+- `M` `docs/LK.md`
+
+</details>
+
+#### `66027d4be` docs: UJC201 preloader and lk2 [skip ci]
+
+22/12/2026 01:27 · documentation, pas de build · 1 fichier(s)
+
+<details><summary>Fichiers</summary>
+
+- `M` `docs/LK.md`
+
+</details>
+
+#### `bb4cf3730` Input: GT928: log a failed request_irq()
+
+22/12/2026 08:46 · build r84 (vert) · 1 fichier(s)
+
+```text
+request_irq() returns 0 or a negative error: 'ret > 0' was never true and a failure stayed silent.
+
+Same fix as in https://github.com/ItzHoffe/android_kernel_autochips_ac8257_4.9
+```
+
+<details><summary>Fichiers</summary>
+
+- `M` `drivers/input/touchscreen/mediatek/GT928/gt9xx_driver.c`
+
+</details>
+
+#### `0019286d3` touch: focaltech: no overflow of the debug proc write
+
+22/12/2026 12:31 · compilé dans r89 · 1 fichier(s)
+
+```text
+PROC_HW_RESET copied up to 511 bytes of the user into a 25-byte stack buffer, and /proc/ftxxxx-debug was 0777: any app could crash the kernel once a FocalTech panel was found. Compare in place, mode 0660.
+```
+
+<details><summary>Fichiers</summary>
+
+- `M` `drivers/input/touchscreen/mediatek/focaltech_touch/focaltech_ex_fun.c`
+
+</details>
+
+#### `cf52f8785` usb: CarPlay helper and iAP2 gadget: locking and unplug fixes
+
+22/12/2026 12:31 · compilé dans r89 · 3 fichier(s)
+
+```text
+carplay: the mutex is ready before the first USB event, a reference is held on the iPhone's usb_device, allocations are checked, and the OTG timer (softirq, musb->lock held) no longer takes the mutex: carplayLinkLost() clears the state and lets the work do the rest.
+
+f_iap2: read() looks at "online" before rx_req, which unbind frees; write() stops when no request comes back within 1 s instead of looping and returning -EIO in the end anyway.
+```
+
+<details><summary>Fichiers</summary>
+
+- `M` `drivers/misc/mediatek/usb20/mt8127/carplay.c`
+- `M` `drivers/misc/mediatek/usb20/musb_core.c`
+- `M` `drivers/usb/gadget/function/f_iap2.c`
+
+</details>
+
+#### `bcacc34b5` gpios, memblock, bring-up traces: small cleanups
+
+22/12/2026 12:31 · compilé dans r89 · 5 fichier(s)
+
+```text
+gpios: pins missing from the DT are skipped at boot too (no gpiolib WARNING), references of the DT node are dropped.
+memblock: the debugfs files 4k, 4m, 32m, 4kk and release are gone, each read of the first four leaked its pages.
+Mali, MFG, SMI init: the 20 ms pauses of the r54 bring-up are gone, their hang was the third Mali PP core (r56).
+```
+
+<details><summary>Fichiers</summary>
+
+- `M` `drivers/misc/jancar/gpios/gpios.c`
+- `M` `drivers/misc/mediatek/gpu/gpu_mali/mali_utgard/mali/mali_r8p0-00dev0/linux/mali_kernel_linux.c`
+- `M` `drivers/misc/mediatek/gpu/gpu_mali/mali_utgard/mali/mali_r8p0-00dev0/platform/mt8127/platform_pmm.c`
+- `M` `drivers/misc/mediatek/smi/variant/smi_variant.c`
+- `M` `mm/memblock.c`
+
+</details>
+
+#### `ba26dbcc8` docs, ci: the ARM2 handover is built in; Node 24 actions; gen_ui without getdata()
+
+22/12/2026 12:31 · build r89 (vert) · 8 fichier(s)
+
+<details><summary>Fichiers</summary>
+
+- `M` `.github/workflows/build.yml`
+- `M` `docs/AUTOCHIPS.md`
+- `M` `docs/HISTORY.md`
+- `M` `docs/KERNEL.md`
+- `M` `docs/MISSING.md`
+- `M` `docs/STATUS.md`
+- `M` `tools/ac8227l/bootmenu/bootmenu.c`
+- `M` `tools/ac8227l/bootmenu/gen_ui.py`
+
+</details>
+
+#### `a501930e3` thermal, camera, cmdq debug: small bounds
+
+22/12/2026 22:29 · compilé dans r91 · 3 fichier(s)
+
+```text
+- mtk_ts_wmt: writes to the pid and wfd files limited to the buffer, trip count and cooler names checked, a zero
+  denominator is refused.
+- camera_isp: callback index '>=', register table allocation checked, mmap length unsigned, the buffer count of the
+  shared table is read once and bounded by the table size.
+- ddp_cmdq_debug: the rotator dump writes 34 values.
+```
+
+<details><summary>Fichiers</summary>
+
+- `M` `drivers/misc/mediatek/cameraisp/src/mt8127/camera_isp.c`
+- `M` `drivers/misc/mediatek/thermal/mt8127/mtk_ts_wmt.c`
+- `M` `drivers/misc/mediatek/video/mt8127/dispsys/ddp_cmdq_debug.c`
+
+</details>
+
+#### `2a72c6135` dispsys: no mmap on mtk_disp
+
+22/12/2026 22:29 · compilé dans r91 · 1 fichier(s)
+
+```text
+The handler mapped any physical page and any length asked by user space. No program of the stock vendor (V1.1.21R7) maps
+this node: hwcomposer, pq and atci_service use the ioctls only. LOCK_RESOURCE and UNLOCK_RESOURCE accept 0 to 31.
+```
+
+<details><summary>Fichiers</summary>
+
+- `M` `drivers/misc/mediatek/video/mt8127/dispsys/ddp_drv.c`
+
+</details>
+
+#### `de0fadaac` cmdq: check what user space submits
+
+22/12/2026 22:29 · compilé dans r91 · 3 fichier(s)
+
+```text
+- command size: 16 bytes to the largest DMA buffer, multiple of 8;
+- the debug scenario is for the kernel only;
+- mutex ids are checked and only the file that locked a mutex can unlock it;
+- status, debug level and timeout files go through seq_file or simple_read_from_buffer();
+- a task that failed leaves its thread before it is freed; one unlock too many removed after a late completion;
+- secure contexts are freed with their last reference.
+```
+
+<details><summary>Fichiers</summary>
+
+- `M` `drivers/misc/mediatek/video/mt8127/dispsys/ddp_cmdq.c`
+- `M` `drivers/misc/mediatek/video/mt8127/dispsys/ddp_cmdq_sec.c`
+- `M` `drivers/misc/mediatek/video/mt8127/dispsys/ddp_cmdq_test.c`
+
+</details>
+
+#### `9c72e0a0d` wlan gen2: lengths of the private commands and of received elements
+
+22/12/2026 22:29 · compilé dans r91 · 18 fichier(s)
+
+```text
+- GET_STRING is limited to the size announced in the private table (512), the NDIS commands to their buffer, the WAPI key
+  command needs a full key, the scan and TSPEC dumps count what is left;
+- keyStructBuf had 320 bytes for a 560-byte key structure and was cleared as 1024 bytes from gl_cfg80211.c: 1024 on both
+  sides now;
+- Wi-Fi Direct key command: the whole structure and the announced key have to be there;
+- ADDTS: the user priority is 0 to 7;
+- received frames: the length of an element is checked before its fields are read (country, HT, BSS load, channel switch,
+  TSPEC, challenge text, measurement requests, neighbor report, BSS transition request, QoS map, SA Query, TDLS setup,
+  DHCP options), the block ack and traffic stream tables are indexed with a checked TID, and the copies of the
+  association answer and of the hotspot beacon stop at the end of their buffers;
+- measurement requests: one entry per triggered TSM, no nesting in beacon table mode;
+- 802.11w: a management frame that is refused is dropped, without a chip reset, its category is read from the frame, and
+  an SA Query ends with the connection.
+```
+
+<details><summary>Fichiers</summary>
+
+- `M` `drivers/misc/mediatek/connectivity/combo/wlan/core/gen2/common/wlan_bow.c`
+- `M` `drivers/misc/mediatek/connectivity/combo/wlan/core/gen2/common/wlan_oid.c`
+- `M` `drivers/misc/mediatek/connectivity/combo/wlan/core/gen2/mgmt/ais_fsm.c`
+- `M` `drivers/misc/mediatek/connectivity/combo/wlan/core/gen2/mgmt/assoc.c`
+- `M` `drivers/misc/mediatek/connectivity/combo/wlan/core/gen2/mgmt/auth.c`
+- `M` `drivers/misc/mediatek/connectivity/combo/wlan/core/gen2/mgmt/p2p_func.c`
+- `M` `drivers/misc/mediatek/connectivity/combo/wlan/core/gen2/mgmt/qosmap.c`
+- `M` `drivers/misc/mediatek/connectivity/combo/wlan/core/gen2/mgmt/rlm.c`
+- `M` `drivers/misc/mediatek/connectivity/combo/wlan/core/gen2/mgmt/rsn.c`
+- `M` `drivers/misc/mediatek/connectivity/combo/wlan/core/gen2/mgmt/scan.c`
+- `M` `drivers/misc/mediatek/connectivity/combo/wlan/core/gen2/mgmt/tdls.c`
+- `M` `drivers/misc/mediatek/connectivity/combo/wlan/core/gen2/mgmt/wmm.c`
+- `M` `drivers/misc/mediatek/connectivity/combo/wlan/core/gen2/mgmt/wnm.c`
+- `M` `drivers/misc/mediatek/connectivity/combo/wlan/core/gen2/nic/nic_rx.c`
+- `M` `drivers/misc/mediatek/connectivity/combo/wlan/core/gen2/nic/que_mgt.c`
+- `M` `drivers/misc/mediatek/connectivity/combo/wlan/core/gen2/os/linux/gl_p2p.c`
+- `M` `drivers/misc/mediatek/connectivity/combo/wlan/core/gen2/os/linux/gl_wext.c`
+- `M` `drivers/misc/mediatek/connectivity/combo/wlan/core/gen2/os/linux/gl_wext_priv.c`
+
+</details>
+
+#### `1b77f5e99` usb host: bounds in the camera, sound and HID descriptor parsers
+
+22/12/2026 22:29 · compilé dans r91 · 21 fichier(s)
+
+```text
+Backports, in the form of the 3.18 / 4.4 stable trees:
+- uvcvideo: CVE-2024-53104 (ecf2b43018da), 782b6a718651, 47bb117911b0, 68035c80e129, c6ef3a7fa97e, 9dd0627d8d62;
+- usb-audio: CVE-2024-53197 (b909df18ce2a, f7d306b47a24), CVE-2024-53150 (a3dd4d63eeb4), CVE-2018-19824 (5f8cf7125826),
+  CVE-2019-15927 (f4351a199cc1), CVE-2019-15117 (daac07156b33), CVE-2019-15118 (19bce474c45b), 0125de38122f,
+  0718a78f6a9f; descriptor lengths checked in the mixer, stream, format and endpoint code;
+- HID: CVE-2024-50302 (177f25d1292c), CVE-2020-0465 (35556bed836f, 4f3882177240), 8ec321e96e05, b12fece4c648, ec61b4191858,
+  a6b87bfc2ab5, 6be388f4a35d; hidraw frees the reports that nobody has read when it is closed (a5623a203cff);
+- usbcore: CVE-2025-39760 (cf16f408364e), CVE-2018-20169 (704620afc70c, exported prototype kept), 81cf4a45360f.
+```
+
+<details><summary>Fichiers</summary>
+
+- `M` `drivers/hid/hid-core.c`
+- `M` `drivers/hid/hid-input.c`
+- `M` `drivers/hid/hid-multitouch.c`
+- `M` `drivers/hid/hidraw.c`
+- `M` `drivers/hid/usbhid/hid-core.c`
+- `M` `drivers/media/usb/uvc/uvc_ctrl.c`
+- `M` `drivers/media/usb/uvc/uvc_driver.c`
+- `M` `drivers/media/usb/uvc/uvc_status.c`
+- `M` `drivers/media/usb/uvc/uvc_video.c`
+- `M` `drivers/usb/core/config.c`
+- `M` `drivers/usb/core/usb.c`
+- `M` `include/linux/hid.h`
+- `M` `include/linux/usb.h`
+- `M` `sound/usb/card.c`
+- `M` `sound/usb/clock.c`
+- `M` `sound/usb/endpoint.c`
+- `M` `sound/usb/format.c`
+- `M` `sound/usb/midi.c`
+- `M` `sound/usb/mixer.c`
+- `M` `sound/usb/quirks.c`
+- `M` `sound/usb/stream.c`
+
+</details>
+
+#### `e958d3399` ALSA: pcm: free the channel map with the stream
+
+22/12/2026 22:29 · compilé dans r91 · 1 fichier(s)
+
+```text
+Backport of a8ff48cb7083. When a sound card is freed before it is registered (a USB card whose probe fails), its channel
+map control was freed after the PCM and wrote into it. Seen with SLUB debugging and an emulated USB sound card.
+```
+
+<details><summary>Fichiers</summary>
+
+- `M` `sound/core/pcm.c`
+
+</details>
+
+#### `18f938718` usb gadget: control requests bounded by the ep0 buffer
+
+22/12/2026 22:29 · compilé dans r91 · 6 fichier(s)
+
+```text
+- CVE-2021-39685 (153a2d7e3350, f08adf5add9a): IN requests are cut to 1024 bytes, longer OUT requests are stalled, in
+  composite.c and android.c; the ep0 buffer is cleared at allocation (86ebbc11bb3f);
+- CVE-2022-25258 (75e5b4849b81), CVE-2022-25375 (38ea1eac7d88, 65f3324f4b6f), aaaba1c86d04 (static lock);
+- f_ncm: lengths and offsets of a received NTB checked against the received size (2b74b0a04d3e); the receive list lock is
+  initialised;
+- f_accessory: a HID report bigger than the ep0 buffer is dropped, and the completions check under the lock that the
+  HID device is still registered.
+```
+
+<details><summary>Fichiers</summary>
+
+- `M` `drivers/usb/gadget/android.c`
+- `M` `drivers/usb/gadget/composite.c`
+- `M` `drivers/usb/gadget/function/f_accessory.c`
+- `M` `drivers/usb/gadget/function/f_ncm.c`
+- `M` `drivers/usb/gadget/function/rndis.c`
+- `M` `drivers/usb/gadget/function/u_ether.c`
+
+</details>
+
+#### `e8af1bd7b` tcp: no queue growth by fragmentation
+
+22/12/2026 22:29 · compilé dans r91 · 1 fichier(s)
+
+```text
+CVE-2019-11478 (f070ef2ac667, b617158dc096, b6653b3629e5), in the 4.4 stable form. Segments not sent yet are exempt, as in
+mainline, so that a smaller SO_SNDBUF cannot stall a connection. No SNMP counter: struct linux_mib keeps its layout.
+```
+
+<details><summary>Fichiers</summary>
+
+- `M` `net/ipv4/tcp_output.c`
+
+</details>
+
+#### `873e7bf1e` net: dst: the socket drops its route before releasing it
+
+22/12/2026 22:29 · compilé dans r91 · 5 fichier(s)
+
+```text
+CVE-2024-36971 (92f1655aa2b2) without the change of the dst_ops prototype: the method only answers that the route has to
+go, dst_negative_advice() then replaces it and releases the reference.
+```
+
+<details><summary>Fichiers</summary>
+
+- `M` `include/net/sock.h`
+- `M` `net/decnet/dn_route.c`
+- `M` `net/ipv4/route.c`
+- `M` `net/ipv6/route.c`
+- `M` `net/xfrm/xfrm_policy.c`
+
+</details>
+
+#### `1d3243062` af_unix: MSG_PEEK and connect() against the garbage collector
+
+22/12/2026 22:29 · compilé dans r91 · 3 fichier(s)
+
+```text
+CVE-2021-0920 (cbcf01128d0a) and CVE-2024-26923 (47d8ac011fe1).
+```
+
+<details><summary>Fichiers</summary>
+
+- `M` `include/net/af_unix.h`
+- `M` `net/unix/af_unix.c`
+- `M` `net/unix/garbage.c`
+
+</details>
+
+#### `725029e19` posix-cpu-timers, hw_breakpoint: races and error path
+
+22/12/2026 22:29 · compilé dans r91 · 2 fichier(s)
+
+```text
+- CVE-2025-38352 (f90fff1e152d): no timer expiry for a task that is already past exit_notify();
+- CVE-2018-1000199 (f67b15037a7a): a refused change leaves the breakpoint disabled (file identical to 3.18.140).
+```
+
+<details><summary>Fichiers</summary>
+
+- `M` `kernel/events/hw_breakpoint.c`
+- `M` `kernel/time/posix-cpu-timers.c`
+
+</details>
+
+#### `a3a2fbe58` epoll: hold a reference on the files of the check list
+
+22/12/2026 22:29 · compilé dans r91 · 1 fichier(s)
+
+```text
+CVE-2020-0466 (a9ed4a6560b8) with its follow-ups, CVE-2021-1048 (77f4689de17c, 52c479697c9b); the name of the wakeup source
+comes from a dentry snapshot (3701cb59d892).
+```
+
+<details><summary>Fichiers</summary>
+
+- `M` `fs/eventpoll.c`
+
+</details>
+
+#### `e50a8f134` binder: thread, buffer and reference lifetimes
+
+22/12/2026 22:29 · compilé dans r91 · 2 fichier(s)
+
+```text
+- CVE-2019-2215 (f5cb779ba163) and CVE-2020-0030 (5eeb2ca02a2f): pollers leave the thread's queue when it exits;
+- CVE-2020-0423 (f3277cbfba76): work items are dequeued and typed under one lock;
+- CVE-2022-20421 (a0e44c64b606): a new reference that failed is cleaned up;
+- CVE-2019-2213 (a370003cc301), CVE-2019-2025 (7bada55ab506), CVE-2019-1999 (5cec2d2e5839, f867c771f988),
+  CVE-2018-9465 (7f3dc0088b98), CVE-2018-20510 (8ca86f1639ec);
+- f88982679f54, 1909a671dbc3, 3091c21d3e93, cfd0d84ba28c, da1b9564e85b;
+- a file passed to a receiver that has just exited is released.
+```
+
+<details><summary>Fichiers</summary>
+
+- `M` `drivers/staging/android/binder.c`
+- `M` `drivers/staging/android/binder_alloc.c`
+
+</details>
+
+#### `80af57833` docs: audit of 22/12/2026, what was fixed and what stays open
+
+22/12/2026 22:30 · build r91 (vert) · 2 fichier(s)
+
+<details><summary>Fichiers</summary>
+
+- `M` `docs/AUDIT.md`
+- `M` `docs/STATUS.md`
+
+</details>
+
