@@ -408,7 +408,7 @@ void cmdq_mdp_dump_rsz(uint32_t base, const char *label)
 
 void cmdq_mdp_dump_rot(uint32_t base, const char *label)
 {
-	uint32_t value[33] = {0};
+	uint32_t value[34] = {0};
 
 	value[0] = DISP_REG_GET(base + 0x000);
 	value[1] = DISP_REG_GET(base + 0x008);
