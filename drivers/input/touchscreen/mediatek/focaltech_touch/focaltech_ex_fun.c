@@ -91,7 +91,6 @@ static ssize_t fts_debug_write(struct file *filp, const char __user *buff, size_
     int buflen = count;
     int writelen = 0;
     int ret = 0;
-    char tmp[25];
     struct fts_ts_data *ts_data = fts_data;
     struct i2c_client *client = ts_data->client;
 
@@ -143,9 +142,8 @@ static ssize_t fts_debug_write(struct file *filp, const char __user *buff, size_
         break;
 
     case PROC_HW_RESET:
-        sprintf(tmp, "%s", writebuf + 1);
-        tmp[buflen - 1] = '\0';
-        if (strncmp(tmp, "focal_driver", 12) == 0) {
+        /* compared in place: the string of the user can be longer than any small buffer */
+        if (buflen > 12 && strncmp((const char *)writebuf + 1, "focal_driver", 12) == 0) {
             FTS_INFO("APK execute HW Reset");
             fts_reset_proc(1);
         }
@@ -262,7 +260,6 @@ static int fts_debug_write(struct file *filp,
     u8 writebuf[PROC_WRITE_BUF_SIZE] = { 0 };
     int buflen = len;
     int writelen = 0;
-    char tmp[25];
     struct fts_ts_data *ts_data = fts_data;
     struct i2c_client *client = ts_data->client;
 
@@ -315,9 +312,8 @@ static int fts_debug_write(struct file *filp,
         break;
 
     case PROC_HW_RESET:
-        sprintf(tmp, "%s", writebuf + 1);
-        tmp[buflen - 1] = '\0';
-        if (strncmp(tmp, "focal_driver", 12) == 0) {
+        /* compared in place: the string of the user can be longer than any small buffer */
+        if (buflen > 12 && strncmp((const char *)writebuf + 1, "focal_driver", 12) == 0) {
             FTS_INFO("Begin HW Reset");
             fts_reset_proc(1);
         }
@@ -421,9 +417,9 @@ static int fts_debug_read( char *page, char **start,
 int fts_create_apk_debug_channel(struct fts_ts_data *ts_data)
 {
 #if (LINUX_VERSION_CODE >= KERNEL_VERSION(3, 10, 0))
-    ts_data->proc = proc_create(PROC_NAME, 0777, NULL, &fts_proc_fops);
+    ts_data->proc = proc_create(PROC_NAME, 0660, NULL, &fts_proc_fops);
 #else
-    ts_data->proc = create_proc_entry(PROC_NAME, 0777, NULL);
+    ts_data->proc = create_proc_entry(PROC_NAME, 0660, NULL);
 #endif
     if (NULL == ts_data->proc) {
         FTS_ERROR("create proc entry fail");
