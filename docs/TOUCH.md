@@ -12,6 +12,7 @@ Le thread teste maintenant `tpd_halt` sous le verrou I²C avant de masquer l’I
 Le calcul des coordonnées et le Device Tree restent identiques.
 
 Le pilote LVDS garde la commande d’alimentation et VGP1 sans les réactiver une seconde fois.
+En MIPI, les commandes de veille et d’initialisation sont conservées, VGP1 et VMCH restent alimentés.
 La préparation de la veille système ou l’arrêt exécute la coupure différée après suspension du tactile.
 En cas de pilote différent ou d’échec de l’inscription aux notifications PM, la coupure reste immédiate.
 Le maintien peut augmenter la consommation écran éteint. Il ne garantit pas le réveil du système au toucher.
