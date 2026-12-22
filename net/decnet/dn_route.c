@@ -306,7 +306,6 @@ static struct dst_entry *dn_dst_check(struct dst_entry *dst, __u32 cookie)
 
 static struct dst_entry *dn_dst_negative_advice(struct dst_entry *dst)
 {
-	dst_release(dst);
 	return NULL;
 }
 

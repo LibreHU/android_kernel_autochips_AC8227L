@@ -44,6 +44,25 @@ Pilotes du noyau stock V1.1.21R7 encore absents (pas de sources ; panneaux d'aut
 CST3xx du noyau AC8257 (`hynitron_cstxxx.c`, rétroporté de Linux 6.x) demande les fonctions `touchscreen_*` de
 Linux 4.x, absentes de la 3.18.
 
+## Correctifs repris du noyau Jancar AC8257 (16/12/2026)
+
+Sources Jancar AC8257 4.9 reçues en décembre 2026, mêmes correctifs que les noyaux LibreHU 4.9 et 4.19. Compilés,
+pas essayés sur une unité.
+
+- `mtk_tpd` : pas d'appel à pinctrl avec un état absent (`tpd_gpio_as_int`, `tpd_gpio_output`), notificateur
+  d'écran sans données ignoré, emplacements vides sautés au retrait d'un pilote, file `touch_resume` de secours
+  (`system_wq`), pas de pointeur `tpd` libéré laissé en place, liste des pilotes pleine signalée, même pilote
+  jamais ajouté deux fois.
+- `focaltech_touch` : touche relâchée sur la bonne structure (`data->key_down`), `i2c_set_clientdata`, retrait
+  propre (fil arrêté, IRQ libérée). Le fil d'événements se réveille aussi sur `kthread_stop()` : la version
+  Jancar attendait seulement `tpd_flag` et le retrait restait bloqué. Les états pinctrl
+  `state_focal_power_output0/1` sont facultatifs : aucun DT AC8227L ne les a ; sans eux la broche d'alimentation
+  n'est pas pilotée (la carte alimente la dalle) et la détection continue.
+- `GT928` : écriture de `/proc/gt9xx_config` bornée (`%14s`, copie limitée à la longueur écrite), outil Goodix
+  (`goodix_tool`) avec tampon de lecture `vzalloc` et en-tête vérifié avant usage.
+- Codes `KEY_JERRY_POWER` à `KEY_JERRY_MENU` (`0x290` à `0x295`) et `KEY_JERRY_WAKEUP` (`0x2a0`) dans
+  `include/uapi/linux/input.h`. Libres jusqu'à Linux 4.19 ; à partir de 4.20 ce sont les `KEY_MACRO*`.
+
 ## Démarrage contact coupé
 
 Comme sur l'AC8257 : si aucun pilote ne trouve sa puce au démarrage (puce pas encore alimentée), `mtk_tpd` réessaie

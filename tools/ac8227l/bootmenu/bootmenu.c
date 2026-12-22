@@ -6,10 +6,10 @@
  *  - Android 8.1 du stock : racine complete dans le ramdisk (pas de system-as-root). Android = renommer
  *    /init.stock en /init (le menu s'efface lui-meme du rootfs) puis l'executer : init, ueventd et watchdogd
  *    (liens vers ../init) et le contexte SELinux de /init restent ceux du stock ;
- *  - ecran fb0 1024x600 sans rotation ; tactile mtk-tpd (GT9xx) ; cartes empilees : seul Y compte (un axe X
+ *  - ecran fb0 1024x600 ou 1280x720/800, paysage ou portrait ; tactile mtk-tpd (GT9xx) ; cartes empilees : seul Y compte (un axe X
  *    inverse, comme sur certaines dalles Jancar, ne change rien) ;
  *  - TWRP : commande "boot-recovery" dans MISC puis redemarrage simple ; Fastboot : "bootonce-bootloader" dans
- *    MISC (lu seulement par le LK modifie, voir LK-UNLOCK.md du vault / docs/LK.md du noyau). Pas de
+ *    MISC (lu seulement par le LK modifie, voir docs/LK.md du noyau). Pas de
  *    reboot(RESTART2, "recovery"/"bootloader") : le noyau stock poserait alors un drapeau RTC que le LK 21R7
  *    ignore (fastboot) ou ne remet jamais a zero (recovery : recovery a chaque demarrage) ;
  *  - avant de lancer Android, une commande "boot-recovery" / "bootonce-bootloader" restee dans MISC est effacee
@@ -29,7 +29,7 @@ static sl sys6(sl n,sl a,sl b,sl c,sl d,sl e,sl f){
 void*memset(void*d,int c,unsigned int n){volatile unsigned char*p=d;while(n--)*p++=(unsigned char)c;return d;}
 void*memcpy(void*d,const void*s,unsigned int n){volatile unsigned char*p=d;const unsigned char*q=s;while(n--)*p++=*q++;return d;}
 /* numeros ARM EABI (arch/arm/include/uapi/asm/unistd.h) */
-enum{SYS_exit=1,SYS_read=3,SYS_write=4,SYS_close=6,SYS_execve=11,SYS_getpid=20,SYS_sync=36,SYS_rename=38,SYS_fsync=118,
+enum{SYS_exit=1,SYS_read=3,SYS_write=4,SYS_close=6,SYS_unlink=10,SYS_execve=11,SYS_getpid=20,SYS_sync=36,SYS_rename=38,SYS_fsync=118,
  SYS_ioctl=54,SYS_umount2=52,SYS_reboot=88,SYS_munmap=91,SYS_nanosleep=162,SYS_mmap2=192,SYS_clock_gettime=263,
  SYS_openat=322,SYS_mkdirat=323,SYS_mknodat=324,SYS_ppoll=336,SYS_mount=21};
 #define AT_FDCWD -100
@@ -63,10 +63,25 @@ static int mknode(const char*sysdev,const char*node,u32 type){char b[32];if(rdfi
  sl r=sys(SYS_mknodat,AT_FDCWD,node,type|0600,mkdev(ma,mi));return r==0||r==-17/*EEXIST*/?0:-1;}
 
 /* ------------------------------------------------------------------ affichage */
-static u32 lb[UI_W*UI_H];                 /* ecran 0x00RRGGBB */
+static const struct layout *ui;
+static u32 lb[UI_MAX_PIXELS];                 /* ecran 0x00RRGGBB */
 static u8*fbm;static u32 fbsz;static int fbfd=-1;
 static u32 var[40];                        /* struct fb_var_screeninfo (160 octets) */
 static u32 stride,xres,yres,bpp,page,npages;
+/* Logical landscape coordinates. Portrait panels rotate clockwise like the stock logo. */
+static u32 rot,offx,offy;
+
+static int select_layout(void){
+ rot=xres<yres;
+ u32 w=rot?yres:xres,h=rot?xres:yres;
+ ui=&layouts[0]; /* Keep a centred 1024x600 fallback for other large panels. */
+ if(w<(u32)ui->w||h<(u32)ui->h)return -1;
+ for(unsigned i=0;i<sizeof layouts/sizeof layouts[0];i++)
+  if(w==(u32)layouts[i].w&&h==(u32)layouts[i].h){ui=&layouts[i];break;}
+ offx=(w-ui->w)/2;
+ offy=(h-ui->h)/2;
+ return 0;}
+
 #define V_XRES 0
 #define V_YRES 1
 #define V_YRES_VIRT 3
@@ -78,23 +93,33 @@ static u32 stride,xres,yres,bpp,page,npages;
 #define V_TOFF 17
 #define V_TLEN 18
 
-static void blit(int id){const struct spr*s=&ui_spr[id];const u32*r=ui_rle+s->off;u32 n=s->n,x=0;
- u32*row=lb+s->y*UI_W+s->x;
+static void blit(int id){const struct spr*s=&ui->sprites[id];const u32*r=ui_rle+s->off;u32 n=s->n,x=0;
+ u32*row=lb+s->y*ui->w+s->x;
  for(u32 i=0;i<n;i++){u32 c=r[i]&0xffffff,k=(r[i]>>24)+1;
-  while(k--){row[x]=c;if(++x==(u32)s->w){x=0;row+=UI_W;}}}}
-static void fillrect(int x,int y,int w,int h,u32 c){for(int j=y;j<y+h;j++)for(int i=x;i<x+w;i++)lb[j*UI_W+i]=c;}
+  while(k--){row[x]=c;if(++x==(u32)s->w){x=0;row+=ui->w;}}}}
+static void fillrect(int x,int y,int w,int h,u32 c){for(int j=y;j<y+h;j++)for(int i=x;i<x+w;i++)lb[j*ui->w+i]=c;}
 
 static u32 px_r,px_g,px_b,px_a;
 static void px_setup(void){px_r=var[V_ROFF];px_g=var[V_GOFF];px_b=var[V_BOFF];
  if(var[V_TLEN])px_a=var[V_TOFF];else{u32 used=(1u<<px_r)|(1u<<px_g)|(1u<<px_b);px_a=32;
   for(u32 o=0;o<32;o+=8)if(!(used&(1u<<o))){px_a=o;break;}}}
+static u32 cvt32(u32 c){u32 v=((c>>16)&0xff)<<px_r|((c>>8)&0xff)<<px_g|(c&0xff)<<px_b;if(px_a<32)v|=0xffu<<px_a;return v;}
+static u16 cvt16(u32 c){return (u16)(((c>>19)&0x1f)<<11|((c>>10)&0x3f)<<5|((c>>3)&0x1f));}
 static void present_to(u8*base){
- for(u32 y=0;y<UI_H&&y<yres;y++){const u32*s=lb+y*UI_W;
-  if(bpp==32){u32*d=(u32*)(base+y*stride);
-   for(u32 x=0;x<UI_W&&x<xres;x++){u32 c=s[x],v=((c>>16)&0xff)<<px_r|((c>>8)&0xff)<<px_g|(c&0xff)<<px_b;
-    if(px_a<32)v|=0xffu<<px_a;d[x]=v;}}
-  else{u16*d=(u16*)(base+y*stride);                                /* RGB565 */
-   for(u32 x=0;x<UI_W&&x<xres;x++){u32 c=s[x];d[x]=(u16)(((c>>19)&0x1f)<<11|((c>>10)&0x3f)<<5|((c>>3)&0x1f));}}}}
+ /* Write contiguous rows, including any margins on non-native panels. */
+ u32 w=rot?ui->h:ui->w,h=rot?ui->w:ui->h;
+ u32 left=rot?xres-offy-w:offx,top=rot?offx:offy;
+ for(u32 y=0;y<yres;y++){
+  u8 *row=base+y*stride;
+  u32 v=y-top;
+  for(u32 x=0;x<xres;x++){
+   u32 u=x-left,c=lb[0];
+   if(u<w&&v<h)c=rot?lb[(w-1-u)*ui->w+v]:lb[v*ui->w+u];
+   if(bpp==32)((u32*)row)[x]=cvt32(c);
+   else ((u16*)row)[x]=cvt16(c);
+  }
+ }
+}
 static void present(void){
  if(!fbm)return;
  u32 pg=npages>=2?(page+1)%npages:0;
@@ -115,7 +140,10 @@ static int fb_open(void){
  stride=*(u32*)(fix+44);xres=var[V_XRES];yres=var[V_YRES];bpp=var[V_BPP]; /* fb_fix_screeninfo.line_length (ARM32) */
  npages=yres?var[V_YRES_VIRT]/yres:1;if(npages<1)npages=1;if(npages>3)npages=3;
  page=yres?var[V_YOFF]/yres:0;if(page>=npages)page=0;
- if((bpp!=32&&bpp!=16)||!stride||xres<UI_W||yres<UI_H){klogn("format fb non gere, xres=",(int)xres);return -1;}
+ if((bpp!=32&&bpp!=16)||stride/(bpp/8)<xres||select_layout()<0||
+    (u64)stride*yres>0xffffffffu/npages){klogn("format fb non gere, xres=",(int)xres);return -1;}
+ klogn(rot?"menu portrait, width=":"menu landscape, width=",ui->w);
+ klogn("menu height=",ui->h);
  fbsz=stride*yres*npages;
  sl m=sys6(SYS_mmap2,0,fbsz,3/*RW*/,1/*SHARED*/,fbfd,0);
  if(m<0&&m>-4096){klog("mmap fb echec",0);return -1;}
@@ -145,18 +173,43 @@ static int has_line(const char*b,const char*l){	/* une ligne de b vaut exactemen
  while(*b){const char*q=l,*p=b;while(*q&&*p==*q){p++;q++;}if(!*q&&(*p=='\n'||!*p))return 1;
   while(*b&&*b!='\n')b++;if(*b)b++;}
  return 0;}
-static int misc_open(void){	/* partition GPT "MISC" de mmcblk0 (nom en majuscules sur ces unites) */
+static int partition_node(const char *part,const char *node){
  char p[64],b[256];
  for(int t=0;t<30;t++){
   for(int i=1;i<64;i++){
    char*o=pstr(p,"/sys/class/block/mmcblk0p");o=pnum(o,i);pstr(o,"/uevent");
-   if(rdfile(p,b,sizeof b)<=0||!has_line(b,"PARTNAME=MISC"))continue;
+   if(rdfile(p,b,sizeof b)<=0||!has_line(b,part))continue;
    o=pstr(p,"/sys/class/block/mmcblk0p");o=pnum(o,i);pstr(o,"/dev");
-   const char*n=testmode?"/tmp/bm_misc":"/dev/bm_misc";
-   if(mknode(p,n,0060000/*S_IFBLK*/)<0){klog("MISC : mknod echec",0);return -1;}
-   return op(n,O_RDWR|O_CLOEXEC);}
+   return mknode(p,node,0060000/*S_IFBLK*/);}
   msleep(100);}
- klog("MISC introuvable",0);return -1;}
+ return -1;}
+
+static int misc_open(void){
+ const char*n=testmode?"/tmp/bm_misc":"/dev/bm_misc";
+ if(partition_node("PARTNAME=MISC",n)<0){klog("MISC introuvable",0);return -1;}
+ return op(n,O_RDWR|O_CLOEXEC);}
+
+#ifndef SINGLE_RAMDISK
+#ifdef PROFILE_TEST
+#define ROOT "."
+#define PROBE "./vendor"
+#else
+#define ROOT ""
+#define PROBE "/dev/bm_probe"
+#endif
+#include "profiles.h"
+
+static enum profile probe_vendor(void){
+ const char*node="/dev/bm_vendor";
+ if(partition_node("PARTNAME=VENDOR",node)<0)return UNKNOWN;
+ if(sys(SYS_mkdirat,AT_FDCWD,PROBE,0700,0)<0)return UNKNOWN;
+ /* Read-only ext4, no journal replay, no suid/dev/exec. Release before Android mounts it. */
+ if(sys6(SYS_mount,(sl)node,(sl)PROBE,(sl)"ext4",15,(sl)"noload",0)<0)return UNKNOWN;
+ enum profile result=vendor_profile();
+ if(sys(SYS_umount2,PROBE,0,0,0)<0)return INCONSISTENT;
+ return result;}
+#endif
+
 static int misc_cmd(const char*cmd){	/* ecrit la commande (cmd vide = effacer) */
  char c[BCB_CMD];memset(c,0,sizeof c);for(int i=0;cmd[i]&&i<BCB_CMD-1;i++)c[i]=cmd[i];
  int fd=misc_open();if(fd<0)return -1;
@@ -177,18 +230,32 @@ static void do_reboot(const char*cmd){	/* cmd : commande MISC, ou 0 = redemarrag
  for(;;)msleep(1000);}
 
 static char**g_argv,**g_envp;
+static int profile_failed;
 static void boot_android(void){
+ if(profile_failed)return;
  if(testmode){klog("test : Android choisi (rien d'autre hors PID 1)",0);sys(SYS_exit,0,0,0,0);}
+ misc_clear_stale();		/* apres l'affichage du menu : l'eMMC est la, pas d'attente ajoutee */
+#ifdef SINGLE_RAMDISK
+ /* A LineageOS boot image already has its own init and no stock alternatives. */
+ if(sys(SYS_rename,"/init.stock","/init",0,0)<0){
+  klog("init restore failed",0);profile_failed=1;return;}
+#else
+ enum profile vendor=probe_vendor();
+ char cmdline[4096];
+ if(rdfile("/proc/cmdline",cmdline,sizeof cmdline)<0)cmdline[0]=0;
+ enum profile selected=select_profile(vendor,cmdline);
+ if(restore_profile(selected)<0){
+  klogn("ramdisk selection/restore failed, Android disabled, profile=",selected);
+  profile_failed=1;
+  return;}
+ klog(vendor==UNKNOWN?"ramdisk (lcm_index) ":"ramdisk (VENDOR) ",selected==R21?"21R7":"80R6");
+#endif
  if(fbm)sys(SYS_munmap,fbm,fbsz,0,0);
  cl(fbfd);
- misc_clear_stale();		/* apres l'affichage du menu : l'eMMC est la, pas d'attente ajoutee */
- klog("init stock",0);
  cl(kmsg);kmsg=-1;
  sys(SYS_umount2,"/dev",2/*MNT_DETACH*/,0,0);
  sys(SYS_umount2,"/sys",2,0,0);
  sys(SYS_umount2,"/proc",2,0,0);
- /* le vrai init reprend sa place : sa 2e etape, ueventd et watchdogd passent par /init */
- sys(SYS_rename,"/init.stock","/init",0,0);
  char*av[]={"/init",0};
  sys(SYS_execve,"/init",av,g_envp,0);
  do_reboot("boot-recovery");}
@@ -199,34 +266,44 @@ static void draw(s64 now){
  blit(SPR_BASE);
  if(pressed>=0)blit(SPR_CARD0_P+pressed);
  if(!paused&&msg<AUTOBOOT_S){int e=(int)(now-t0);if(e<0)e=0;if(e>AUTOBOOT_S*1000)e=AUTOBOOT_S*1000;
-  int w=PROG_W*e/(AUTOBOOT_S*1000);fillrect(PROG_X,PROG_Y,w,PROG_H,COL_ACC);}  /* pas de division 64 bits (pas de libgcc) */
- else if(msg==MSG_BOOTING)fillrect(PROG_X,PROG_Y,PROG_W,PROG_H,COL_ACC);
+  int w=ui->pw*e/(AUTOBOOT_S*1000);fillrect(ui->px,ui->py,w,ui->ph,COL_ACC);}  /* pas de division 64 bits (pas de libgcc) */
+ else if(msg==MSG_BOOTING)fillrect(ui->px,ui->py,ui->pw,ui->ph,COL_ACC);
  blit(SPR_MSG0+msg);
  present();}
 
-static int card_at(int y){for(int i=0;i<3;i++)if(y>=card_y[i]&&y<card_y[i]+CARD_H)return i;return -1;}
+/* Jancar GT9xx and pointercal use a raw landscape height of 600 even on
+ * portrait MIPI. The three cards span the touch width, independent of X polarity. */
+static int touch_card(int raw_y){
+ if(raw_y<0||raw_y>=600)return -1;
+ int y=raw_y*(int)(rot?xres:yres)/600-(int)offy;
+ for(int i=0;i<3;i++){
+  const struct spr *card=&ui->sprites[SPR_CARD0_P+i];
+  if(y>=card->y&&y<card->y+card->h)return i;
+ }
+ return -1;}
 
 static void choose(int a){
  pressed=a;msg=a==A_TWRP?MSG_TWRP:a==A_FASTBOOT?MSG_FASTBOOT:MSG_BOOTING;draw(now_ms());msleep(a==A_ANDROID?50:350);
  if(a==A_TWRP)do_reboot("boot-recovery");
  if(a==A_FASTBOOT)do_reboot("bootonce-bootloader");
- boot_android();}
+ boot_android();
+ /* No valid profile. Keep the menu available without setting a persistent recovery request. */
+ paused=1;pressed=-1;msg=MSG_PAUSED;dirty=1;}
 
 static void run(void){
  int tp=-1;
- if(fb_open()<0){klog("pas d'affichage : Android direct",0);boot_android();}
+ if(fb_open()<0){klog("pas d'affichage : Android direct",0);boot_android();for(;;)msleep(1000);}
  t0=tlast=now_ms();draw(t0);
  tp=tp_open(25,0);
  t0=tlast=now_ms();
  s64 tpscan=t0;
- int RY=600;
- struct ev e[64];s32 ry=0;int contact=0,down=0,hit=-1;
+ struct ev e[64];s32 ry=-1;int contact=0,down=0,hit=-1;
  for(;;){
   s64 now=now_ms();
   if(tp<0&&now-tpscan>=250){tpscan=now;tp=tp_open(1,1);}
-  if(!paused){int rem=AUTOBOOT_S*1000-(int)(now-t0);if(rem<=0)choose(A_ANDROID);
+  if(!paused){int rem=AUTOBOOT_S*1000-(int)(now-t0);if(rem<=0){choose(A_ANDROID);continue;}
    int m=AUTOBOOT_S-(rem+999)/1000;if(m<0)m=0;msg=m;}
-  else if(now-tlast>60000)choose(A_ANDROID);            /* oubli : Android au bout d'une minute */
+  else if(!profile_failed&&now-tlast>60000)choose(A_ANDROID);            /* oubli : Android au bout d'une minute */
   if(!paused||dirty){draw(now);dirty=0;}
   if(tp<0){msleep(40);continue;}
   struct{s32 fd;s16 ev,rev;}pf={tp,1/*POLLIN*/,0};sl ts[2]={0,40000000};
@@ -238,7 +315,7 @@ static void run(void){
    if(p->type==1&&p->code==0x14a/*BTN_TOUCH*/&&p->value==0){contact=0;continue;}
    if(!(p->type==0&&p->code==0))continue;           /* SYN_REPORT */
    tlast=now_ms();
-   if(contact){int ly=(ry<0?0:ry>RY?RY:ry)*UI_H/RY;int c=card_at(ly);
+   if(contact){int c=touch_card(ry);
     if(!down){down=1;hit=c;paused=1;}
     pressed=(hit>=0&&c==hit)?hit:-1;}
    else{

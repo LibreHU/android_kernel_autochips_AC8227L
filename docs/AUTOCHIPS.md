@@ -49,14 +49,26 @@ Comme le stock V1.1.80R6 :
 - réserves `atc-arm2-backcar-ui` et `atc-arm2-backcar-frame` ;
 - pas d'appel à l'ISP ni aux capteurs (`imgsensor_init`, `ISP_Init` de l'AC8257 retirés), pas de réservation de
   CPU ;
-- quand l'appli de recul est prête : coupure des horloges CMDQ et libération des deux réserves. Notre arbre n'a ni
-  CMDQ (`CONFIG_MTK_CMDQ` coupé) ni `free_memblock_runtime` : ces deux étapes ne font rien, les 6 Mio restent
-  réservés.
+- quand l'appli de recul est prête : coupure des horloges CMDQ et libération des deux réserves. Notre arbre n'a pas
+  CMDQ (`CONFIG_MTK_CMDQ` coupé) ; `free_memblock_runtime` est là depuis le 07/12/2026 (voir plus bas) et ne rend
+  que les réserves lues dans le DT (16/12/2026).
+
+Passage de main avec l'ARM2 (16/12/2026, même code que les noyaux AC8257 4.9 et 4.19) : l'ioctl « appli prête »
+attend la réponse `MSG_ARM2_RESPONSE` dans une file statique, 10 s au plus (1 s depuis la mise en veille). Sans
+réponse, les horloges et la mémoire de l'ARM2 restent en place et le message n'est pas renvoyé ; la mise en veille
+est alors refusée (`-EBUSY`) au lieu de rester bloquée. Ce bloc dépend de `CONFIG_ATC_ARM2_ENABLE`, sans
+Kconfig : `backcar.c` le définit lui-même (l. 52), **il est donc compilé** (`System.map` de r84 : `backcar_isr_handler`,
+`arm2_resp_wq`, `arm2_resp_received` ; corrigé ici le 22/12/2026, la doc disait l'inverse). Les erreurs de
+`copy_to_user` rendent `-EFAULT`.
 
 Les ioctls ont les numéros du stock (`0x01`, `0x06`, `0x07`, `0x11` à `0x15`) ; `0x16` (état de l'ARM2) vient de
 l'AC8257, en plus.
 
 ### `dualarm` et domaine `vdi`
+
+Envoi d'un message à l'ARM2 (16/12/2026, comme les noyaux AC8257 4.9 et 4.19) : verrou pris avec
+`spin_lock_irqsave` (il sert aussi depuis l'interruption) et attente du message précédent bornée à 50 ms ; avant,
+une boucle sans fin si l'ARM2 ne lisait plus. Message perdu et journalisé dans ce cas.
 
 Le stock met le nœud `dualarm` dans un domaine d'alimentation `vdi` (scpsys n° 5 : registre SPM `0x224`, état bit
 14, SRAM bits 8 à 11, acquittement bit 12). Ajouté à `mtk-scpsys-mt8127.c` (`MT8127_POWER_DOMAIN_VDI`) ; le
@@ -133,7 +145,7 @@ la metazone ci-dessous). Une partie des autres n'est qu'un autre nom ou une fonc
   réveille une tâche (`wch_hw_get_buf_thread`) qui passe les trames au DI, et le DI les rend par
   `wch_hw_set_di_buf_status` (appelé par `avin`). L'AC8257 donne un seul tampon par déclenchement. Les deux
   conceptions pilotent le même bloc ; on garde celle de l'AC8257 tant qu'aucun essai sur carte n'est possible
-  (désassemblage décodé, notes dans le vault).
+  (désassemblage décodé).
 
 **Fait** dans `drivers/misc/autochips/` (suite du 07/12/2026) : `MetaZone_ReadReserved`, `_WriteReserved` et
 leurs variantes `_Offset` avec leurs ioctls ; `arm2_log` lit le journal ARM2 d'un bloc à chaque lecture

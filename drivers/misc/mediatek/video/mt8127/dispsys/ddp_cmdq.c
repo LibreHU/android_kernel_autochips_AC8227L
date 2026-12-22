@@ -1,6 +1,7 @@
 #include <linux/module.h>
 #include <linux/wait.h>
 #include <linux/sched.h>
+#include <linux/seq_file.h>
 
 #include <ddp_reg.h>
 #include <ddp_drv.h>
@@ -88,7 +89,7 @@ static int disp_lock_mutex(void)
 
 static int disp_unlock_mutex(int id)
 {
-	if (id < 0 && id >= ENGINE_MUTEX_NUM)
+	if (id < 0 || id >= ENGINE_MUTEX_NUM)
 		return -1;
 
 	spin_lock(&gMutexLock);
@@ -100,12 +101,36 @@ static int disp_unlock_mutex(int id)
 	return 0;
 }
 
+/* EOC and JUMP: the driver reads and patches the last two instructions */
+#define CMDQ_USER_MIN_BLOCK_SIZE	(16)
+/* the biggest buffer dma_alloc_coherent() can give to a dynamic task */
+#define CMDQ_USER_MAX_BLOCK_SIZE	((PAGE_SIZE << (MAX_ORDER - 1)) - CMDQ_EXTRA_MARGIN)
+
+static int32_t cmdq_check_user_command(const cmdqCommandStruct *pCommandDesc)
+{
+	if (CMDQ_USER_MIN_BLOCK_SIZE > pCommandDesc->blockSize ||
+		CMDQ_USER_MAX_BLOCK_SIZE < pCommandDesc->blockSize ||
+		0 != (pCommandDesc->blockSize & 0x7)) {
+		CMDQ_ERR("invalid command size %u\n", pCommandDesc->blockSize);
+		return -EINVAL;
+	}
+
+	/* CMDQ_SCENARIO_DEBUG is from kernel, its buffer is not a user space one */
+	if (CMDQ_SCENARIO_DEBUG <= pCommandDesc->scenario) {
+		CMDQ_ERR("invalid scenario %u\n", pCommandDesc->scenario);
+		return -EINVAL;
+	}
+
+	return 0;
+}
+
 static long cmdq_proc_unlocked_ioctl(struct file *file, unsigned int cmd, unsigned long arg)
 {
 	cmdqCommandStruct command = {0};
 	DISP_EXEC_COMMAND cParams = {0};
 	DISP_EXEC_SEC_COMMAND csParams;
 	int mutex_id = 0;
+	unsigned int ownMutex = 0;
 	DISP_PQ_PARAM *pq_param = NULL;
 	DISPLAY_TDSHP_T *tdshp_index = NULL;
 
@@ -130,6 +155,9 @@ static long cmdq_proc_unlocked_ioctl(struct file *file, unsigned int cmd, unsign
 		command.secData.addrList = NULL;
 		command.secData.portList = NULL;
 
+		if (cmdq_check_user_command(&command))
+			return -EINVAL;
+
 		if (cmdqSubmitTask(&command)) {
 			CMDQ_ERR("DISP_IOCTL_EXEC_COMMAND: Execute commands failed\n");
 			return -EFAULT;
@@ -137,6 +165,11 @@ static long cmdq_proc_unlocked_ioctl(struct file *file, unsigned int cmd, unsign
 
 		break;
 	case DISP_IOCTL_EXEC_COMMAND_SECURE:
+#if !defined(__CMDQ_SECURE_PATH_SUPPORT__)
+		/* always failed at execution, refuse it before a task and a thread are taken */
+		CMDQ_ERR("DISP_IOCTL_EXEC_COMMAND_SECURE: secure path not support\n");
+		return -EFAULT;
+#endif
 		if (copy_from_user(&csParams, (void *)arg, sizeof(DISP_EXEC_SEC_COMMAND))) {
 			CMDQ_ERR("DISP_IOCTL_EXEC_COMMAND_SECURE Copy from user error\n");
 			return -EFAULT;
@@ -152,6 +185,9 @@ static long cmdq_proc_unlocked_ioctl(struct file *file, unsigned int cmd, unsign
 		command.secData.portListLength = csParams.metadata.portListLength;
 		command.secData.addrList = csParams.metadata.addrList;
 		command.secData.portList = csParams.metadata.portList;
+
+		if (cmdq_check_user_command(&command))
+			return -EINVAL;
 
 		if (cmdqSubmitTask(&command)) {
 			CMDQ_ERR("DISP_IOCTL_EXEC_COMMAND_SECURE: Execute commands failed\n");
@@ -200,13 +236,23 @@ static long cmdq_proc_unlocked_ioctl(struct file *file, unsigned int cmd, unsign
 			CMDQ_ERR("DISP_IOCTL_UNLOCK_MUTEX, copy_from_user failed\n");
 			return -EFAULT;
 		}
-		disp_unlock_mutex(mutex_id);
-
-		if ((-1) != mutex_id) {
-			spin_lock(&pNode->node_lock);
-			pNode->u4LockedMutex &= ~(1 << mutex_id);
-			spin_unlock(&pNode->node_lock);
+		if (mutex_id < 0 || mutex_id >= ENGINE_MUTEX_NUM) {
+			CMDQ_ERR("DISP_IOCTL_UNLOCK_MUTEX, invalid mutex %d\n", mutex_id);
+			return -EINVAL;
 		}
+
+		/* only a mutex locked through this file can be unlocked */
+		spin_lock(&pNode->node_lock);
+		ownMutex = pNode->u4LockedMutex & (1 << mutex_id);
+		pNode->u4LockedMutex &= ~(1 << mutex_id);
+		spin_unlock(&pNode->node_lock);
+
+		if (0 == ownMutex) {
+			CMDQ_ERR("DISP_IOCTL_UNLOCK_MUTEX, mutex %d is not locked by this file\n", mutex_id);
+			return -EINVAL;
+		}
+
+		disp_unlock_mutex(mutex_id);
 
 		wake_up_interruptible(&gMutexWaitQueue);
 
@@ -321,7 +367,8 @@ static int cmdq_proc_release(struct inode *inode, struct file *file)
 
 	spin_unlock(&pNode->node_lock);
 
-	cmdq_sec_release_context_handle(current->tgid);
+	/* the last reference may be dropped by another process than the one which opened the node */
+	cmdq_sec_release_context_handle(pNode->open_tgid);
 
 	if (NULL != file->private_data) {
 		kfree(file->private_data);
@@ -368,163 +415,107 @@ int32_t cmdqRegisterCallback(int32_t		  index,
 	return 0;
 }
 
-static ssize_t cmdq_read_status_proc(struct file *file,
-								char __user *pPage,
-								size_t count,
-								loff_t *ppos)
+static int cmdq_status_proc_show(struct seq_file *m, void *v)
 {
-	/* u_long	   flags; */
-	char		 *pBuffer;
+	u_long	   flags;
 	EngineStruct *pEngine;
 	TaskStruct   *pTask;
 	ThreadStruct *pThread;
 	int32_t	  index;
 	int32_t	  inner;
-	int32_t	  begin;
-	int32_t	  curPos;
-	int32_t	  length;
-	int32_t	  isFull;
-	off_t offset = *ppos;
 
 	pEngine = &(gCmdqContext.engine[0]);
-	pBuffer = pPage;
-	begin   = 0;
-	curPos  = 0;
-	length  = 0;
-	/* *pEOF   = 0x1; */
-	isFull  = 0;
 
 	/*spin_lock_irqsave(&gCmdqThreadLock, flags); */
 	mutex_lock(&gCmdqThreadLock);
 	smp_mb();
 
-	length += sprintf(&pBuffer[length], "====== Clock Status =======\n");
-	length += sprintf(&pBuffer[length],
+	seq_printf(m, "====== Clock Status =======\n");
+	seq_printf(m,
 		"MT_CG_DISP0_MM_CMDQ: %d, MT_CG_DISP0_MUTEX: %d\n",
 		cmdq_core_clock_is_on(disp_dev.clk_map[DISP_REG_CMDQ][0]), /* clock_is_on(MT_CG_DISP0_MM_CMDQ), */
 		cmdq_core_clock_is_on(disp_dev.clk_map[DISP_REG_MUTEX][0]) /* clock_is_on(MT_CG_DISP0_MUTEX) */);
 
-	length += sprintf(&pBuffer[length], "====== Engine Usage =======\n");
-	length += sprintf(&pBuffer[length],
+	seq_printf(m, "====== Engine Usage =======\n");
+	seq_printf(m,
 		"IMGI: count %d, owner %d, fail: %d, reset: %d\n",
 		pEngine[tIMGI].userCount, pEngine[tIMGI].currOwner,
 		pEngine[tIMGI].failCount, pEngine[tIMGI].resetCount);
-	length += sprintf(&pBuffer[length],
+	seq_printf(m,
 		"RDMA0: count %d, owner %d, fail: %d, reset: %d\n",
 		pEngine[tRDMA0].userCount, pEngine[tRDMA0].currOwner,
 		pEngine[tRDMA0].failCount, pEngine[tRDMA0].resetCount);
-	length += sprintf(&pBuffer[length],
+	seq_printf(m,
 		"RSZ0: count %d, owner %d, fail: %d, reset: %d\n",
 		pEngine[tSCL0].userCount, pEngine[tSCL0].currOwner,
 		pEngine[tSCL0].failCount, pEngine[tSCL0].resetCount);
-	length += sprintf(&pBuffer[length],
+	seq_printf(m,
 		"RSZ1: count %d, owner %d, fail: %d, reset: %d\n",
 		pEngine[tSCL1].userCount, pEngine[tSCL1].currOwner,
 		pEngine[tSCL1].failCount, pEngine[tSCL1].resetCount);
-	length += sprintf(&pBuffer[length],
+	seq_printf(m,
 		"TDSHP: count %d, owner %d, fail: %d, reset: %d\n",
 		pEngine[tTDSHP].userCount, pEngine[tTDSHP].currOwner,
 		pEngine[tTDSHP].failCount, pEngine[tTDSHP].resetCount);
-	length += sprintf(&pBuffer[length],
+	seq_printf(m,
 		"tWDMA1: count %d, owner %d, fail: %d, reset: %d\n",
 		pEngine[tWDMA1].userCount, pEngine[tWDMA1].currOwner,
 		pEngine[tWDMA1].failCount, pEngine[tWDMA1].resetCount);
-	length += sprintf(&pBuffer[length],
+	seq_printf(m,
 		"tWROT: count %d, owner %d, fail: %d, reset: %d\n",
 		pEngine[tWROT].userCount, pEngine[tWROT].currOwner,
 		pEngine[tWROT].failCount, pEngine[tWROT].resetCount);
 
-	curPos = begin + length;
-	if (curPos < offset) {
-		length = 0;
-		begin  = curPos;
-	}
-
-	if (curPos > (offset + count)) {
-		/* *pEOF  = 0x0; */
-		isFull = 1;
-	}
-
-	for (index = 0; ((index < CMDQ_MAX_FIXED_TASK) && (0 == isFull)); index++) {
+	for (index = 0; index < CMDQ_MAX_FIXED_TASK; index++) {
 		pTask = &(gCmdqContext.taskInfo[index]);
 
-		length += sprintf(&pBuffer[length], "====== Task %d Usage =======\n", index);
+		seq_printf(m, "====== Task %d Usage =======\n", index);
 
-		length += sprintf(&pBuffer[length], "State %d, VABase: 0x%08x, MVABase: 0x%08x, Size: %d\n",
+		seq_printf(m, "State %d, VABase: 0x%08x, MVABase: 0x%08x, Size: %d\n",
 			pTask->taskState, (uint32_t)pTask->pVABase, pTask->MVABase, pTask->blockSize);
-		length += sprintf(&pBuffer[length], "Scenario %d, Priority: %d, Flag: 0x%08x, VAEnd: 0x%08x\n",
+		seq_printf(m, "Scenario %d, Priority: %d, Flag: 0x%08x, VAEnd: 0x%08x\n",
 			pTask->scenario, pTask->priority, pTask->engineFlag, (uint32_t)pTask->pCMDEnd);
-		length += sprintf(&pBuffer[length], "Reorder: %d, Trigger %d:%d, IRQ: %d:%d, Wake Up: %d:%d\n",
+		seq_printf(m, "Reorder: %d, Trigger %d:%d, IRQ: %d:%d, Wake Up: %d:%d\n",
 			pTask->reorder,
 			(uint32_t)pTask->trigger.tv_sec, (uint32_t)pTask->trigger.tv_usec,
 			(uint32_t)pTask->gotIRQ.tv_sec, (uint32_t)pTask->gotIRQ.tv_usec,
 			(uint32_t)pTask->wakedUp.tv_sec, (uint32_t)pTask->wakedUp.tv_usec);
 
-		length += sprintf(&pBuffer[length], "SEC %d, THR: %d\n", pTask->secData.isSecure, pTask->thread);
-
-		curPos = begin + length;
-		if (curPos < offset) {
-			length = 0;
-			begin  = curPos;
-		}
-
-		if (curPos > (offset + count)) {
-			/* *pEOF  = 0x0; */
-			isFull = 1;
-			break;
-		}
+		seq_printf(m, "SEC %d, THR: %d\n", pTask->secData.isSecure, pTask->thread);
 	}
 
-	for (index = 0; ((index < CMDQ_MAX_THREAD_COUNT) && (0 == isFull)); index++) {
+	/* a task is freed after it left pCurTask, and it leaves it under gCmdqExecLock */
+	spin_lock_irqsave(&gCmdqExecLock, flags);
+	for (index = 0; index < CMDQ_MAX_THREAD_COUNT; index++) {
 		pThread = &(gCmdqContext.thread[index]);
 
 		if (pThread->taskCount > 0) {
-			length += sprintf(&pBuffer[length], "====== Thread %d Usage =======\n", index);
-			length += sprintf(&pBuffer[length], "taskCount: %d, Wait Cookie %d, Next Cookie %d\n",
+			seq_printf(m, "====== Thread %d Usage =======\n", index);
+			seq_printf(m, "taskCount: %d, Wait Cookie %d, Next Cookie %d\n",
 				pThread->taskCount, pThread->waitCookie, pThread->nextCookie);
 
-			curPos = begin + length;
-			if (curPos < offset) {
-				length = 0;
-				begin  = curPos;
-			}
-
-			if (curPos > (offset + count)) {
-				/* *pEOF  = 0x0; */
-				isFull = 1;
-			}
-
-			for (inner = 0; ((inner < CMDQ_MAX_TASK_COUNT) && (0 == isFull)); inner++) {
+			for (inner = 0; inner < CMDQ_MAX_TASK_COUNT; inner++) {
 				pTask = pThread->pCurTask[inner];
 				if (NULL != pTask) {
-					length += sprintf(&pBuffer[length],
+					seq_printf(m,
 						"Slot: %d, Task: 0x%08x, MVABase: 0x%08x, Size: %d, Last Command 0x%08x, 0x%08x\n",
 						inner, (uint32_t)pTask, pTask->MVABase,
 						pTask->blockSize, pTask->pCMDEnd[-1],
 						pTask->pCMDEnd[0]);
-
-					curPos = begin + length;
-					if (curPos < offset) {
-						length = 0;
-						begin  = curPos;
-					}
-
-					if (curPos > (offset + count)) {
-						/* *pEOF  = 0x0; */
-						isFull = 1;
-						break;
-					}
 				}
 			}
 		}
 	}
+	spin_unlock_irqrestore(&gCmdqExecLock, flags);
 	/* spin_unlock_irqrestore(&gCmdqThreadLock, flags); */
 	mutex_unlock(&gCmdqThreadLock);
 
-	/* *ppStart  = pPage + (offset - begin); */
-	length   -= (offset - begin);
+	return 0;
+}
 
-	return (length > count) ? count : length;
+static int cmdq_status_proc_open(struct inode *inode, struct file *file)
+{
+	return single_open(file, cmdq_status_proc_show, NULL);
 }
 
 
@@ -848,6 +839,10 @@ static ssize_t cmdq_read_record_proc(struct file *file,
 	int32_t	  totalTime;
 	char *pBuffer = (char *)kmalloc(sizeof(char) * count, GFP_KERNEL);
 	ssize_t size = 0;
+
+	/* ZERO_SIZE_PTR when count is 0 */
+	if (ZERO_OR_NULL_PTR(pBuffer))
+		return (0 == count) ? 0 : -ENOMEM;
 	memset(pBuffer, 0, count);
 
 	spin_lock_irqsave(&gCmdqRecordLock, flags);
@@ -962,13 +957,11 @@ static ssize_t cmdq_read_debug_level_proc(struct file *file,
 								size_t Count,
 								loff_t *ppos)
 {
-	int32_t	  length = 0;
-	off_t offset = *ppos;
+	char buffer[32];
 
-	length = sprintf(&pPage[offset], "debug level: %d\n", atomic_read(&gCmdqDebugLevel));
-	/* *pEOF = 1; */
+	snprintf(buffer, sizeof(buffer), "debug level: %d\n", atomic_read(&gCmdqDebugLevel));
 
-	return length;
+	return simple_read_from_buffer(pPage, Count, ppos, buffer, strlen(buffer));
 }
 
 static ssize_t cmdq_write_debug_level_proc(struct file *file,
@@ -1050,12 +1043,11 @@ static ssize_t cmdq_read_sw_timeout_proc(struct file *file,
 								loff_t *ppos)
 {
 	u_long	   flags = 0;
-	int32_t	  length = 0;
 	uint32_t	 swTimeout = 0;
 	uint32_t	 predumpStartTime = 0;
 	uint32_t	 predumpDuration = 0;
 	uint32_t	 predumpMaxCount = 0;
-	off_t offset = *ppos;
+	char buffer[128];
 
 	spin_lock_irqsave(&gCmdqExecLock, flags);
 	swTimeout		= gCmdqContext.swTimeoutDurationMS;
@@ -1064,17 +1056,19 @@ static ssize_t cmdq_read_sw_timeout_proc(struct file *file,
 	predumpMaxCount  = gCmdqContext.predumpMaxRetryCount;
 	spin_unlock_irqrestore(&gCmdqExecLock, flags);
 
-	length = sprintf(&pPage[offset],
+	snprintf(buffer, sizeof(buffer),
 				"sw timeout: %d ms = start[%d] + duration[%d] * max_predump_count[%d]\n",
 				swTimeout, predumpStartTime, predumpDuration, predumpMaxCount);
-	/* *pEOF = 1; */
 
-	return length;
+	return simple_read_from_buffer(pPage, Count, ppos, buffer, strlen(buffer));
 }
 
 static const struct file_operations g_cmdq_status_fops = {
 	.owner = THIS_MODULE,
-	.read = cmdq_read_status_proc,
+	.open = cmdq_status_proc_open,
+	.read = seq_read,
+	.llseek = seq_lseek,
+	.release = single_release,
 };
 
 static const struct file_operations g_cmdq_error_fops = {
@@ -1424,7 +1418,7 @@ static TaskStruct *cmdq_find_free_task(uint32_t blockSize)
 
 		there is no free satic allocated task, try to allocate new one, and CMD buffer */
 		spin_unlock_irqrestore(&gCmdqTaskLock, flags);
-		pTask = kmalloc(sizeof(TaskStruct), GFP_KERNEL);
+		pTask = kzalloc(sizeof(TaskStruct), GFP_KERNEL);
 
 		if (NULL != pTask) {
 			pVABase = dma_alloc_coherent(NULL, blockSize + CMDQ_EXTRA_MARGIN, &MVABase, GFP_KERNEL);
@@ -1495,6 +1489,7 @@ TaskStruct *cmdq_acquire_task(cmdqCommandStruct *pCommandDesc)
 		if (0 < pCommandDesc->secData.portListLength) {
 			pPortList = kmalloc(secPortListLength_byte , GFP_KERNEL);
 			if (NULL == pPortList) {
+				kfree(pAddrList);
 				status = -3020;
 				break;
 			}
@@ -2698,7 +2693,7 @@ void cmdq_attach_warning_task(
 
 void cmdq_remove_task_from_thread_unlocked(ThreadStruct  *pThread, int32_t index, TASK_STATE_ENUM targetTaskStaus)
 {
-	if ((NULL == pThread) || (CMDQ_MAX_TASK_COUNT < index) || (0 > index)) {
+	if ((NULL == pThread) || (CMDQ_MAX_TASK_COUNT <= index) || (0 > index)) {
 		CMDQ_ERR("remove task, invalid param. pThread[0x%p], task_slot[%d], targetTaskStaus[%d]\n",
 			pThread, index, targetTaskStaus);
 		return;
@@ -2889,6 +2884,9 @@ int32_t cmdq_core_wait_task_done(
 				DISP_REG_GET(DISP_REG_CMDQ_THRx_END_ADDR(thread)));
 			if (0 > cmdq_suspend_HW_thread(thread)) {
 				cmdq_attach_error_task(pTask, thread);
+				/* pTask is released by the caller, the thread must not refer to it any more */
+				cmdq_remove_all_task_in_thread_unlocked(thread);
+				cmdq_disable_HW_thread(thread);
 				spin_unlock_irqrestore(&gCmdqExecLock, flags);
 				CMDQ_AEE("CMDQ", "suspend thread %d failed after sw timeout\n", thread);
 				return -EFAULT;
@@ -2904,10 +2902,9 @@ int32_t cmdq_core_wait_task_done(
 
 			/* double confirm task state */
 			if (TASK_STATE_DONE == pTask->taskState) {
-				/* ok case, resume HW thread */
+				/* ok case, resume HW thread. The SW lock is released below */
 				status = 0;
 				cmdq_resume_HW_thread(thread);
-				spin_unlock_irqrestore(&gCmdqExecLock, flags);
 				break;
 			}
 			if (TASK_STATE_ERROR == pTask->taskState) {
@@ -3654,8 +3651,10 @@ void cmdq_debug_set_sw_timeout(
 	uint32_t	 checksum		= 0;
 
 	do {
-		checksum		= (swTimeout - predumpStartTime) % predumpDuration;
-		predumpMaxCount = (swTimeout - predumpStartTime) / predumpDuration;
+		if (0 != predumpDuration) {
+			checksum		= (swTimeout - predumpStartTime) % predumpDuration;
+			predumpMaxCount = (swTimeout - predumpStartTime) / predumpDuration;
+		}
 
 		if (0 < predumpMaxCount && 0 == checksum) {
 			/* ok parameter, passed! */

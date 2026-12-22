@@ -157,7 +157,8 @@ static u64 parse_audio_format_i_type(struct snd_usb_audio *chip,
 static int parse_audio_format_rates_v1(struct snd_usb_audio *chip, struct audioformat *fp,
 				       unsigned char *fmt, int offset)
 {
-	int nr_rates = fmt[offset];
+	/* bSamFreqType can be missing from a type II descriptor */
+	int nr_rates = fmt[0] > offset ? fmt[offset] : 0;
 
 	if (fmt[0] < offset + 1 + 3 * (nr_rates ? nr_rates : 2)) {
 		usb_audio_err(chip,
@@ -465,6 +466,13 @@ static int parse_audio_format_ii(struct snd_usb_audio *chip,
 	}
 	case UAC_VERSION_2: {
 		struct uac_format_type_ii_ext_descriptor *fmt = _fmt;
+
+		if (fmt->bLength < offsetof(typeof(*fmt), bHeaderLength)) {
+			usb_audio_err(chip,
+				"%u:%d : invalid UAC_FORMAT_TYPE desc\n",
+				fp->iface, fp->altsetting);
+			return -EINVAL;
+		}
 		brate = le16_to_cpu(fmt->wMaxBitRate);
 		framesize = le16_to_cpu(fmt->wSamplesPerFrame);
 		usb_audio_info(chip, "found format II with max.bitrate = %d, frame size=%d\n", brate, framesize);

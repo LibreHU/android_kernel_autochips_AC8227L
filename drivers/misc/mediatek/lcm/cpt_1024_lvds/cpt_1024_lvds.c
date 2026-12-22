@@ -69,9 +69,10 @@ u32 pmic_config_interface(u32 RegNum, u32 val, u32 MASK, u32 SHIFT);
 
 static LCM_UTIL_FUNCS lcm_util;
 static unsigned int lcd_power_delay;
-static int GPIO_LCD_PWR_EN = -1;
-static int GPIO_LCD_RST = -1;
-static int GPIO_LCD_SYS5V = -1;
+/* shared with nt35532_fhd_dsi_vdo_truly, as in the stock kernel */
+int GPIO_LCD_PWR_EN = -1;
+int GPIO_LCD_RST = -1;
+int GPIO_LCD_SYS5V = -1;
 
 void lcm_get_gpio(void)
 {

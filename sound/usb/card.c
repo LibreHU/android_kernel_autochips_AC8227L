@@ -593,9 +593,11 @@ snd_usb_audio_probe(struct usb_device *dev,
 
  __error:
 	if (chip) {
+		/* chip is freed together with the card */
 		if (!chip->num_interfaces)
 			snd_card_free(chip->card);
-		chip->probing = 0;
+		else
+			chip->probing = 0;
 	}
 	mutex_unlock(&register_mutex);
  __err_val:

@@ -2552,6 +2552,14 @@ android_setup(struct usb_gadget *gadget, const struct usb_ctrlrequest *c)
 	int value = -EOPNOTSUPP;
 	unsigned long flags;
 
+	/* the functions below use cdev->req before composite_setup() does */
+	if (le16_to_cpu(c->wLength) > USB_COMP_EP0_BUFSIZ) {
+		if (!(c->bRequestType & USB_DIR_IN))
+			return value;
+		/* Cast away the const, we are going to overwrite on purpose. */
+		*(__le16 *)&c->wLength = cpu_to_le16(USB_COMP_EP0_BUFSIZ);
+	}
+
 	req->zero = 0;
 	req->length = 0;
 	/* req->complete = dev->setup_complete; */

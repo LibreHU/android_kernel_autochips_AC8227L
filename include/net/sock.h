@@ -1771,20 +1771,6 @@ sk_dst_get(struct sock *sk)
 	return dst;
 }
 
-static inline void dst_negative_advice(struct sock *sk)
-{
-	struct dst_entry *ndst, *dst = __sk_dst_get(sk);
-
-	if (dst && dst->ops->negative_advice) {
-		ndst = dst->ops->negative_advice(dst);
-
-		if (ndst != dst) {
-			rcu_assign_pointer(sk->sk_dst_cache, ndst);
-			sk_tx_queue_clear(sk);
-		}
-	}
-}
-
 static inline void
 __sk_dst_set(struct sock *sk, struct dst_entry *dst)
 {
@@ -1820,6 +1806,23 @@ static inline void
 sk_dst_reset(struct sock *sk)
 {
 	sk_dst_set(sk, NULL);
+}
+
+/*
+ * ->negative_advice() returns NULL when the route must not be used any more.
+ * It does not release the reference held by the socket: sk_dst_set() does it,
+ * after sk_dst_cache has been changed, as RCU readers of that pointer require.
+ */
+static inline void dst_negative_advice(struct sock *sk)
+{
+	struct dst_entry *ndst, *dst = __sk_dst_get(sk);
+
+	if (dst && dst->ops->negative_advice) {
+		ndst = dst->ops->negative_advice(dst);
+
+		if (ndst != dst)
+			sk_dst_set(sk, ndst);
+	}
 }
 
 struct dst_entry *__sk_dst_check(struct sock *sk, u32 cookie);
