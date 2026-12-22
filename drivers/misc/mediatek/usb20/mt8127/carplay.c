@@ -4,7 +4,9 @@
 * Changes for the AC8227L / Linux 3.18 tree:
 * - OTG port path "/mt_usb/musb-hdrc.0.auto/" as in the stock AC8227L kernel (3.18 platform device name);
 * - sysfs values compared with sysfs_streq(), so "carplay" and "carplay\n" both work;
-* - kobject_get_path() results freed (the AC8257 code leaked them).
+* - kobject_get_path() results freed (the AC8257 code leaked them);
+* - the lock is ready before the first USB event, a reference is held on the iPhone's usb_device, and the OTG timer
+*   (softirq) uses carplayLinkLost(), which does not sleep.
 *
 * Copyright (c) 2019 AutoChips Inc.
 *
@@ -55,8 +57,19 @@ bool carplayconnected = false;
 bool needRoleSwitch = false;
 bool usbCmdDone = false;
 struct carplay_dev *apple_dev = NULL;
-static struct mutex lock;
+static DEFINE_MUTEX(lock);
 bool apple;
+
+/* under lock */
+static void carplay_forget_device(void)
+{
+	if (apple_dev != NULL) {
+		usb_put_dev(apple_dev->dev);
+		kfree(apple_dev);
+		apple_dev = NULL;
+		apple = false;
+	}
+}
 
 void setCarplayConnectStatus(bool status)
 {
@@ -65,15 +78,8 @@ void setCarplayConnectStatus(bool status)
 
 	mutex_lock(&lock);
 	carplayconnected = status;
-	if(!status){
-		if(apple_dev != NULL){
-			apple_dev->dev = NULL;
-			apple_dev->intf = NULL;
-			kfree(apple_dev);
-			apple_dev = NULL;
-			apple = false;
-		}
-	}
+	if (!status)
+		carplay_forget_device();
 	mutex_unlock(&lock);
 }
 EXPORT_SYMBOL(setCarplayConnectStatus);
@@ -109,13 +115,27 @@ struct work_struct	carplay_work;
 static int carplay_uevt_init(void)
 {
 	g_carplay_dev = kzalloc(sizeof(struct carplay_device), GFP_KERNEL);
+	if (!g_carplay_dev)
+		return -ENOMEM;
 	g_carplay_class = class_create(THIS_MODULE, "carplay");
+	if (IS_ERR(g_carplay_class))
+		goto err_class;
 	g_carplay_dev->index = atomic_inc_return(&g_device_count);
 	g_carplay_dev->name = "carplay";
 	g_carplay_dev->dev = device_create(g_carplay_class, NULL, MKDEV(0, g_carplay_dev->index),
 					   NULL, g_carplay_dev->name);
+	if (IS_ERR(g_carplay_dev->dev))
+		goto err_dev;
 
 	return 0;
+
+err_dev:
+	class_destroy(g_carplay_class);
+err_class:
+	g_carplay_class = NULL;
+	kfree(g_carplay_dev);
+	g_carplay_dev = NULL;
+	return -ENODEV;
 }
 static int carplay_uevt_send(bool bconn)
 {
@@ -155,10 +175,21 @@ void startCarplayWork(void)
 }
 EXPORT_SYMBOL(startCarplayWork);
 
+/* For the OTG timer (softirq, musb->lock held): the state at once, the device and the uevent in the work */
+void carplayLinkLost(void)
+{
+	carplayconnected = false;
+	startCarplayWork();
+}
+EXPORT_SYMBOL(carplayLinkLost);
 
 static void carplay_uevent_work(struct work_struct *work)
 {
 	//dump_stack();
+	mutex_lock(&lock);
+	if (!carplayconnected)
+		carplay_forget_device();
+	mutex_unlock(&lock);
 	carplay_uevt_send(false);
 }
 
@@ -317,6 +348,7 @@ static int carplay_probe(struct usb_interface *intf, const struct usb_device_id 
 {
 	struct usb_device *udev;
 	char *kobj_path;
+	bool port0;
 
 	kobj_path = kobject_get_path(&intf->dev.kobj, GFP_KERNEL);
 	if (!kobj_path)
@@ -331,27 +363,28 @@ static int carplay_probe(struct usb_interface *intf, const struct usb_device_id 
 	printk("++ carplay probe ++\n");
 
 	udev = interface_to_usbdev(intf);
+	port0 = strncmp("1-1", dev_name(&udev->dev), 3) == 0;
 
 	if(apple_dev != NULL){
 		setCarplayConnectStatus(false);
 	}
 
-	if(apple_dev == NULL){
-		apple_dev = kzalloc(sizeof(*apple_dev), GFP_KERNEL);
-		if (!apple_dev)
+	mutex_lock(&lock);
+	apple_dev = kzalloc(sizeof(*apple_dev), GFP_KERNEL);
+	if (!apple_dev) {
+		mutex_unlock(&lock);
 		return -ENOMEM;
-
-		apple_dev->dev = udev;
-		apple_dev->intf = intf;
-		apple = true;
 	}
-	if (apple_dev->dev == NULL)
-		printk( "apple_dev->dev error\n");
+	apple_dev->dev = usb_get_dev(udev);
+	apple_dev->intf = intf;
+	apple = true;
+	/* with the lock: a late carplay_work must not take this device for the lost one */
+	if (port0)
+		carplayconnected = true;
+	mutex_unlock(&lock);
 
-	if ((strncmp("1-1", dev_name(&udev->dev), 3) == 0) ){
-		setCarplayConnectStatus(true);
+	if (port0)
 		carplay_uevt_send(true);
-	}
 
 	if(getRoleSwitchStatus()) {
 		usb_set_intfdata(intf, apple_dev);
@@ -442,13 +475,12 @@ static int __init carplay_init(void)
 	if (status)
 		printk("%s:  create musbcarplay_attr_group fail\n",__func__);
 
+	INIT_WORK(&carplay_work, carplay_uevent_work);
 	carplay_wq  = create_singlethread_workqueue("carplay_wq");
 	if (!carplay_wq) {
 		printk("carplay %s: Unable to create workqueue: carplay\n", __func__);
 		return -ENOMEM;
 	}
- 	INIT_WORK(&carplay_work, carplay_uevent_work);
-	mutex_init(&lock);
 
 	return usb_register(&carplay_driver);
 }
@@ -462,7 +494,6 @@ static void __exit carplay_exit(void)
 	carplay_uevt_exit();
 	sysfs_remove_group(musbcarplay_kobj, &musbcarplay_attr_group);
 	usb_deregister(&carplay_driver);
-	mutex_destroy(&lock);
 }
 module_exit(carplay_exit);
 
