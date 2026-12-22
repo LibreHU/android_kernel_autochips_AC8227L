@@ -224,6 +224,7 @@ static struct kobject *atc2ctl_kobj;
 extern void setCarplayConnectStatus(bool status);
 extern bool getCarplayConnectStatus(void);
 extern void startCarplayWork(void);
+extern void carplayLinkLost(void);
 extern int carplay_suspend(void);
 extern int carplay_resume(void);
 #endif
@@ -624,10 +625,8 @@ static void musb_otg_timer_func(unsigned long data)
 		schedule_work(&musb->otg_notifier_work);
 #endif
 #ifdef CONFIG_ATC_CARPLAY_FEATURE
-		if (getCarplayConnectStatus()) {
-			startCarplayWork();
-			setCarplayConnectStatus(false);
-		}
+		if (getCarplayConnectStatus())
+			carplayLinkLost();
 #endif
 		musb_g_disconnect(musb);
 		musb->xceiv->state = OTG_STATE_B_PERIPHERAL;
