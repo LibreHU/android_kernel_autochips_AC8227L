@@ -751,6 +751,20 @@ struct input_keymap_entry {
 #define KEY_KBDINPUTASSIST_ACCEPT		0x264
 #define KEY_KBDINPUTASSIST_CANCEL		0x265
 
+/*
+ * Jancar head unit keys (autochips-gpl-jancar, AC8257 sources; KEY_JERRY_WAKEUP is sent by the stock AC8227L
+ * GT928 driver). Codes 0x290-0x2a0 are free up to Linux 4.19: from Linux 4.20 they are KEY_MACRO1... and must
+ * not be used there.
+ */
+#define KEY_JERRY_POWER			0x290
+#define KEY_JERRY_HOME			0x291
+#define KEY_JERRY_BACK			0x292
+#define KEY_JERRY_VOLUME_UP		0x293
+#define KEY_JERRY_VOLUME_DOWN		0x294
+#define KEY_JERRY_MENU			0x295
+
+#define KEY_JERRY_WAKEUP		0x2a0
+
 #define BTN_TRIGGER_HAPPY		0x2c0
 #define BTN_TRIGGER_HAPPY1		0x2c0
 #define BTN_TRIGGER_HAPPY2		0x2c1

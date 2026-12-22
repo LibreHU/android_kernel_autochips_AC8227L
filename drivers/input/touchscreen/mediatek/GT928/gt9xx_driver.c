@@ -41,7 +41,9 @@ static int tpd_halt;
  *   2+ touches are dropped.
  * Read gives the value and a newline. KEY_JERRY_WAKEUP is Jancar's key code 0x2a0, declared on the touch input device.
  */
+#ifndef KEY_JERRY_WAKEUP	/* include/uapi/linux/input.h */
 #define KEY_JERRY_WAKEUP 0x2a0
+#endif
 static int tpd_disable;
 static s32 tpd_disable_last_x;
 static int tpd_eint_mode = 1;
@@ -531,9 +533,9 @@ static ssize_t gt91xx_config_write_proc(struct file *file, const char *buffer, s
 					loff_t *ppos)
 {
 	s32 ret = 0;
-	char temp[25] = { 0 };	/* for store special format cmd */
+	char temp[26] = { 0 };	/* for store special format cmd */
 	char mode_str[15] = { 0 };
-	unsigned int mode;
+	unsigned int mode = 0;
 	u8 buf[1];
 
 	GTP_DEBUG("write count %ld\n", (unsigned long)count);
@@ -545,11 +547,15 @@ static ssize_t gt91xx_config_write_proc(struct file *file, const char *buffer, s
 
     /**********************************************/
 	/* for store special format cmd  */
-	if (copy_from_user(temp, buffer, sizeof(temp))) {
+	/*
+	 * LibreHU: temp was copied in full (25 bytes, past a shorter write) without a final 0, and "%s" had no width:
+	 * a first word of 15 characters or more overflowed mode_str on the stack.
+	 */
+	if (copy_from_user(temp, buffer, min_t(size_t, count, sizeof(temp) - 1))) {
 		GTP_ERROR("copy from user fail 2");
 		return -EFAULT;
 	}
-	if (sscanf(temp, "%s %d", (char *)&mode_str, &mode) == -1)
+	if (sscanf(temp, "%14s %d", mode_str, &mode) == -1)
 		return -EINVAL;
 
     /***********POLLING/EINT MODE switch****************/

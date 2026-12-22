@@ -4,8 +4,9 @@ Ramdisks of two Jancar firmwares, cut out of their `boot.img` and `recovery.img`
 stock). Published here with the project owner's permission, only so that the CI can pack test images
 (`.github/workflows/build.yml`, `tools/ac8227l/mkbootimg.py`).
 
-The CI uses **V1.1.21R7**: the firmware of the project owner's JCAC10003 unit (07/05/2024, `userdebug`, boot
-command line `buildvariant=userdebug`), taken from a full eMMC backup of that unit. Its root imports
+Since r80, CI packs both stock boot ramdisks into one [boot menu image](../bootmenu/README.md).
+The two recovery targets still use V1.1.21R7 alone (`buildvariant=userdebug`).
+The 21R7 root imports
 `/init.jancar.rc` from the ramdisk; the V1.1.80R6 root imports `/vendor/etc/init/init.jancar.rc`, which the
 V1.1.21R7 vendor partition does not have.
 

@@ -1654,82 +1654,6 @@ EXPORT_SYMBOL(free_memblock_runtime);
 /* free_memblock_runtime() above does not need debugfs: backcar and mtkfb call it in every build */
 #if defined(CONFIG_DEBUG_FS) && !defined(CONFIG_ARCH_DISCARD_MEMBLOCK)
 
-#if defined(CONFIG_MEMBLK_RELEASE_POLICY)
-static int atc_release_reserved(struct seq_file *m)
-{
-	seq_printf(m, "release memblock done min_free_kbytes: 0x%08x\n", min_free_kbytes);
-	return 0;
-}
-
-enum {
-	_ALLOC_POLICY_START,
-	_ALLOC_ONE_PAGE,
-	_ALLOC_4M_PAGE,
-	_ALLOC_32M_PAGE,
-	_ALLOC_UNCON_4MPAGE,
-	_ALLOC_RELEASE_MEMBLK,
-	_ALLOC_POLICY_END,
-};
-
-static unsigned int alloc_4k = _ALLOC_ONE_PAGE;
-static unsigned int alloc_4m = _ALLOC_4M_PAGE;
-static unsigned int alloc_32m = _ALLOC_32M_PAGE;
-static unsigned int alloc_uncon = _ALLOC_UNCON_4MPAGE;
-static unsigned int release_reserved = _ALLOC_RELEASE_MEMBLK;
-
-/* debugfs test hooks of the AC8257 kernel (memblock/4k, 4m, 32m, release, 4kk) */
-static int atc_memblock_debug_show(struct seq_file *m, void *private)
-{
-	unsigned int *t = m->private;
-	struct page *p;
-	unsigned int i;
-
-	seq_printf(m, "get debug info type : %d \n", *t);
-	switch (*t) {
-	case _ALLOC_ONE_PAGE:
-		p = alloc_page(GFP_KERNEL);
-		seq_printf(m, "alloc_page 4k page %s \n", p ? "success" : "fail");
-		break;
-	case _ALLOC_4M_PAGE:
-		p = alloc_pages(GFP_KERNEL, 10);
-		seq_printf(m, "alloc_page 4M page %s \n", p ? "success" : "fail");
-		break;
-	case _ALLOC_32M_PAGE:
-		p = alloc_pages(GFP_KERNEL, 14);
-		seq_printf(m, "alloc_page 32M page %s \n", p ? "success" : "fail");
-		break;
-	case _ALLOC_RELEASE_MEMBLK:
-		atc_release_reserved(m);
-		break;
-	case _ALLOC_UNCON_4MPAGE:
-		for (i = 0; i < 1024; i++) {
-			p = alloc_page(GFP_KERNEL);
-			if (!p) {
-				seq_printf(m, "alloc fail, alloc p is NULL \n");
-				break;
-			}
-		}
-		seq_printf(m, "alloc 1024 pages done! \n");
-		break;
-	default:
-		break;
-	}
-	return 0;
-}
-
-static int memblock_debug_atc_func(struct inode *inode, struct file *file)
-{
-	return single_open(file, atc_memblock_debug_show, inode->i_private);
-}
-
-static const struct file_operations memblock_debug_atc = {
-	.open = memblock_debug_atc_func,
-	.read = seq_read,
-	.llseek = seq_lseek,
-	.release = single_release,
-};
-#endif /* CONFIG_MEMBLK_RELEASE_POLICY */
-
 static int memblock_debug_show(struct seq_file *m, void *private)
 {
 	struct memblock_type *type = m->private;
@@ -1773,13 +1697,6 @@ static int __init memblock_init_debugfs(void)
 	debugfs_create_file("reserved", S_IRUGO, root, &memblock.reserved, &memblock_debug_fops);
 #ifdef CONFIG_HAVE_MEMBLOCK_PHYS_MAP
 	debugfs_create_file("physmem", S_IRUGO, root, &memblock.physmem, &memblock_debug_fops);
-#endif
-#if defined(CONFIG_MEMBLK_RELEASE_POLICY)
-	debugfs_create_file("4k", S_IRUGO, root, &alloc_4k, &memblock_debug_atc);
-	debugfs_create_file("4m", S_IRUGO, root, &alloc_4m, &memblock_debug_atc);
-	debugfs_create_file("32m", S_IRUGO, root, &alloc_32m, &memblock_debug_atc);
-	debugfs_create_file("release", S_IRUGO, root, &release_reserved, &memblock_debug_atc);
-	debugfs_create_file("4kk", S_IRUGO, root, &alloc_uncon, &memblock_debug_atc);
 #endif
 
 	return 0;

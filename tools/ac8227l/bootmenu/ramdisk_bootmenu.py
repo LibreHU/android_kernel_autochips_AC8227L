@@ -2,12 +2,11 @@
 """
 ramdisk_bootmenu.py - puts the boot menu in front of Android in a stock AC8227L ramdisk (gzip + cpio newc).
 
-    tools/ac8227l/bootmenu/ramdisk_bootmenu.py <ramdisk.cpio.gz> <bootmenu> <out.cpio.gz>
+    tools/ac8227l/bootmenu/ramdisk_bootmenu.py <21r7.cpio.gz> <80r6.cpio.gz> <bootmenu> <out.cpio.gz>
 
-/init becomes /init.stock and the bootmenu binary becomes /init (mode 0750, root). bootmenu puts /init.stock back
-in place before it starts Android. Same change as tools/bootmenu/mkboot.py of the device tree (branch TWRP),
-which works on a whole boot.img; here the CI packs the image itself with tools/ac8227l/mkbootimg.py.
+Store the common files once. PID 1 restores the selected stock root before exec.
 """
+from pathlib import Path
 import gzip
 import sys
 
@@ -45,22 +44,47 @@ def cpio_build(ents):
     return bytes(out)
 
 
+ALTERNATES = ('init', 'sbin/charger', 'init.rc', 'ueventd.rc')
+
+
+def read_stock(path, rc):
+    entries = cpio_parse(gzip.decompress(Path(path).read_bytes()))
+    files = {name: (f, body) for f, name, body in entries}
+    if len(files) != len(entries) or 'init.stock' in files or any(
+            name.endswith('.80r6') for name in files):
+        sys.exit('duplicate or reserved path in %s' % path)
+    if b'import ' + rc not in files['init.rc'][1].splitlines():
+        sys.exit('wrong Jancar import in %s' % path)
+    return files
+
+
+def signature(entry):
+    f, body = entry
+    return f[1:5], f[7:11], body  # mode, uid/gid, nlink, device numbers and content
+
+
 def main():
-    if len(sys.argv) != 4:
+    if len(sys.argv) != 5:
         sys.exit(__doc__)
-    src, bm_path, out = sys.argv[1:]
-    ents = cpio_parse(gzip.decompress(open(src, 'rb').read()))
-    names = [e[1] for e in ents]
-    if 'init.stock' in names:
-        sys.exit('ramdisk already has the boot menu (init.stock present)')
-    init = ents[names.index('init')]
-    init[1] = 'init.stock'
-    bm = open(bm_path, 'rb').read()
-    f = list(init[0])
+    a, b, bm_path, out = sys.argv[1:]
+    base = read_stock(a, b'/init.jancar.rc')
+    other = read_stock(b, b'/vendor/etc/init/init.jancar.rc')
+    if base.keys() - other.keys() != {'init.jancar.rc'} or other.keys() - base.keys():
+        sys.exit('unexpected stock ramdisk layout')
+    changed = {n for n in other if signature(base[n]) != signature(other[n])}
+    if changed != set(ALTERNATES):
+        sys.exit('unexpected stock differences: %s' % sorted(changed))
+
+    ents = [[f, 'init.stock' if n == 'init' else n, body] for n, (f, body) in base.items()]
+    for name in ALTERNATES:
+        f, body = other[name]
+        ents.append([f, name + '.80r6', body])
+    bm = Path(bm_path).read_bytes()
+    f = list(base['init'][0])
     f[1] = 0o100750
     f[2] = f[3] = 0
     ents.append([f, 'init', bm])
-    open(out, 'wb').write(gzip.compress(cpio_build(ents), 9, mtime=0))
+    Path(out).write_bytes(gzip.compress(cpio_build(ents), 9, mtime=0))
     print('%s: %d entries, bootmenu %d bytes' % (out, len(ents), len(bm)))
 
 

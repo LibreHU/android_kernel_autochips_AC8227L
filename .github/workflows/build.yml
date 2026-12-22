@@ -6,8 +6,7 @@ name: Build AC8227L kernel
 # Builds main (MediaTek ALPS 3.18.79 + MT8127 platform) with ac8227l_defconfig and the AOSP GCC 4.9 ARM
 # toolchain, the compiler MediaTek ALPS O1 uses for 32-bit kernels.
 # Output: zImage-dtb, .config, System.map, Module.symvers and the build log, as artifacts and in the latest-<branch>
-# prerelease, plus boot images packed with the stock V1.1.21R7 ramdisks of the project owner's unit (tools/ac8227l):
-# untested, the kernel does not boot yet.
+# prerelease. One dual-profile boot image, two 21R7 recovery images.
 
 on:
   push:
@@ -47,7 +46,7 @@ jobs:
     runs-on: ubuntu-22.04
     timeout-minutes: 90
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           fetch-depth: 1
 
@@ -55,7 +54,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends bc bison flex libssl-dev cpio device-tree-compiler \
-            clang lld python3-pil
+            clang lld python3-pil qemu-user
 
       - name: Toolchain (AOSP GCC 4.9 ARM)
         run: |
@@ -93,13 +92,18 @@ jobs:
           ls dist/zImage* >/dev/null
           cp out/.config dist/config
           cp out/System.map dist/
-          # Symbol CRCs (MODVERSIONS): to check that the stock /vendor/lib/modules (Wi-Fi, BT, GPS, FM) still load
+          # Check the final link, not just compilation of the individual drivers.
+          if grep -qx 'CONFIG_MTK_COMBO_DRV_BUILD_IN=y' out/.config; then
+            for symbol in mtk_wcn_common_drv_init mtk_wcn_stpbt_drv_init mtk_wcn_fm_init mt8127_gps_init mtk_wcn_wmt_wifi_init mtk_wcn_wlan_gen2_init; do
+              grep -E " [Tt] $symbol$" out/System.map
+            done
+          fi
           cp out/Module.symvers dist/
           cp build.log dist/
           strings out/vmlinux | grep -m1 '^Linux version' | tee dist/BUILD_INFO.txt
           echo "commit ${GITHUB_SHA}" >> dist/BUILD_INFO.txt
 
-      - name: Boot images (stock V1.1.21R7 ramdisks)
+      - name: Boot (21R7 + 80R6) and recovery (21R7 only)
         env:
           TEST_CMDLINE: ${{ github.event.inputs.test_cmdline }}
         run: |
@@ -109,12 +113,9 @@ jobs:
           # First tests: keep the display clocks the LK turned on, even if no driver claims them yet
           EXTRA="clk_ignore_unused"
           # Header v0 like the stock boot.img (tools/ac8227l/mkbootimg.py); boot and recovery partitions are 16 MiB.
-          # V1.1.21R7 (JCAC10003 unit of the project owner): its root imports /init.jancar.rc from the ramdisk, its
-          # vendor has no init.jancar.rc (V1.1.80R6 imports /vendor/etc/init/init.jancar.rc), command line userdebug
+          # Both recovery targets keep their original 21R7 ramdisks and cmdline.
           RD=v1.1.21r7
           CMD="buildvariant=userdebug"
-          # boot partition: only the image with the boot menu (decision of the owner, 13/12/2026: the kernel always comes
-          # with the menu); no boot image without it any more (back to stock: the stock boot.img)
           # recovery partition, for testing: same kernel and ramdisk, plus the bring-up tools of
           # drivers/misc/librehu/ac8227l_bringup.c (clears the LK recovery requests so that a crash ends with a
           # normal boot on the stock kernel, timed panic, restarts turned into a panic) and a verbose log; the console
@@ -125,14 +126,20 @@ jobs:
           echo "recovery_test cmdline append: $EXTRA $TEST" >> dist/BUILD_INFO.txt
           # recovery partition: this kernel + the stock recovery ramdisk (stock recovery UI)
           python3 tools/ac8227l/mkbootimg.py "$K" $ST/recovery_ramdisk_$RD.cpio.gz dist/recovery_ac8227l.img --size 16777216 --cmdline "$CMD" --cmdline-append "$EXTRA"
-          # boot partition with the boot menu (tools/ac8227l/bootmenu): this kernel + the stock Android ramdisk whose
-          # /init is the menu (TWRP / Android / Fastboot, Android after 3 s; the real init is kept as /init.stock)
-          sh tools/ac8227l/bootmenu/build.sh
-          python3 tools/ac8227l/bootmenu/ramdisk_bootmenu.py $ST/boot_ramdisk_$RD.cpio.gz tools/ac8227l/bootmenu/bootmenu "$RUNNER_TEMP/boot_ramdisk_bootmenu.cpio.gz"
-          python3 tools/ac8227l/mkbootimg.py "$K" "$RUNNER_TEMP/boot_ramdisk_bootmenu.cpio.gz" dist/boot_bootmenu_ac8227l.img --size 16777216 --cmdline "$CMD" --cmdline-append "$EXTRA"
+          # PID 1 selects the matching stock Android root before exec.
+          BM=tools/ac8227l/bootmenu
+          DUAL="$RUNNER_TEMP/boot_ramdisk_bootmenu.cpio.gz"
+          sh "$BM/build.sh"
+          sh "$BM/build.sh" --display-test "$RUNNER_TEMP/display-test"
+          qemu-arm "$RUNNER_TEMP/display-test"
+          python3 "$BM/ramdisk_bootmenu.py" "$ST/boot_ramdisk_$RD.cpio.gz" "$ST/boot_ramdisk_v1.1.80r6.cpio.gz" "$BM/bootmenu" "$DUAL"
+          sh "$BM/build.sh" "$RUNNER_TEMP/profile-test"
+          python3 "$BM/test_profiles.py" "$RUNNER_TEMP/profile-test" "$DUAL"
+          python3 tools/ac8227l/mkbootimg.py "$K" "$DUAL" dist/boot_bootmenu_ac8227l.img --size 16777216 --cmdline buildvariant=user --cmdline-append "$EXTRA"
+          echo "boot: 21R7 + 80R6, recovery: 21R7 only" >> dist/BUILD_INFO.txt
           sha256sum dist/* | tee -a dist/BUILD_INFO.txt
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: ac8227l-kernel-${{ github.sha }}
           path: dist/
@@ -150,13 +157,13 @@ jobs:
           {
             echo "AC8227L kernel, branch \`$BRANCH\`, build $GITHUB_RUN_NUMBER (commit ${GITHUB_SHA::9}): $(git log -1 --pretty=%s)"
             echo
-            echo "Not tested: this kernel does not boot on AC8227L units yet. Do not flash it."
+            echo "Experimental. Dual-profile boot still needs hardware validation on both boards. Keep a complete backup."
             echo "Stock boot images end with a 256-byte signature that these images do not have: a locked LK refuses them."
             echo
             echo "- \`zImage-dtb\`: kernel with the device tree appended ($DEFCONFIG)"
-            echo "- \`recovery_test_ac8227l.img\`: the same kernel and ramdisk for the recovery partition, with the bring-up tools on (\`ac8227l_bringup.enable=1\`: a crash or a hang ends with a normal stock boot, log in \`/proc/last_kmsg\`; docs/BUILD.md)"
+            echo "- \`recovery_test_ac8227l.img\`: V1.1.21R7 only, Android ramdisk for the recovery partition, with the bring-up tools on (\`ac8227l_bringup.enable=1\`: a crash or a hang ends with a normal stock boot, log in \`/proc/last_kmsg\`; docs/BUILD.md)"
             echo "- \`recovery_ac8227l.img\`: recovery partition, this kernel + stock V1.1.21R7 recovery ramdisk"
-            echo "- \`boot_bootmenu_ac8227l.img\`: boot partition (16 MiB), this kernel + stock V1.1.21R7 Android ramdisk with the boot menu as /init (TWRP / Android / Fastboot, Android after 3 s; tools/ac8227l/bootmenu)"
+            echo "- \`boot_bootmenu_ac8227l.img\`: boot partition (16 MiB), automatic V1.1.21R7 / V1.1.80R6 selection by the boot menu (TWRP / Android / Fastboot, Android after 3 s; tools/ac8227l/bootmenu)"
             echo "- \`config\`, \`System.map\`, \`Module.symvers\`, \`build.log\`, \`BUILD_INFO.txt\`"
           } > notes.md
           git tag -f "$TAG" "$GITHUB_SHA"
@@ -170,7 +177,7 @@ jobs:
           gh release delete-asset "$TAG" boot_ac8227l.img -y 2>/dev/null || true
           gh release upload "$TAG" dist/* --clobber
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         if: failure()
         with:
           name: build-log-${{ github.sha }}

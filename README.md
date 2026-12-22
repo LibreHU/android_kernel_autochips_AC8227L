@@ -4,10 +4,9 @@ Kernel work for car head units built on the **Autochips AC8227L**, a derivative 
 MediaTek MT8127 (4× Cortex-A7, 32-bit ARMv7, Mali-450 MP4 "Utgard" GPU). Stock units run
 Android 8.1 on a MediaTek ALPS **3.18.79** kernel with a device tree.
 
-**Status: bring-up.** `main` holds a MediaTek ALPS 3.18.79 tree with the MT8127 platform code added. Tested on a
-JCAC10003 unit with the `recovery_test` image only (stock `BOOTIMG` untouched): since 09/12/2026 it boots
-Android; display, touch and backlight work since r56, MCU, Wi-Fi and Bluetooth since r58; not complete yet. Test log and fixes:
-[docs/STATUS.md](docs/STATUS.md). Do not flash it to `BOOTIMG`.
+**Status: bring-up.** `main` holds a MediaTek ALPS 3.18.79 tree with the MT8127 platform code added. Previous builds reached Android on
+21R7 (LVDS) and 80R6 (MIPI, r78 with its own ramdisk). The r80 dual-profile boot image and built-in
+radios need testing on both units. See [test results](docs/STATUS.md).
 
 ## What is on `main`
 
@@ -17,7 +16,7 @@ Android; display, touch and backlight work since r56, MCU, Wi-Fi and Bluetooth s
 | MT8127 platform code (378 files) | [Iscle/android_kernel_autochips_ac8227l](https://github.com/Iscle/android_kernel_autochips_ac8227l) (commits `3e25118`, `947d777`, 2021) | `drivers/misc/mediatek/*/mt8127` (dramc, m4u, pmic_wrap, power, thermal, usb20, video, videocodec…), MT8127 sound (`sound/soc/mediatek/mt8127`), clocks, pinctrl, scpsys, MT6323 PMIC core, MMC host, keypad, `mt8127.dts`, `ac8227l_dtbo.dts`, `8227L_demo.dts`. |
 | `ac8227l_defconfig` | Stock Jancar config (IKCONFIG of `JCAC10003-OC2-V1.1.80R6`), through Iscle's defconfig | Platform `mt8127` instead of `ac8227l`. Audited on 08/12/2026 ([docs/AUDIT.md](docs/AUDIT.md)): no gap left with the Android 8.1 `android-base.cfg` for 3.18, vermagic `3.18.79+ SMP preempt mod_unload modversions ARMv7` like the stock vendor modules. |
 | Autochips drivers (`drivers/misc/autochips/`) | [android_kernel_autochips_ac8257_4.9](https://github.com/LibreHU/android_kernel_autochips_ac8257_4.9) (`stable-4.9.337`, `086ddcb8d`), same driver family as the stock kernel | ARM2 link (`dualarm`), config store (`metazone`), reverse camera (`backcar`), AV-in (`avin`), TV decoder (`tvd`), write channel, de-interlacer, noise reduction, `arm2_log`, `boot_state`, `libosal`. Back-ported to 3.18, stock device-tree names, stock `vdi` power domain, stock reserved-memory layout. Built, not tried on a unit: [docs/AUTOCHIPS.md](docs/AUTOCHIPS.md). |
-| Panel | `cpt_1024_lvds` | 1024×600 LVDS driver rebuilt from the stock one. |
+| Panel | `nt35532_fhd_dsi_vdo_truly`, `cpt_1024_lvds` | MIPI DSI (timings and init table from the MetaZone, portrait 720×1280 units such as JAC_8229C2; tried on a JAC_8229C2 on 2026-12-16 with kernel r78: screen OK) and 1024×600 LVDS drivers rebuilt from the stock ones; the LK picks one with `lcm_index=` (0 MIPI, 1 LVDS). |
 | Jancar drivers (`drivers/misc/jancar/`) | Rebuilt from the stock kernel binary (debug info + disassembly) | `/dev/gpios_ioctl` + `/proc/jancar/app_mute` + LED (`gpios`), wired IR output `/dev/ir_tv` (`ir_tv`), anti-copy chip check `/proc/mfi_encrypt` (`mfi_encrypt`, not the Apple MFi chip), IR remote keymap `rc-jancar`. Built, not tried on a unit. |
 | CarPlay (parts 1 and 2 of 3) | AC8257 `carplay.c` and `f_iap2.c` + stock behaviour | iPhone role switch (`/sys/carplay`), MUSB session hooks, MUSB attributes and `/sys/atc2ctl`, software-forced USB role (`a_host` / `b_peripheral`), `iap2` and `ncm` gadget functions (`/dev/iAP2Dev`, CarPlay uevents), `/sys/class/dual_role_usb/otg`, as in the stock kernel. The CarPlay call PCM is still missing: [docs/CARPLAY.md](docs/CARPLAY.md). |
 
@@ -54,10 +53,9 @@ firmware analysis (boot.img, mounts, device tree), MCU protocol, porting plan fr
   the boot image and halts the unit if one is missing: never rename them.
 - The device tree is still the MT8127 one for the rest. The stock AC8227L device tree renames every
   MT8127 block to `mediatek,ac8227l-*`.
-- Wi-Fi, Bluetooth, GPS and FM are out-of-tree MediaTek modules on stock units too
-  (`wmt_drv.ko`, `wlan_drv_gen2.ko`, `bt_drv.ko`, `gps_drv.ko`, `fmradio_drv.ko`, combo chip
-  `CONSYS_8127`, FM `MT6627`). This tree only has the connectivity adapter. They are built with `MODVERSIONS`:
-  the CI publishes `Module.symvers` to check their symbol CRCs against each build ([docs/AUDIT.md](docs/AUDIT.md)).
+- [Built-in connectivity](docs/CONNECTIVITY.md) (experimental): WMT, Gen2 Wi-Fi, Bluetooth,
+  GPS and MT6627 FM. Still needs the vendor firmware, loader and HALs. Hardware validation
+  pending on both JCAC10003 variants. **CI boot images through r79 and both recovery images are 21R7 only.**
 - Stock command-line keys not handled yet: `usb0=` / `usb1=` DVR mode, `usbo=` / `usb1=` port speed, `cpu_config=`
   ([docs/STOCK.md](docs/STOCK.md)).
 - Mali-450 GPU: MT8127 platform glue from the BQ Aquaris M10 3.18 kernel (GPL), checked against the stock binary,
@@ -78,7 +76,7 @@ the compiler MediaTek ALPS O1 uses for 32-bit kernels. Stock kernels are built w
 GCC 6.3.1 (2017.05); the Linaro release server no longer serves it.
 Output: `out/arch/arm/boot/zImage-dtb` (kernel + `ac8227l_dtbo.dtb`). The CI keeps it with
 `.config`, `System.map`, `Module.symvers` and the build log as artifacts, and in the `latest-main` prerelease,
-with untested boot / recovery images packed with the stock V1.1.21R7 ramdisks of the project owner's unit
+with one experimental `boot_bootmenu_ac8227l.img` for 21R7 and 80R6 and two 21R7 recovery images
 (`tools/ac8227l/`, [docs/BUILD.md](docs/BUILD.md)).
 
 ## Next steps

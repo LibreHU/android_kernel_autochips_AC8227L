@@ -78,9 +78,41 @@ ce dépôt.
 | LK | même code ; `loglevel=4`, console série gardée | `loglevel=0`, `printk.disable_uart=1` |
 | SELinux | permissif : le LK ajoute toujours `androidboot.selinux=permissive`, qu'`init` applique sur une ROM `userdebug` ([LK.md](LK.md)) | enforcing (ROM `user`) |
 
-Conséquence : une image de test faite avec le ramdisk V1.1.80R6 et flashée sur une unité V1.1.21R7 ne charge aucun
-`init.jancar.rc` (droits de `/dev/backcardrv`, `/proc/jancar/*`, propriétés Jancar…). La CI emballe donc nos
-images avec les ramdisks V1.1.21R7 (qui marchent aussi sur une unité V1.1.80R6 : `init.jancar.rc` du ramdisk).
+### Une image BOOTIMG pour les deux firmwares (r80)
+
+Les deux archives de `tools/ac8227l/stock/` contiennent 31 et 30 entrées. **26 sont communes**
+(contenu, type, droits, propriétaire, groupe et périphérique, hors numéros d’inode et dates).
+Quatre fichiers ont le même chemin mais diffèrent. Le cinquième est propre au 21R7.
+
+| Chemin | 21R7 | 80R6 |
+|---|---|---|
+| `/init` | 1 067 596 octets | 1 063 420 octets |
+| `/sbin/charger` | 570 976 octets | 570 892 octets |
+| `/init.rc` | importe `/init.jancar.rc` | importe `/vendor/etc/init/init.jancar.rc` |
+| `/ueventd.rc` | entrées en 0660 | entrées en 0664 |
+| `/init.jancar.rc` | 4 974 octets | absent du ramdisk |
+
+Le vendor 21R7 ne fournit pas le script Jancar attendu par le ramdisk 80R6. Dans l’autre sens,
+l’essai réussi sur la carte MIPI concernait **r78 avec son propre ramdisk 80R6**. Il ne valide
+ni les anciennes images 21R7 de la CI ni la nouvelle sélection automatique.
+
+Depuis r80, PID 1 monte temporairement la partition GPT `VENDOR` en ext4 en lecture seule
+(`noload`, sans rejeu du journal, `nosuid,nodev,noexec`). Les deux UUID sont identiques.
+Le menu vérifie `ro.board.platform=ac8227l`, puis `ro.vendor.build.date.utc` dans `build.prop`
+et la présence de `etc/init/init.jancar.rc` sur cette partition.
+
+| Profil | Date UTC du vendor | Script sur VENDOR | Repli si lecture impossible |
+|---|---|---|---|
+| 21R7 | `1715039846` | absent | `lcm_index=1` (LVDS, JAC_829C1) |
+| 80R6 | `1763423794` | présent | `lcm_index=0` (MIPI, JAC_8229C2) |
+
+La dalle ne renseigne le firmware que pour ces deux associations connues. Un vendor lisible
+inconnu ou incohérent bloque Android. Si la lecture échoue et que le LK ne donne aucun indice
+exploitable, Android reste également bloqué. Le menu reste disponible si l’écran fonctionne.
+Après démontage, le menu rétablit les fichiers du profil dans le ramdisk en mémoire avant
+d’exécuter `/init`. Le journal indique par exemple `bootmenu: ramdisk (VENDOR) 80R6`.
+La sélection ne modifie aucune partition. Le fonctionnement de MISC pour les choix du menu
+reste inchangé. Voir [BUILD.md](BUILD.md) pour la ligne de commande et les limites des tests.
 
 Ligne de commande de l'unité (`/proc/cmdline`, numéro de série retiré) :
 
@@ -98,7 +130,7 @@ androidboot.serialno=… androidboot.bootreason=wdt_by_pass_pwk mrdump_ddrsv=no
 | `usb0=` / `usb1=` `dvre`, `dvrd`, `dvrn` (caméra USB : l'hôte ne coupe pas la caméra) | `musb_disable_disconnect_flag` (usb20), `h_musb_*` (usb11) | **pas porté** ([CARPLAY.md](CARPLAY.md)) |
 | `usbo=` / `usb1=` `high`, `full`, `null` (vitesse des ports) | usb20 / usb11 (le noyau stock contient `usbo=full`, `usb1=full`) | **pas porté** : nos ports restent en haute vitesse, la valeur de l'unité |
 | `cpu_config=off` | `jancar_setup_cpu_config` (`drivers/base/cpu.c`) | pas porté ([MISSING.md](MISSING.md)) ; `off` = pas de faux cœurs |
-| `lcm_index=1`, `bus_width=0`, `display_bit=0` | affichage (le noyau stock contient `lcm_index=`) | pas lus : un seul panneau compilé (`cpt_1024_lvds`), sans effet tant qu'on ne vise que cet écran |
+| `lcm_index=1`, `bus_width=0`, `display_bit=0` | affichage (le noyau stock contient `lcm_index=`) | `lcm_index=` lu depuis r69 ; deux pilotes depuis le 16/12/2026 (`0` = `nt35532_fhd_dsi_vdo_truly` MIPI, `1` = `cpt_1024_lvds`), comme le stock |
 
 Le stock tape `usb1=` deux fois (vitesse puis mode DVR) : le noyau garde la dernière valeur lue par chaque pilote.
 

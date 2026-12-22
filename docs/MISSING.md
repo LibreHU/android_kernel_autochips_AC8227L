@@ -2,6 +2,26 @@
 
 Référence : noyau stock Jancar **V1.1.80R6** (AC8227L, PCB JAC10003, ALPS 3.18.79), lu dans les informations de débogage (DWARF) de son `vmlinux`. Comparé à `main` au commit `a17b44f` (06/12/2026). Analyse du firmware stock : [STOCK.md](STOCK.md) ; plan de portage : [PORTING.md](PORTING.md).
 
+## Mise à jour du 16/12/2026 (r77 `6d4b3f28d`, correctifs du noyau Jancar AC8257)
+
+Repris du noyau Jancar AC8257 (sources reçues en décembre 2026) : correctifs `mtk_tpd`, FocalTech V2.0, GT928 /
+`goodix_tool`, `dualarm`, `backcar` (passage de main ARM2), tueur de mémoire (`librehu.service`, `jancar.services`),
+codes `KEY_JERRY_*` ([TOUCH.md](TOUCH.md), [AUTOCHIPS.md](AUTOCHIPS.md)). Reste, par ordre d'importance pour
+l'usage :
+
+| Manque | Effet probable | État |
+|---|---|---|
+| Veille Jancar : `enter_suspend_status_to_MCU`, `resume_set_gpio_default`, `set_gpio_default_suspend` (`mt_sleep.c`) ; `spm_vcc5v_enable`, `spm_vdi_enable` (`mt_spm.c`) | broches et alimentations pas mises dans l'état attendu en veille, MCU pas prévenu par sa broche ; consommation, réveil | absent ; le code AC8257 du zip donne la méthode, les valeurs AC8227L sont à lire dans le binaire stock |
+| Essai du bloc ARM2 de `backcar` (`CONFIG_ATC_ARM2_ENABLE`, défini dans `backcar.c`) | passage de main de la caméra de recul rapide : code compilé depuis r77 ; si l'ARM2 ne répond jamais, la mise en veille est refusée (`-EBUSY` après 1 s) | à essayer : recul, puis veille |
+| Côté Android du recul analogique (`backcar_tvd_*`, `tvd_mode_detect`, `wch_hw_*`, `vVdpHalIsr`) et CMDQ | recul analogique une fois l'ARM2 rendu | absent (long) |
+| Sortie vidéo arrière CVBS (`tve_*`, `dpi1_drv.c`, `rear_disp.c`) | pas d'écran arrière | absent (long) |
+| UVC Jancar (photos, H.264) | caméras USB / DVR Jancar | absent |
+| Tactiles d'autres dalles : Hynitron (`hyn_driver_release_mtk`, `hyn_cst3xx`), Jadard JD9366T, Synaptics DSX ; FocalTech stock V3.4 (nous : V2.0) | dalles d'autres unités sans tactile | absent, pas de sources (le CST3xx de l'AC8257 demande des fonctions de Linux 4.x) |
+| Protection d'écriture de l'eMMC (`sw_wp_en`) | notre noyau laisse tout écrire | absent |
+| Caméra MTK (ISP, capteurs : 33 fichiers incomplets) | appareils photo MTK ; le recul TP9950 / TP9951 a son pilote | partiel |
+| Enregistrement d'écran MetaZone (`0x101DF`, taille et timings) | lu par `cpt_1024_lvds` et `nt35532_fhd_dsi_vdo_truly` comme le stock | code présent, **jamais essayé** : la JCAC10003 V1.1.21R7 n'en a pas ; vu sur une carte JAC_8229C2 (720 × 1280, MIPI) le 16/12/2026 |
+| Modules stock de la V1.1.80R6 (`/vendor`) | CRC vérifiés seulement avec ceux de la V1.1.21R7 (r39 : 0 écart) | à vérifier (modules lus dans une sauvegarde V1.1.80R6) |
+
 ## Mise à jour du 12/12/2026 (r60 `f77a75bed`, r63 `412ced84d`, r67 à r70)
 
 Nouvelle comparaison : symboles du `vmlinux` stock V1.1.80R6 (`.symtab`) contre le `System.map` de notre build r59,
@@ -92,6 +112,50 @@ Même base que notre `cpt_clap070wp03xg_lvds` (même découpage en deux fichiers
 - `lcm_init` est vide : l'écran est allumé par le LK.
 - Veille : GPIO d'alimentation à 0, 20 ms, coupe `vgp1`. Reprise : rallume `vgp1` et le GPIO ; si le délai
   metazone est > 2, un fil coupe le bit 14 du registre PMIC `0x506`, attend ce délai et le remet.
+
+### Pilote d'écran MIPI stock `nt35532_fhd_dsi_vdo_truly` (reconstruit le 16/12/2026)
+Le noyau stock (21R7 et 80R6) contient un 2e pilote, placé **avant** `cpt_1024_lvds` dans `lcm_driver_list` : le LK
+passe `lcm_index=0` sur les cartes à dalle MIPI (JAC_8229C2 : 720 × 1280 portrait montée en paysage, même dalle que
+l'UJC201) et `lcm_index=1` sur les JCAC10003 LVDS. Avec seulement `cpt_1024_lvds`, notre noyau envoyait des réglages
+LVDS à une dalle MIPI : écran inutilisable (vu le 16/12/2026). Le nom vient d'un pilote MediaTek, mais le code ne
+dépend pas de la puce : tout est lu en MetaZone.
+
+| Réglage (`LCM_PARAMS`) | Défaut stock | Clé metazone (lue si `0x101DF` = `0x51525354`) |
+|---|---|---|
+| `type`, `dsi.mode` | DSI, `SYNC_PULSE_VDO_MODE` | — |
+| `width` × `height` (= `vertical_active_line`, `horizontal_active_pixel`) | 1024 × 600 | `0x101DD` × `0x101DE` |
+| `dsi.LANE_NUM` | 4 | `0x101DA` |
+| `dsi.PLL_CLOCK` | 170 | `0x101DC` |
+| `dsi.horizontal_sync_active` / `backporch` / `frontporch` | 40 / 160 / 120 | `0x101E9` / `0x101E8` / `0x101E7` |
+| `dsi.vertical_sync_active` / `backporch` / `frontporch` | 2 / 23 / 10 | `0x101E6` / `0x101E5` / `0x101E4` |
+| `dsi.data_format`, `PS`, `packet_size` | RGB, MSB d'abord, RGB888 ; 24 bits ; 256 | — |
+| `dsi.CLK_HS_POST`, `ssc_disable`, `cont_clock` | 36, 1, 1 | — |
+| délai d'alimentation à la reprise | 0 | `0x101A4` |
+| table d'init MIPI | aucune | longueur `0x101DB` (≤ 1000), binaires `0x100A5`… de 100 octets |
+
+- Table : `<n> <cmd> <n − 1 octets>` par commande, `03 FF FF <ms>` pour une attente, `00` à la fin ; envoyée par
+  `dsi_set_cmdq_V2` à chaque reprise (le LK l'envoie au démarrage, `lcm_init` est vide).
+- Veille : `28` (écran éteint), `10` (sommeil), 120 ms, coupe `vgp1` puis VMCH (registre PMIC `0x506` bit 14).
+  Reprise : `vgp1`, `lcm_power_gpio` à 1, reset à 0 ; si le délai metazone est > 2, coupure complète (VMCH, GPIO
+  d'alimentation, `ac8227l_pin_23` 5 V) pendant ce délai ; 20 ms, reset à 1, 30 ms, table d'init.
+- Différences avec le stock : bornes vérifiées en lisant la table (le stock peut écrire hors de `init_setting[]`) ;
+  sans `lcm_index=`, LibreHU prend `cpt_1024_lvds` (le stock prend le pilote 0, MIPI).
+- Source : DWARF du `vmlinux` stock 21R7 (`NT35532_FHD_DSI_VDO_TRULY.c`, lignes 64 à 405), mêmes chaînes en 80R6.
+  Décalages de `LCM_PARAMS` vérifiés sur l'objet compilé. **Essayé le 16/12/2026 sur une carte JAC_8229C2** (r78, avec le
+  ramdisk V1.1.80R6 de l'unité) : démarre, écran OK ([STATUS.md](STATUS.md#essais-sur-la-carte-jac_8229c2-écran-mipi-720--1280)).
+
+### Réglages d'image Jancar (PQ) : structure plus courte que le stock
+- `DISP_PQ_PARAM` du stock (DWARF du `vmlinux` V1.1.21R7) : 0x30 octets = `u4SHPGain`, `u4SatGain`, `u4Contrast`,
+  `u4Brightness`, `u4HueAdj[4]`, `u4SatAdj[4]` ; le nôtre (`dispsys/ddp_drv.h`) : 0x28 octets, sans contraste ni
+  luminosité. La taille fait partie du numéro d'ioctl : `DISP_IOCTL_SET_PQPARAM` / `SET_PQ_CAM_PARAM` /
+  `SET_PQ_GAL_PARAM` valent `0x4030xxxx` côté stock et `0x4028xxxx` chez nous.
+- `/vendor/bin/pq` (service `pq` de `init.ac8227l.rc`) envoie au démarrage `0x49c07835` (TDSHP, accepté),
+  `0x40307839` et `0x4030783b` (refusés) ; les réglages d'image Jancar passent par `libPQjni.so` / `libjni_pq.so`.
+- Effet vu sur une JAC_8229C2 : noirs plus profonds qu'avec le noyau stock. À faire si l'on veut le rendu stock et
+  des réglages d'image actifs : porter la structure 0x30 et l'usage stock de `u4Contrast` / `u4Brightness` dans le
+  moteur COLOR (fonctions à relire dans le `vmlinux` stock).
+- `DDP_GAMMA_SUPPORT` : actif dans le stock (`g_gamma_lut`, `bls_gamma_tuning`), commenté chez nous ; table par défaut
+  linéaire dans les deux, donc sans effet tant qu'aucune table n'est chargée.
 
 ### Ce qui manque à notre noyau pour garder l'écran et démarrer
 | # | Écart | Effet probable | Correction |

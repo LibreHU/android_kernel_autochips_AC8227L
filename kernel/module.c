@@ -3211,6 +3211,25 @@ static int unknown_module_param_cb(char *param, char *val, const char *modname)
 	return 0;
 }
 
+/* Android init still tries the six vendor modules after WMT selection.
+ * Never bind a second copy, even if its MODVERSIONS CRCs happen to match.
+ */
+static bool ac8227l_builtin_radio(const char *name)
+{
+#ifdef CONFIG_MTK_COMBO_DRV_BUILD_IN
+	static const char * const names[] = {
+		"wmt_drv", "wmt_chrdev_wifi", "wlan_drv_gen2",
+		"bt_drv", "gps_drv", "fmradio_drv",
+	};
+	unsigned int i;
+
+	for (i = 0; i < ARRAY_SIZE(names); i++)
+		if (!strcmp(name, names[i]))
+			return true;
+#endif
+	return false;
+}
+
 /* Allocate and load the module: note that size of section 0 is always
    zero, and we rely on this for optional sections. */
 static int load_module(struct load_info *info, const char __user *uargs,
@@ -3233,6 +3252,12 @@ static int load_module(struct load_info *info, const char __user *uargs,
 	if (IS_ERR(mod)) {
 		err = PTR_ERR(mod);
 		goto free_copy;
+	}
+
+	if (ac8227l_builtin_radio(mod->name)) {
+		pr_info("%s: already built into the kernel\n", mod->name);
+		err = -EEXIST;
+		goto free_module;
 	}
 
 	/* Reserve our place in the list. */
