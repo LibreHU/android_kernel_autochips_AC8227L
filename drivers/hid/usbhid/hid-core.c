@@ -328,6 +328,14 @@ static void hid_irq_in(struct urb *urb)
 	}
 }
 
+/*
+ * Length of a report on the wire, a report without data has only its ID.
+ */
+static unsigned int usbhid_report_len(struct hid_report *report)
+{
+	return DIV_ROUND_UP(report->size, 8) + (report->id > 0);
+}
+
 static int hid_submit_out(struct hid_device *hid)
 {
 	struct hid_report *report;
@@ -338,8 +346,7 @@ static int hid_submit_out(struct hid_device *hid)
 	report = usbhid->out[usbhid->outtail].report;
 	raw_report = usbhid->out[usbhid->outtail].raw_report;
 
-	usbhid->urbout->transfer_buffer_length = ((report->size - 1) >> 3) +
-						 1 + (report->id > 0);
+	usbhid->urbout->transfer_buffer_length = usbhid_report_len(report);
 	usbhid->urbout->dev = hid_to_usb_dev(hid);
 	if (raw_report) {
 		memcpy(usbhid->outbuf, raw_report,
@@ -371,7 +378,7 @@ static int hid_submit_ctrl(struct hid_device *hid)
 	raw_report = usbhid->ctrl[usbhid->ctrltail].raw_report;
 	dir = usbhid->ctrl[usbhid->ctrltail].dir;
 
-	len = ((report->size - 1) >> 3) + 1 + (report->id > 0);
+	len = usbhid_report_len(report);
 	if (dir == USB_DIR_OUT) {
 		usbhid->urbctrl->pipe = usb_sndctrlpipe(hid_to_usb_dev(hid), 0);
 		usbhid->urbctrl->transfer_buffer_length = len;
@@ -815,7 +822,7 @@ static void hid_find_max_report(struct hid_device *hid, unsigned int type,
 	unsigned int size;
 
 	list_for_each_entry(report, &hid->report_enum[type].report_list, list) {
-		size = ((report->size - 1) >> 3) + 1 + hid->report_enum[type].numbered;
+		size = DIV_ROUND_UP(report->size, 8) + hid->report_enum[type].numbered;
 		if (*max < size)
 			*max = size;
 	}

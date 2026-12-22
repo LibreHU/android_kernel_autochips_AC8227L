@@ -330,10 +330,12 @@ struct usb_host_bos {
 
 int __usb_get_extra_descriptor(char *buffer, unsigned size,
 	unsigned char type, void **ptr);
+/* fails if the descriptor is shorter than the type that *ptr points to */
 #define usb_get_extra_descriptor(ifpoint, type, ptr) \
-				__usb_get_extra_descriptor((ifpoint)->extra, \
+	((__usb_get_extra_descriptor((ifpoint)->extra, \
 				(ifpoint)->extralen, \
-				type, (void **)ptr)
+				type, (void **)(ptr)) || \
+	  *(__u8 *)*(ptr) < sizeof(**(ptr))) ? -1 : 0)
 
 /* ----------------------------------------------------------------------- */
 

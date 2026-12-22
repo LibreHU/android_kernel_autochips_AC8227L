@@ -64,6 +64,7 @@
 #include "power.h"
 
 #define MAX_ID_ELEMS	256
+#define MAX_UNIT_DEPTH	24	/* nested units, the kernel stack is small */
 
 struct usb_audio_term {
 	int id;
@@ -81,6 +82,8 @@ struct mixer_build {
 	unsigned char *buffer;
 	unsigned int buflen;
 	DECLARE_BITMAP(unitbitmap, MAX_ID_ELEMS);
+	DECLARE_BITMAP(termbitmap, MAX_ID_ELEMS);
+	int depth;
 	struct usb_audio_term oterm;
 	const struct usbmix_name_map *map;
 	const struct usbmix_selector_map *selector_map;
@@ -692,36 +695,78 @@ static int get_term_name(struct mixer_build *state, struct usb_audio_term *iterm
 }
 
 /*
+ * check whether a field at a variable offset is inside its unit descriptor
+ */
+static bool in_unit_desc(const void *desc, const __u8 *field)
+{
+	const __u8 *raw = desc;
+
+	return field < raw + raw[0];
+}
+
+/*
+ * get the string index of a processing/extension unit, 0 if there is none
+ */
+static int procunit_name_id(struct uac_processing_unit_descriptor *desc,
+			    int protocol)
+{
+	__u8 *name = uac_processing_unit_bmControls(desc, protocol) +
+		uac_processing_unit_bControlSize(desc, protocol);
+
+	return in_unit_desc(desc, name) ? *name : 0;
+}
+
+/*
  * parse the source unit recursively until it reaches to a terminal
  * or a branched unit.
  */
-static int check_input_term(struct mixer_build *state, int id,
-			    struct usb_audio_term *term)
+static int __check_input_term(struct mixer_build *state, int id,
+			      struct usb_audio_term *term)
 {
+	int protocol = state->mixer->protocol;
 	int err;
 	void *p1;
 
 	memset(term, 0, sizeof(*term));
-	while ((p1 = find_audio_control_unit(state, id)) != NULL) {
-		unsigned char *hdr = p1;
+	if (state->depth >= MAX_UNIT_DEPTH)
+		return -EINVAL;
+
+	for (;;) {
+		unsigned char *hdr;
+
+		/* a loop in the terminal chain? */
+		if (test_and_set_bit(id, state->termbitmap))
+			return -EINVAL;
+
+		p1 = find_audio_control_unit(state, id);
+		if (!p1)
+			break;
+
+		hdr = p1;
 		term->id = id;
 		switch (hdr[2]) {
 		case UAC_INPUT_TERMINAL:
-			if (state->mixer->protocol == UAC_VERSION_1) {
+			if (protocol == UAC_VERSION_1) {
 				struct uac_input_terminal_descriptor *d = p1;
+				if (d->bLength < sizeof(*d))
+					return -EINVAL;
 				term->type = le16_to_cpu(d->wTerminalType);
 				term->channels = d->bNrChannels;
 				term->chconfig = le16_to_cpu(d->wChannelConfig);
 				term->name = d->iTerminal;
 			} else { /* UAC_VERSION_2 */
 				struct uac2_input_terminal_descriptor *d = p1;
+				if (d->bLength < sizeof(*d))
+					return -EINVAL;
 				term->type = le16_to_cpu(d->wTerminalType);
 				term->channels = d->bNrChannels;
 				term->chconfig = le32_to_cpu(d->bmChannelConfig);
 				term->name = d->iTerminal;
 
 				/* call recursively to get the clock selectors */
-				err = check_input_term(state, d->bCSourceID, term);
+				state->depth++;
+				err = __check_input_term(state, d->bCSourceID, term);
+				state->depth--;
 				if (err < 0)
 					return err;
 			}
@@ -729,22 +774,31 @@ static int check_input_term(struct mixer_build *state, int id,
 		case UAC_FEATURE_UNIT: {
 			/* the header is the same for v1 and v2 */
 			struct uac_feature_unit_descriptor *d = p1;
+			if (d->bLength < sizeof(*d))
+				return -EINVAL;
 			id = d->bSourceID;
 			break; /* continue to parse */
 		}
 		case UAC_MIXER_UNIT: {
 			struct uac_mixer_unit_descriptor *d = p1;
+			if (d->bLength < sizeof(*d) ||
+			    !in_unit_desc(d, uac_mixer_unit_bmControls(d, protocol) - 1))
+				return -EINVAL;
 			term->type = d->bDescriptorSubtype << 16; /* virtual type */
 			term->channels = uac_mixer_unit_bNrChannels(d);
-			term->chconfig = uac_mixer_unit_wChannelConfig(d, state->mixer->protocol);
+			term->chconfig = uac_mixer_unit_wChannelConfig(d, protocol);
 			term->name = uac_mixer_unit_iMixer(d);
 			return 0;
 		}
 		case UAC_SELECTOR_UNIT:
 		case UAC2_CLOCK_SELECTOR: {
 			struct uac_selector_unit_descriptor *d = p1;
+			if (d->bLength < sizeof(*d) + 1)
+				return -EINVAL;
 			/* call recursively to retrieve the channel info */
-			err = check_input_term(state, d->baSourceID[0], term);
+			state->depth++;
+			err = __check_input_term(state, d->baSourceID[0], term);
+			state->depth--;
 			if (err < 0)
 				return err;
 			term->type = d->bDescriptorSubtype << 16; /* virtual type */
@@ -759,7 +813,7 @@ static int check_input_term(struct mixer_build *state, int id,
 		case UAC2_EXTENSION_UNIT_V2: {
 			struct uac_processing_unit_descriptor *d = p1;
 
-			if (state->mixer->protocol == UAC_VERSION_2 &&
+			if (protocol == UAC_VERSION_2 &&
 				hdr[2] == UAC2_EFFECT_UNIT) {
 				/* UAC2/UAC1 unit IDs overlap here in an
 				 * uncompatible way. Ignore this unit for now.
@@ -767,18 +821,24 @@ static int check_input_term(struct mixer_build *state, int id,
 				return 0;
 			}
 
+			if (d->bLength < sizeof(*d) + 1)
+				return -EINVAL;
 			if (d->bNrInPins) {
 				id = d->baSourceID[0];
 				break; /* continue to parse */
 			}
+			if (!in_unit_desc(d, uac_processing_unit_bmControls(d, protocol)))
+				return -EINVAL;
 			term->type = d->bDescriptorSubtype << 16; /* virtual type */
 			term->channels = uac_processing_unit_bNrChannels(d);
-			term->chconfig = uac_processing_unit_wChannelConfig(d, state->mixer->protocol);
-			term->name = uac_processing_unit_iProcessing(d, state->mixer->protocol);
+			term->chconfig = uac_processing_unit_wChannelConfig(d, protocol);
+			term->name = procunit_name_id(d, protocol);
 			return 0;
 		}
 		case UAC2_CLOCK_SOURCE: {
 			struct uac_clock_source_descriptor *d = p1;
+			if (d->bLength < sizeof(*d))
+				return -EINVAL;
 			term->type = d->bDescriptorSubtype << 16; /* virtual type */
 			term->id = id;
 			term->name = d->iClockSource;
@@ -789,6 +849,13 @@ static int check_input_term(struct mixer_build *state, int id,
 		}
 	}
 	return -ENODEV;
+}
+
+static int check_input_term(struct mixer_build *state, int id,
+			    struct usb_audio_term *term)
+{
+	memset(state->termbitmap, 0, sizeof(state->termbitmap));
+	return __check_input_term(state, id, term);
 }
 
 /*
@@ -1377,6 +1444,12 @@ static int parse_audio_feature_unit(struct mixer_build *state, int unitid,
 	__u8 *bmaControls;
 
 	if (state->mixer->protocol == UAC_VERSION_1) {
+		if (hdr->bLength < 7) {
+			usb_audio_err(state->chip,
+				      "unit %u: invalid UAC_FEATURE_UNIT descriptor\n",
+				      unitid);
+			return -EINVAL;
+		}
 		csize = hdr->bControlSize;
 		if (!csize) {
 			usb_audio_dbg(state->chip,
@@ -1581,6 +1654,7 @@ static int parse_audio_mixer_unit(struct mixer_build *state, int unitid,
 	int pin, ich, err;
 
 	if (desc->bLength < 11 || !(input_pins = desc->bNrInPins) ||
+	    desc->bLength < sizeof(*desc) + input_pins + 1 ||
 	    !(num_outs = uac_mixer_unit_bNrChannels(desc))) {
 		usb_audio_err(state->chip,
 			      "invalid MIXER UNIT descriptor %d\n",
@@ -1604,6 +1678,11 @@ static int parse_audio_mixer_unit(struct mixer_build *state, int unitid,
 		if (err < 0)
 			return err;
 		num_ins += iterm.channels;
+		/* bitmap too short for these channels -> no controls */
+		if (!in_unit_desc(desc,
+				  uac_mixer_unit_bmControls(desc, state->mixer->protocol) +
+				  (num_ins * num_outs - 1) / 8))
+			continue;
 		for (; ich < num_ins; ich++) {
 			int och, ich_has_controls = 0;
 
@@ -1777,7 +1856,7 @@ static int build_audio_procunit(struct mixer_build *state, int unitid,
 				char *name)
 {
 	struct uac_processing_unit_descriptor *desc = raw_desc;
-	int num_ins = desc->bNrInPins;
+	int num_ins;
 	struct usb_mixer_elem_info *cval;
 	struct snd_kcontrol *kctl;
 	int i, err, nameid, type, len;
@@ -1792,7 +1871,14 @@ static int build_audio_procunit(struct mixer_build *state, int unitid,
 		0, NULL, default_value_info
 	};
 
-	if (desc->bLength < 13 || desc->bLength < 13 + num_ins ||
+	if (desc->bLength < 13) {
+		usb_audio_err(state->chip, "invalid %s descriptor (id %d)\n", name, unitid);
+		return -EINVAL;
+	}
+
+	num_ins = desc->bNrInPins;
+	if (desc->bLength < 13 + num_ins ||
+	    !in_unit_desc(desc, uac_processing_unit_bmControls(desc, state->mixer->protocol)) ||
 	    desc->bLength < num_ins + uac_processing_unit_bControlSize(desc, state->mixer->protocol)) {
 		usb_audio_err(state->chip, "invalid %s descriptor (id %d)\n", name, unitid);
 		return -EINVAL;
@@ -1813,7 +1899,8 @@ static int build_audio_procunit(struct mixer_build *state, int unitid,
 	for (valinfo = info->values; valinfo->control; valinfo++) {
 		__u8 *controls = uac_processing_unit_bmControls(desc, state->mixer->protocol);
 
-		if (!(controls[valinfo->control / 8] & (1 << ((valinfo->control % 8) - 1))))
+		if (!in_unit_desc(desc, &controls[valinfo->control / 8]) ||
+		    !(controls[valinfo->control / 8] & (1 << ((valinfo->control % 8) - 1))))
 			continue;
 		map = find_map(state, unitid, valinfo->control);
 		if (check_ignored_ctl(map))
@@ -1832,7 +1919,8 @@ static int build_audio_procunit(struct mixer_build *state, int unitid,
 			__u8 *control_spec = uac_processing_unit_specific(desc, state->mixer->protocol);
 			/* FIXME: hard-coded */
 			cval->min = 1;
-			cval->max = control_spec[0];
+			cval->max = in_unit_desc(desc, control_spec) ?
+				control_spec[0] : cval->min;
 			cval->res = 1;
 			cval->initialized = 1;
 		} else {
@@ -1861,7 +1949,7 @@ static int build_audio_procunit(struct mixer_build *state, int unitid,
 		} else if (info->name) {
 			strlcpy(kctl->id.name, info->name, sizeof(kctl->id.name));
 		} else {
-			nameid = uac_processing_unit_iProcessing(desc, state->mixer->protocol);
+			nameid = procunit_name_id(desc, state->mixer->protocol);
 			len = 0;
 			if (nameid)
 				len = snd_usb_copy_string_desc(state, nameid,
@@ -2010,7 +2098,8 @@ static int parse_audio_selector_unit(struct mixer_build *state, int unitid,
 	const struct usbmix_name_map *map;
 	char **namelist;
 
-	if (!desc->bNrInPins || desc->bLength < 5 + desc->bNrInPins) {
+	if (desc->bLength < 5 || !desc->bNrInPins ||
+	    desc->bLength < 5 + desc->bNrInPins) {
 		usb_audio_err(state->chip,
 			"invalid SELECTOR UNIT descriptor %d\n", unitid);
 		return -EINVAL;
@@ -2114,7 +2203,7 @@ static int parse_audio_selector_unit(struct mixer_build *state, int unitid,
  * parse an audio unit recursively
  */
 
-static int parse_audio_unit(struct mixer_build *state, int unitid)
+static int __parse_audio_unit(struct mixer_build *state, int unitid)
 {
 	unsigned char *p1;
 
@@ -2157,6 +2246,19 @@ static int parse_audio_unit(struct mixer_build *state, int unitid)
 			"unit %u: unexpected type 0x%02x\n", unitid, p1[2]);
 		return -EINVAL;
 	}
+}
+
+static int parse_audio_unit(struct mixer_build *state, int unitid)
+{
+	int err;
+
+	if (state->depth >= MAX_UNIT_DEPTH)
+		return -EINVAL;
+
+	state->depth++;
+	err = __parse_audio_unit(state, unitid);
+	state->depth--;
+	return err;
 }
 
 static void snd_usb_mixer_free(struct usb_mixer_interface *mixer)
