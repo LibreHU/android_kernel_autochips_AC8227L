@@ -652,6 +652,10 @@ VOID authHandleIEChallengeText(P_ADAPTER_T prAdapter, P_SW_RFB_T prSwRfb, P_IE_H
 	if ((u2TransactionSeqNum == AUTH_TRANSACTION_SEQ_2) &&
 	    (prStaRec->ucAuthAlgNum == AUTH_ALGORITHM_NUM_SHARED_KEY)) {
 
+		/* The Auth Seq 3 Frame has no room for more, see txAuthIETable */
+		if (IE_LEN(prIEHdr) > ELEM_MAX_LEN_CHALLENGE_TEXT)
+			return;
+
 		/* Free previous allocated TCM memory */
 		if (prStaRec->prChallengeText) {
 			ASSERT(0);

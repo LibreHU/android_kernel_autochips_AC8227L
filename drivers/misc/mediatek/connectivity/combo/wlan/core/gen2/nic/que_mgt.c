@@ -3140,6 +3140,11 @@ qmAddRxBaEntry(IN P_ADAPTER_T prAdapter,
 		DBGLOG(QM, WARN, "QM: (WARNING) RX ADDBA Event for a invalid ucStaRecIdx = %d\n", ucStaRecIdx);
 		return FALSE;
 	}
+	/* The BA parameter set has room for 16 TIDs, the tables only have CFG_RX_MAX_BA_TID_NUM */
+	if (ucTid >= CFG_RX_MAX_BA_TID_NUM) {
+		DBGLOG(QM, WARN, "QM: (WARNING) RX ADDBA Event for a invalid ucTid = %d\n", ucTid);
+		return FALSE;
+	}
 
 	prStaRec = &prAdapter->arStaRec[ucStaRecIdx];
 	ASSERT(prStaRec);
@@ -3204,6 +3209,9 @@ VOID qmDelRxBaEntry(IN P_ADAPTER_T prAdapter, IN UINT_8 ucStaRecIdx, IN UINT_8 u
 	P_QUE_MGT_T prQM = &prAdapter->rQM;
 
 	ASSERT(ucStaRecIdx < CFG_NUM_OF_STA_RECORD);
+
+	if (ucTid >= CFG_RX_MAX_BA_TID_NUM)
+		return;
 
 	prStaRec = &prAdapter->arStaRec[ucStaRecIdx];
 	ASSERT(prStaRec);
@@ -5032,6 +5040,7 @@ VOID qmHandleRxDhcpPackets(P_ADAPTER_T prAdapter, P_SW_RFB_T prSwRfb)
 	PUINT_8 pucEthBody = NULL;
 	PUINT_8 pucUdpBody = NULL;
 	UINT_32 udpLength = 0;
+	UINT_32 u4OptOffset = 0;
 	UINT_32 i = 0;
 	P_BOOTP_PROTOCOL_T prBootp = NULL;
 	UINT_32 u4DhcpMagicCode = 0;
@@ -5062,6 +5071,13 @@ VOID qmHandleRxDhcpPackets(P_ADAPTER_T prAdapter, P_SW_RFB_T prSwRfb)
 
 	prBootp = (P_BOOTP_PROTOCOL_T) &pucUdpBody[8];
 
+	/* The options end with the UDP datagram, and not after the received packet */
+	u4OptOffset = (UINT_32) (&prBootp->aucOptions[4] - pucData);
+	if (udpLength < 248 || prSwRfb->u2PacketLen < u4OptOffset)
+		return;
+	if (udpLength - 248 > prSwRfb->u2PacketLen - u4OptOffset)
+		udpLength = prSwRfb->u2PacketLen - u4OptOffset + 248;
+
 	WLAN_GET_FIELD_BE32(&prBootp->aucOptions[0], &u4DhcpMagicCode);
 	if (u4DhcpMagicCode != DHCP_MAGIC_NUMBER) {
 		DBGLOG(INIT, WARN, "dhcp wrong magic number, magic code: %d\n", u4DhcpMagicCode);
@@ -5072,6 +5088,10 @@ VOID qmHandleRxDhcpPackets(P_ADAPTER_T prAdapter, P_SW_RFB_T prSwRfb)
 	 * 2. not sure the dhcp option always usd 255 as a end mark? if so, while condition should be removed?
 	 */
 	while (i < udpLength - 248) {
+		/* Stop at an option which is cut, only the end mark has no length */
+		if (prBootp->aucOptions[i + 4] != 255 &&
+			(i + 2 > udpLength - 248 || i + 2 + prBootp->aucOptions[i + 5] > udpLength - 248))
+			break;
 		/* bcz of the strange P_BOOTP_PROTOCOL_T, the dhcp magic code was count in dhcp options
 		 * so need to [i + 4] to skip it
 		 */

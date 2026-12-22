@@ -99,6 +99,8 @@
 #define	CMD_BAND_2G		2
 #define	CMD_BAND_ALL		3
 #define	CMD_OID_BUF_LENGTH	4096
+/* size of pcExtra for IOCTL_GET_STRING, see rIwPrivTable */
+#define	CMD_GET_STRING_BUF_LENGTH	512
 
 /* Mediatek private command */
 
@@ -2227,9 +2229,12 @@ scanEnvResult(P_GLUE_INFO_T prGlueInfo, OUT PVOID pvBuffer, IN UINT_32 u4MaxBuff
 		if (chEnvInfo[i].ucChNum != 0) {
 			if (i4GetCh == 0 || (chEnvInfo[i].ucChNum == (UINT_8)i4GetCh)) {
 				DBGLOG(SCN, TRACE, "chNum=%d,apNum=%d\n", chEnvInfo[i].ucChNum, chEnvInfo[i].ucApNum);
-				p += nsize =
-				    kalSnprintf(p, ucTextLen, "chNum=%d,apNum=%d\n", chEnvInfo[i].ucChNum,
+				nsize =
+				    kalSnprintf(text, ucTextLen, "chNum=%d,apNum=%d\n", chEnvInfo[i].ucChNum,
 						chEnvInfo[i].ucApNum);
+				if (nsize >= nleft)
+					goto short_buf;
+				p += nsize = kalSnprintf(p, ucTextLen, "%s", text);
 				nleft -= nsize;
 			}
 		}
@@ -2781,7 +2786,7 @@ _priv_get_int(IN struct net_device *prNetDev,
 			kalMemFree(paucChannelList, VIR_MEM_TYPE, sizeof(RF_CHANNEL_INFO_T) * 50);
 
 			prIwReqData->data.length = j;
-			if (copy_to_user(prIwReqData->data.pointer, ch, NumOfChannel * sizeof(INT_32)))
+			if (copy_to_user(prIwReqData->data.pointer, ch, j * sizeof(INT_32)))
 				return -EFAULT;
 			else
 				return status;
@@ -2789,7 +2794,7 @@ _priv_get_int(IN struct net_device *prNetDev,
 
 	case PRIV_CMD_GET_BUILD_DATE_CODE:
 		{
-			UINT_8 aucBuffer[16];
+			UINT_8 aucBuffer[16] = { 0 };
 
 			if (kalIoctl(prGlueInfo,
 				     wlanoidQueryBuildDateCode,
@@ -3525,6 +3530,13 @@ priv_set_ndis(IN struct net_device *prNetDev, IN NDIS_TRANSPORT_STRUCT * prNdisR
 	DBGLOG(REQ, INFO, "priv_set_ndis(): %s\n", prWlanReqEntry->pucOidName);
 #endif
 
+	/* prNdisReq is always in aucOidBuf */
+	if (prNdisReq->inNdisOidlength > CMD_OID_BUF_LENGTH - OFFSET_OF(NDIS_TRANSPORT_STRUCT, ndisOidContent)) {
+		DBGLOG(REQ, WARN, "Set %s: Invalid length %u\n",
+				   prWlanReqEntry->pucOidName, prNdisReq->inNdisOidlength);
+		return -EINVAL;
+	}
+
 	if (prWlanReqEntry->fgSetBufLenChecking) {
 		if (prNdisReq->inNdisOidlength != prWlanReqEntry->u4InfoBufLen) {
 			DBGLOG(REQ, WARN, "Set %s: Invalid length (current=%u, needed=%u)\n",
@@ -3639,6 +3651,13 @@ priv_get_ndis(IN struct net_device *prNetDev, IN NDIS_TRANSPORT_STRUCT * prNdisR
 #if 0
 	DBGLOG(REQ, INFO, "priv_get_ndis(): %s\n", prWlanReqEntry->pucOidName);
 #endif
+
+	/* prNdisReq is always in aucOidBuf */
+	if (prNdisReq->inNdisOidlength > CMD_OID_BUF_LENGTH - OFFSET_OF(NDIS_TRANSPORT_STRUCT, ndisOidContent)) {
+		DBGLOG(REQ, WARN, "Query %s: Invalid length %u\n",
+				   prWlanReqEntry->pucOidName, prNdisReq->inNdisOidlength);
+		return -EINVAL;
+	}
 
 	if (prWlanReqEntry->fgQryBufLenChecking) {
 		if (prNdisReq->inNdisOidlength < prWlanReqEntry->u4InfoBufLen) {
@@ -3930,10 +3949,13 @@ _priv_set_string(IN struct net_device *prNetDev,
 	u4BufLen = prIwReqData->data.length;
 	GlueInfo = *((P_GLUE_INFO_T *) netdev_priv(prNetDev));
 
-	if (u4BufLen > CMD_OID_BUF_LENGTH) {
+	if (u4BufLen >= CMD_OID_BUF_LENGTH) {
 		DBGLOG(REQ, ERROR, "Input data length is invalid %u\n", u4BufLen);
 		return -EINVAL;
 	}
+
+	/* The parsers below need a NUL terminated string and may step over the first NUL */
+	kalMemZero(&aucOidBuf[0], sizeof(aucOidBuf));
 
 	if (copy_from_user(pucInBuf, prIwReqData->data.pointer, u4BufLen))
 		return -EFAULT;
@@ -4013,10 +4035,16 @@ _priv_get_string(IN struct net_device *prNetDev,
 				   prNetDev, *((P_GLUE_INFO_T *) netdev_priv(prNetDev)));
 		return -EINVAL;
 	}
+	/* The wext core does not check the length of a "get" command */
+	if (prIwReqData->data.length > CMD_GET_STRING_BUF_LENGTH) {
+		DBGLOG(REQ, INFO, "Input data length is invalid %u\n", prIwReqData->data.length);
+		return -EINVAL;
+	}
 	if (copy_from_user(pcExtra, prIwReqData->data.pointer, prIwReqData->data.length)) {
 		DBGLOG(REQ, INFO, "copy from user failed\n");
 		return -EFAULT;
 	}
+	pcExtra[CMD_GET_STRING_BUF_LENGTH - 1] = '\0';
 	switch (u4SubCmd) {
 	case PRIV_CMD_DUMP_DRIVER:
 	{
@@ -4024,10 +4052,10 @@ _priv_get_string(IN struct net_device *prNetDev,
 
 		if (!kalStrniCmp(pcExtra, "dumpts", 6))
 			kalIoctl(prGlueInfo, wlanoidTspecOperation, (PVOID)pcExtra,
-					 512, FALSE, FALSE, FALSE, FALSE, &i4BytesWritten);
+					 CMD_GET_STRING_BUF_LENGTH, FALSE, FALSE, FALSE, FALSE, &i4BytesWritten);
 		else if (!kalStrniCmp(pcExtra, "dumpuapsd", 9))
 			kalIoctl(prGlueInfo, wlanoidDumpUapsdSetting, (PVOID)pcExtra,
-					 512, FALSE, FALSE, FALSE, FALSE, &i4BytesWritten);
+					 CMD_GET_STRING_BUF_LENGTH, FALSE, FALSE, FALSE, FALSE, &i4BytesWritten);
 		prIwReqData->data.length = i4BytesWritten;
 		DBGLOG(REQ, INFO, "returned Bytes %d\n", i4BytesWritten);
 		break;
@@ -4597,6 +4625,7 @@ int priv_support_driver_cmd(IN struct net_device *prNetDev, IN OUT struct ifreq 
 	}
 
 	pcCommand = priv_cmd->buf;
+	pcCommand[PRIV_CMD_SIZE - 1] = '\0';
 
 	DBGLOG(REQ, INFO, "%s: driver cmd \"%s\" on %s\n", __func__, pcCommand, prReq->ifr_name);
 

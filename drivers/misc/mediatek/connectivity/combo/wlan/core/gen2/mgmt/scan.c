@@ -1473,7 +1473,9 @@ P_BSS_DESC_T scanAddToBssDesc(IN P_ADAPTER_T prAdapter, IN P_SW_RFB_T prSwRfb)
 			break;
 				/* CFG_SUPPORT_802_11D */
 		case ELEM_ID_COUNTRY_INFO:
-			prCountryIE = (P_IE_COUNTRY_T) pucIE;
+			/* the country string is always there */
+			if (IE_LEN(pucIE) >= 3)
+				prCountryIE = (P_IE_COUNTRY_T) pucIE;
 			break;
 
 		case ELEM_ID_ERP_INFO:
@@ -1504,7 +1506,7 @@ P_BSS_DESC_T scanAddToBssDesc(IN P_ADAPTER_T prAdapter, IN P_SW_RFB_T prSwRfb)
 			UINT_8 i = 0;
 
 			prBssDesc->fgIsHTPresent = TRUE;
-			if (prBssDesc->fgMultiAnttenaAndSTBC)
+			if (prBssDesc->fgMultiAnttenaAndSTBC || IE_LEN(pucIE) < (sizeof(IE_HT_CAP_T) - 2))
 				break;
 			for (; i < 4; i++) {
 				if (prHtCap->rSupMcsSet.aucRxMcsBitmask[i] > 0)
@@ -1533,6 +1535,8 @@ P_BSS_DESC_T scanAddToBssDesc(IN P_ADAPTER_T prAdapter, IN P_SW_RFB_T prSwRfb)
 		{
 			struct IE_BSS_LOAD *prBssLoad = (struct IE_BSS_LOAD *)pucIE;
 
+			if (IE_LEN(pucIE) < (sizeof(struct IE_BSS_LOAD) - 2))
+				break;
 			prBssDesc->u2StaCnt = prBssLoad->u2StaCnt;
 			prBssDesc->ucChnlUtilization = prBssLoad->ucChnlUtilizaion;
 			prBssDesc->u2AvaliableAC = prBssLoad->u2AvailabeAC;
@@ -2164,7 +2168,8 @@ WLAN_STATUS scanProcessBeaconAndProbeResp(IN P_ADAPTER_T prAdapter, IN P_SW_RFB_
 	struct RADIO_MEASUREMENT_REQ_PARAMS *prRmReq = &prAdapter->rWifiVar.rRmReqParams;
 
 	/* if beacon request measurement is on-going,  collect Beacon Report */
-	if (prRmReq->rBcnRmParam.eState == RM_ON_GOING) {
+	if (prRmReq->rBcnRmParam.eState == RM_ON_GOING &&
+	    prSwRfb->u2PacketLen >= OFFSET_OF(WLAN_BEACON_FRAME_T, aucInfoElem)) {
 		struct RM_BEACON_REPORT_PARAMS rRepParams;
 		P_WLAN_BEACON_FRAME_T prWlanBeacon = (P_WLAN_BEACON_FRAME_T)prSwRfb->pvHeader;
 		P_WLAN_BEACON_FRAME_BODY_T prRepBeaconBody = (P_WLAN_BEACON_FRAME_BODY_T)&rRepParams.aucBcnFixedField;
@@ -2246,6 +2251,7 @@ VOID scanCollectBeaconReport(IN P_ADAPTER_T prAdapter, PUINT_8 pucIEBuf,
 	UINT_16 u2RemainLen = 0;
 	BOOLEAN fgValidChannel = FALSE;
 	UINT_16 u2IeSize = 0;
+	BOOLEAN fgSsidFound = FALSE;
 
 	if (!EQUAL_MAC_ADDR(prBcnReq->aucBssid, "\xff\xff\xff\xff\xff\xff") &&
 		!EQUAL_MAC_ADDR(prBcnReq->aucBssid, pucBssid)) {
@@ -2261,7 +2267,7 @@ VOID scanCollectBeaconReport(IN P_ADAPTER_T prAdapter, PUINT_8 pucIEBuf,
 
 	u2RemainLen = prRmReq->prCurrMeasElem->ucLength - 3 - OFFSET_OF(RM_BCN_REQ_T, aucSubElements);
 	pucSubIE = &prBcnReq->aucSubElements[0];
-	while (u2RemainLen > 0) {
+	while (u2RemainLen >= ELEM_HDR_LEN) {
 		u2IeSize = IE_SIZE(pucSubIE);
 		if (u2IeSize > u2RemainLen)
 			break;
@@ -2270,21 +2276,28 @@ VOID scanCollectBeaconReport(IN P_ADAPTER_T prAdapter, PUINT_8 pucIEBuf,
 			/* length of sub-element ssid is 0 or first byte is 0, means wildcard ssid matching */
 			if (!IE_LEN(pucSubIE) || !pucSubIE[2])
 				break;
+			pucIE = pucIEBuf;
+			fgSsidFound = FALSE;
 			IE_FOR_EACH(pucIE, u2IELength, u2Offset) {
-				if (IE_ID(pucIE) == ELEM_ID_SSID)
+				if (IE_ID(pucIE) == ELEM_ID_SSID) {
+					fgSsidFound = TRUE;
 					break;
+				}
 			}
-			if (EQUAL_SSID(&pucIE[2], pucIE[1], &pucSubIE[2], pucSubIE[1]))
+			if (fgSsidFound && EQUAL_SSID(&pucIE[2], pucIE[1], &pucSubIE[2], pucSubIE[1]))
 				break;
-			DBGLOG(SCN, TRACE,
-				"SSID mismatch, req(len %d, %s), bcn(id %d, len %d, %s)\n",
-				pucSubIE[1], &pucSubIE[2], pucIE[0], pucIE[1], &pucIE[2]);
+			DBGLOG(SCN, TRACE, "SSID mismatch, req len %d, bcn has SSID %d\n",
+				pucSubIE[1], fgSsidFound);
 			return; /* don't match SSID, don't report it */
 		case 1: /* Beacon Reporting Information */
+			if (u2RemainLen < 5)
+				break;
 			ucCondition = pucSubIE[3];
 			ucRefValue = pucSubIE[4];
 			break;
 		case 2: /* Reporting Detail Element */
+			if (IE_LEN(pucSubIE) < 1)
+				break;
 			ucReportDetail = pucSubIE[2];
 			break;
 		case 10: /* Request Elements */

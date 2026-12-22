@@ -2020,6 +2020,12 @@ void rsnStartSaQueryTimer(IN P_ADAPTER_T prAdapter)
 
 	DBGLOG(RSN, INFO, "MFP: Start Sa Query\n");
 
+	/* No AP yet (join) or no longer (disconnected) */
+	if (!prBssInfo->prStaRecOfAP) {
+		rsnStopSaQuery(prAdapter);
+		return;
+	}
+
 	if (prBssSpecInfo->u4SaQueryCount > 0 && rsnCheckSaQueryTimeout(prAdapter)) {
 		DBGLOG(RSN, INFO, "MFP: u4SaQueryCount count =%d\n", prBssSpecInfo->u4SaQueryCount);
 		return;
@@ -2257,7 +2263,7 @@ void rsnSaQueryAction(IN P_ADAPTER_T prAdapter, IN P_SW_RFB_T prSwRfb)
 	if (!prStaRec)
 		return;
 
-	if (prSwRfb->u2PacketLen < ACTION_SA_QUERY_TR_ID_LEN) {
+	if (prSwRfb->u2PacketLen < OFFSET_OF(ACTION_SA_QUERY_FRAME, ucTransId) + ACTION_SA_QUERY_TR_ID_LEN) {
 		DBGLOG(RSN, WARN, "IEEE 802.11: Too short SA Query Action frame (len=%u)\n",
 				    prSwRfb->u2PacketLen);
 		return;
@@ -2329,7 +2335,7 @@ BOOLEAN rsnCheckRxMgmt(IN P_ADAPTER_T prAdapter, IN P_SW_RFB_T prSwRfb, IN UINT_
 			/* "Dropped unprotected Robust Action frame from an MFP STA" */
 			/* exclude Public Action */
 			if ((prMgmtFrame->u2FrameCtrl & MASK_FC_SUBTYPE) == MAC_FRAME_ACTION) {
-				UINT_8 ucAction = *prSwRfb->pucRecvBuff;
+				UINT_8 ucAction = ((P_WLAN_ACTION_FRAME) prMgmtFrame)->ucCategory;
 
 				if (ucAction != CATEGORY_PUBLIC_ACTION && ucAction != CATEGORY_HT_ACTION) {
 					DBGLOG(RSN, INFO, "RX MGT: UnProtected Robust Action frame = %d\n", ucAction);
@@ -2348,6 +2354,7 @@ BOOLEAN rsnCheckRxMgmt(IN P_ADAPTER_T prAdapter, IN P_SW_RFB_T prSwRfb, IN UINT_
 				if ((prStaRec != NULL) &&
 				    (prStaRec->ucStaState > STA_STATE_1) &&
 				    fgUnicast &&
+				    prAdapter->rWifiVar.rAisSpecificBssInfo.u4SaQueryCount == 0 &&
 				    (prDisassocFrame->u2ReasonCode == REASON_CODE_CLASS_2_ERR ||
 				    prDisassocFrame->u2ReasonCode == REASON_CODE_CLASS_3_ERR)) {
 					/* MFP test plan 5.3.3.5 */
