@@ -2455,10 +2455,11 @@ static MINT32 ISP_WriteReg(ISP_REG_IO_STRUCT *pRegIo)
 			goto EXIT;
 		}
 	} else {
-		pData = (MUINT8 *)kmalloc((pRegIo->Count) * sizeof(ISP_REG_STRUCT), GFP_ATOMIC);
+		pData = (MUINT8 *)kmalloc_array(pRegIo->Count, sizeof(ISP_REG_STRUCT), GFP_ATOMIC);
 		if (pData == NULL) {
 			LOG_DBG("ERROR: kmalloc failed, (process, pid, tgid)=(%s, %d, %d)", current->comm, current->pid, current->tgid);
 			Ret = -ENOMEM;
+			goto EXIT;
 		}
 		if (copy_from_user(pData, (MUINT8 *)(pRegIo->Data), pRegIo->Count * sizeof(ISP_REG_STRUCT)) != 0) {
 			LOG_ERR("copy_from_user failed");
@@ -2785,6 +2786,7 @@ static MINT32 ISP_RTBC_DEQUE(MINT32 dma)
 	MINT32 rt_dma = dma;
 	MUINT32 i = 0;
 	MUINT32 index = 0;
+	MUINT32 total = 0;
 
 	/* spin_lock_irqsave(&(g_IspInfo.SpinLockRTBC),g_Flash_SpinLock); */
 
@@ -2792,9 +2794,14 @@ static MINT32 ISP_RTBC_DEQUE(MINT32 dma)
 		LOG_DBG("[rtbc][DEQUE]+");
 	g_deque_buf.count = 0;
 
+	/* the table is mapped in user space: read the count once and bound it */
+	total = ACCESS_ONCE(g_pstRTBuf->ring_buf[rt_dma].total_count);
+	if (total > ISP_RT_BUF_SIZE)
+		total = ISP_RT_BUF_SIZE;
+
 	/* in SOF, "start" is next buffer index */
-	for (i = 0; i < g_pstRTBuf->ring_buf[rt_dma].total_count; i++) {
-		index = (g_pstRTBuf->ring_buf[rt_dma].start + i) % g_pstRTBuf->ring_buf[rt_dma].total_count;
+	for (i = 0; i < total; i++) {
+		index = (g_pstRTBuf->ring_buf[rt_dma].start + i) % total;
 
 		if (ISP_RTBC_BUF_FILLED == g_pstRTBuf->ring_buf[rt_dma].data[index].bFilled) {
 			g_pstRTBuf->ring_buf[rt_dma].data[index].bFilled = ISP_RTBC_BUF_LOCKED;
@@ -2811,7 +2818,7 @@ static MINT32 ISP_RTBC_DEQUE(MINT32 dma)
 				g_pstRTBuf->ring_buf[rt_dma].empty_count,
 				g_deque_buf.count);
 
-		for (i = 0; i <= g_pstRTBuf->ring_buf[rt_dma].total_count - 1; i++) {
+		for (i = 0; i < total; i++) {
 			LOG_DBG("[rtbc][DEQUE]Buf List:i(%d),memID(%d),size(0x%x),VA(0x%x),PA(0x%x),bFilled(%d)", i,
 				g_pstRTBuf->ring_buf[rt_dma].data[i].memID,
 				g_pstRTBuf->ring_buf[rt_dma].data[i].size,
@@ -3251,6 +3258,7 @@ static MINT32 ISP_SOF_Buf_Get(unsigned long long sec, unsigned long usec)
 
 	volatile MUINT32 curr_pa = 0;
 	MUINT32 i = 0;
+	MUINT32 total = 0;
 
 	/* ====== Read FBC Register Value ====== */
 
@@ -3286,13 +3294,16 @@ static MINT32 ISP_SOF_Buf_Get(unsigned long long sec, unsigned long usec)
 #if 1
 
 		/* verify write buffer,once pass1_done lost, WCNT is untrustful. */
-		if (ISP_RT_CQ0C_BUF_SIZE < g_pstRTBuf->ring_buf[_imgo_].total_count) {
-			LOG_ERR("[rtbc]buf cnt(%d)", g_pstRTBuf->ring_buf[_imgo_].total_count);
-			g_pstRTBuf->ring_buf[_imgo_].total_count = ISP_RT_CQ0C_BUF_SIZE;
+		/* the table is mapped in user space: read the count once */
+		total = ACCESS_ONCE(g_pstRTBuf->ring_buf[_imgo_].total_count);
+		if (ISP_RT_CQ0C_BUF_SIZE < total) {
+			LOG_ERR("[rtbc]buf cnt(%d)", total);
+			total = ISP_RT_CQ0C_BUF_SIZE;
+			g_pstRTBuf->ring_buf[_imgo_].total_count = total;
 		}
 
 		if (curr_pa != g_pstRTBuf->ring_buf[_imgo_].data[curr_imgo].base_pAddr) {
-			for (i = 0; i < g_pstRTBuf->ring_buf[_imgo_].total_count; i++) {
+			for (i = 0; i < total; i++) {
 				if (curr_pa == g_pstRTBuf->ring_buf[_imgo_].data[i].base_pAddr) {
 					if (g_IspInfo.DebugMask & ISP_DBG_BUF_CTRL)
 						LOG_DBG("[rtbc]curr:old/new(%d/%d)", curr_imgo, i);
@@ -4392,9 +4403,9 @@ EXIT:
 static MINT32 mmap_kmem(struct file *filp, struct vm_area_struct *vma)
 {
 	MINT32 ret;
-	long length = 0;
+	unsigned long length = 0;
 
-	length = (long)(vma->vm_end - vma->vm_start);
+	length = (vma->vm_end - vma->vm_start);
 
 	/* check length - do not allow larger mappings than the number of  pages allocated */
 	if (length > RT_BUF_TBL_NPAGES * PAGE_SIZE)
@@ -4425,10 +4436,10 @@ static MINT32 mmap_kmem(struct file *filp, struct vm_area_struct *vma)
 static MINT32 ISP_mmap(struct file *pFile, struct vm_area_struct *pVma)
 {
 	/* LOG_DBG("+"); */
-	long length = 0;
+	unsigned long length = 0;
 	MUINT32 pfn = 0x0;
 
-	length = (long)(pVma->vm_end - pVma->vm_start);
+	length = (pVma->vm_end - pVma->vm_start);
 	/* at offset RT_BUF_TBL_NPAGES we map the kmalloc'd area */
 	if (pVma->vm_pgoff == RT_BUF_TBL_NPAGES)
 		return mmap_kmem(pFile, pVma);
@@ -5145,6 +5156,7 @@ static ssize_t ISP_RegDebug(struct file *pFile,
 		LOG_ERR("copy_from_user() fail.");
 		return -EFAULT;
 	}
+	RegBuf[CopyBufSize] = '\0';
 
 	if (sscanf(RegBuf, "%x %x", &Addr, &Data) == 2) {
 		ISP_WR32((ISP_ADDR_CAMINF + Addr), Data);
@@ -5453,6 +5465,11 @@ bool ISP_RegCallback(ISP_CALLBACK_STRUCT *pCallback)
 		return false;
 	}
 
+	if (pCallback->Type >= ISP_CALLBACK_AMOUNT) {
+		LOG_ERR("Type(%d) must smaller than %d", pCallback->Type, ISP_CALLBACK_AMOUNT);
+		return false;
+	}
+
 	LOG_DBG("Type(%d)", pCallback->Type);
 	g_IspInfo.Callback[pCallback->Type].Func = pCallback->Func;
 
@@ -5465,7 +5482,7 @@ EXPORT_SYMBOL(ISP_RegCallback);
 ********************************************************************************/
 bool ISP_UnregCallback(ISP_CALLBACK_ENUM Type)
 {
-	if (Type > ISP_CALLBACK_AMOUNT) {
+	if (Type >= ISP_CALLBACK_AMOUNT) {
 		LOG_ERR("Type(%d) must smaller than %d", Type, ISP_CALLBACK_AMOUNT);
 		return false;
 	}

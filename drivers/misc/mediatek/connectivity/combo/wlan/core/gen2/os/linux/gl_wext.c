@@ -2791,7 +2791,7 @@ wext_set_auth(IN struct net_device *prNetDev,
 */
 /*----------------------------------------------------------------------------*/
 #if CFG_SUPPORT_WAPI
-UINT_8 keyStructBuf[320];	/* add/remove key shared buffer */
+UINT_8 keyStructBuf[1024];	/* add/remove key shared buffer */
 #else
 UINT_8 keyStructBuf[100];	/* add/remove key shared buffer */
 #endif

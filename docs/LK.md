@@ -1,8 +1,8 @@
-# LK stock AC8227L (`lk.img`, firmware V1.1.80R6)
+# LK stock AC8227L (V1.1.80R6 et V1.1.21R7), et différences de l'AC8257
 
-Ce que fait le bootloader LK du stock, lu par analyse statique de `lk.img` (paquet ACUPG V1.1.80R6). Le fichier
-lui-même, son désassemblage et la partition `secro` ne sont pas dans ce dépôt. Rien n'a encore été testé sur une
-unité : ce sont des déductions du code.
+Ce que fait le bootloader LK du stock, lu par analyse statique. Les fichiers eux-mêmes, leur désassemblage et la
+partition `secro` ne sont pas dans ce dépôt. Sauf mention « essai » ou « vérifié », ce sont des déductions du code.
+Adresses : V1.1.80R6, sauf mention 21R7.
 
 ## Format
 | Champ | Valeur |
@@ -33,6 +33,38 @@ Source : AOSP oreo-mr1-release, [`init/Android.mk`](https://android.googlesource
 (`ALLOW_PERMISSIVE_SELINUX=1` seulement pour `userdebug eng`) et
 [`init/init.cpp`](https://android.googlesource.com/platform/system/core/+/refs/heads/oreo-mr1-release/init/init.cpp)
 (`selinux_is_enforcing()`).
+
+La ligne complète est limitée à 1 024 octets : au-delà, le LK s'arrête sur une erreur et le noyau n'est pas lancé. Une
+ligne normale fait environ 650 octets.
+
+## Logo de démarrage (AC8227L)
+Le LK ne montre pas le logo lui-même. C'est l'ARM2, un petit processeur à part, qui allume l'affichage.
+
+| Étape | Qui | Quoi |
+|---|---|---|
+| 1 | preloader | lit l'adresse de la mémoire de l'ARM2 dans le DTB de `boot`, charge l'ARM2 et le lance, à chaque démarrage |
+| 2 | LK | charge la partition `LOGO` dans le framebuffer, puis lève un drapeau pour l'ARM2 |
+| 3 | ARM2 | regarde d'abord la marche arrière (GPIO43, filtrage 600 ms), puis attend le drapeau, allume les couches d'affichage et le rétroéclairage, et répond au LK |
+| 4 | LK | **ne lit pas cette réponse** lors d'un démarrage normal (seulement avant une mise à jour USB / SD) et lance le noyau |
+| 5 | noyau LibreHU | `mtkfb_probe` remet le framebuffer à zéro vers 2,9 s : le logo disparaît, même sans animation de démarrage |
+
+Conséquences pour un écran **allumé mais noir** au démarrage :
+
+- Si l'ARM2 répond après l'étape 5, le logo n'est jamais visible, et rien ne le signale.
+- Si GPIO43 est lu à 0 (marche arrière), l'ARM2 affiche l'entrée caméra au lieu du logo. Sans caméra, c'est noir.
+- Le rétroéclairage reste allumé par le MCU pendant un `reboot` : « écran allumé » ne dit pas où ça bloque.
+
+La cause exacte sur une unité n'est pas prouvée. À relever après un démarrage sans logo, puis après un démarrage avec :
+
+```bash
+adb shell cat /proc/arm2_log
+```
+```bash
+adb shell cat /proc/cmdline
+```
+
+`/proc/last_arm2_log` ne sert à rien ici : le preloader efface ce journal à chaque démarrage. L'option `--logo-wait` de
+`lkpatch.py` (plus bas) fait attendre le LK à l'étape 4 et écrit ce qu'il a vu dans `/proc/cmdline`.
 
 ## Démarrage vérifié
 | État | Effet |
@@ -134,18 +166,48 @@ Le LK a son propre programme de mise à jour (`[UPG]`), sans Android ni PC :
 
 [`tools/lkpatch`](https://github.com/LibreHU/android_device_alps_8227l_demo/tree/main/tools/lkpatch) (et la page
 [lk-patch.html](https://librehu.github.io/lk-patch.html) du site, même résultat dans le navigateur) patche le LK stock
-de l'unité, trouvé dans sa propre sauvegarde. Expérimental : pas encore démarré sur une unité.
+de l'unité, trouvé dans sa propre sauvegarde. Il démarre sur une JCAC10003 V1.1.80R6 (JAC_8229C2) avec les options par
+défaut ; le reste est vérifié sur les fichiers et dans un émulateur seulement.
 
 - Drapeau RTC recovery (bit 4 de `RTC_PDN1`) : lu puis effacé, donc à usage unique.
 - Commande de `MISC` (`boot-recovery`, `bootonce-bootloader`) : les 32 octets de la commande sont effacés et le
   secteur 0 réécrit avant de choisir le mode ; le statut et les arguments du recovery restent. `bootonce-bootloader`
   choisit fastboot (mode `0x63`).
-- Compteur MetaZone `0x101A2` : plus lu ni incrémenté.
+- Compteur MetaZone `0x101A2` : plus lu ni incrémenté (`--keep-counter` le garde).
 - Drapeau RTC fastboot (bit 13, posé par `reboot bootloader` du noyau et par `fastboot reboot-bootloader`) : lu à la
   fin du choix du mode, effacé, et choisit fastboot. Le LK stock le pose sans jamais le lire.
 - `flashing unlock` / `flashing lock` : sans attente des touches Volume, sans effacement de `userdata`.
-- Écran « Orange State » de 5 s : sauté (option pour le garder) ; l'état `orange` reste transmis au noyau.
+- Écran « Orange State » de 5 s : sauté (`--keep-orange` le garde) ; l'état `orange` reste transmis au noyau.
+- `--logo-wait` (essai, pas actif par défaut) : attend la réponse de l'ARM2, 2 s au plus, puis ajoute
+  `librehu.logo=<réponse>,<attente en ms>,<GPIO43>,<couches allumées>,<adresse de la couche 0>` à la ligne de commande.
+  `29a` = affichage allumé ; `1415f` = l'ARM2 n'a pas répondu ; GPIO43 à `0` = marche arrière.
 
 Rien n'est à un offset fixe : chaque endroit est trouvé par la forme du code et refusé s'il manque ou s'il est trouvé
-deux fois. Vérifié sur les LK V1.1.21R7 et V1.1.80R6 (mêmes endroits que le LK patché à la main qui marche sur une
-JCAC10003, et nouveau code exécuté dans un émulateur avec les vraies fonctions du LK).
+deux fois. Vérifié sur les LK V1.1.21R7, V1.1.80R6 et JCAC10S08 de 2020 (nouveau code exécuté dans un émulateur avec les
+vraies fonctions du LK).
+
+## LK de l'AC8257 (UJC201) : ce qui change
+
+| Sujet | AC8227L (JCAC10003) | AC8257 (UJC201) |
+|---|---|---|
+| Adresse de chargement | `0x81E00000` | `0x48000000` |
+| Partitions | `LK` seule, 384 Kio, pas de certificat | `lk` et `lk2` identiques, 2 Mio, suivies de deux certificats |
+| Logo | allumé par l'ARM2 | dessiné par le LK lui-même |
+| `reboot bootloader` | ignoré par le stock | ouvre fastboot, une fois |
+| `reboot recovery` | drapeau jamais effacé (boucle) | drapeau effacé après lecture |
+| Compteur MetaZone `0x101A2`, au-delà de 4 | recovery forcé | cherche `jac.upd` sur SD puis USB, et l'installe s'il le trouve ; sinon démarrage normal |
+| Verrou | verrouillé d'origine | déverrouillé d'origine (`seccfg`), pas d'écran « Orange State » |
+
+- **Sous LineageOS, le compteur `0x101A2` n'est jamais remis à zéro.** Un démarrage sur six passe donc par cette
+  recherche. Une clé USB ou une carte SD qui contient `jac.upd` réinstallerait le système de Jancar sans rien demander.
+- `lkpatch.py` sait couper ce compteur et rendre `flashing unlock` / `lock` utilisables sans touche ni effacement. Pas
+  encore essayé sur une unité.
+- Le second certificat contient l'empreinte du LK d'origine, donc un LK modifié ne lui correspond plus. C'est le
+  **preloader** qui décide s'il vérifie le LK : jamais, seulement sur une unité verrouillée, ou toujours
+  ([wiki de kaeru](https://github.com/R0rt1z2/kaeru/wiki/Can-I-use-kaeru-on-my-device%3F)).
+  Le preloader d'une UJC201 a été lu (22/12/2026) et sa fonction de décision exécutée dans un émulateur : secure boot
+  désactivé à la compilation, il ne vérifie **jamais** le LK, unité verrouillée ou non. Un autre preloader peut être
+  réglé autrement. Le journal de démarrage montre alors une ligne `cert verify, part = lk` ; il se lit dans
+  `/proc/pl_lk` (root).
+- **`lk2` n'est pas un secours automatique.** Ce preloader charge `lk2` seulement si la table de partitions désigne `lk2`
+  et pas `lk`. Si le LK ne se charge pas, il s'arrête : il n'essaie pas `lk2`.

@@ -78,6 +78,8 @@ static const __le32 rndis_driver_version = cpu_to_le32(1);
 /* Function Prototypes */
 static rndis_resp_t *rndis_add_response(int configNr, u32 length);
 
+/* protects the resp_queue lists, not in rndis_params to keep its layout */
+static DEFINE_SPINLOCK(rndis_resp_lock);
 
 /* supported OIDs */
 static const u32 oid_supported_list[] =
@@ -702,15 +704,19 @@ static int rndis_set_response(int configNr, rndis_set_msg_type *buf)
 	rndis_resp_t *r;
 	struct rndis_params *params = rndis_per_dev_params + configNr;
 
+	BufLength = le32_to_cpu(buf->InformationBufferLength);
+	BufOffset = le32_to_cpu(buf->InformationBufferOffset);
+	/* must stay in the ep0 buffer, some OIDs always read 4 bytes */
+	if (BufOffset > USB_COMP_EP0_BUFSIZ - 8 - sizeof(__le32) ||
+	    BufLength > USB_COMP_EP0_BUFSIZ - 8 - BufOffset)
+		return -EINVAL;
+
 	r = rndis_add_response(configNr, sizeof(rndis_set_cmplt_type));
 	if (!r) {
 		RNDIS_DBG("rndis_add_response return NULL\n");
 		return -ENOMEM;
 	}
 	resp = (rndis_set_cmplt_type *)r->buf;
-
-	BufLength = le32_to_cpu(buf->InformationBufferLength);
-	BufOffset = le32_to_cpu(buf->InformationBufferOffset);
 
 #ifdef	VERBOSE_DEBUG
 	pr_debug("%s: Length: %d\n", __func__, BufLength);
@@ -949,6 +955,9 @@ int rndis_msg_parser(u8 configNr, u8 *buf)
 		 */
 		pr_warning("%s: unknown RNDIS message 0x%08X len %d\n",
 			__func__, MsgType, MsgLength);
+		/* Garbled message can be huge, so limit what we display */
+		if (MsgLength > 16)
+			MsgLength = 16;
 		{
 			unsigned i;
 
@@ -1076,7 +1085,9 @@ void rndis_free_response(int configNr, u8 *buf)
 {
 	rndis_resp_t *r;
 	struct list_head *act, *tmp;
+	unsigned long flags;
 
+	spin_lock_irqsave(&rndis_resp_lock, flags);
 	list_for_each_safe(act, tmp,
 			&(rndis_per_dev_params[configNr].resp_queue))
 	{
@@ -1089,6 +1100,7 @@ void rndis_free_response(int configNr, u8 *buf)
 			kfree(r);
 		}
 	}
+	spin_unlock_irqrestore(&rndis_resp_lock, flags);
 }
 EXPORT_SYMBOL_GPL(rndis_free_response);
 
@@ -1096,9 +1108,11 @@ u8 *rndis_get_next_response(int configNr, u32 *length)
 {
 	rndis_resp_t *r;
 	struct list_head *act, *tmp;
+	unsigned long flags;
 
 	if (!length) return NULL;
 
+	spin_lock_irqsave(&rndis_resp_lock, flags);
 	list_for_each_safe(act, tmp,
 			&(rndis_per_dev_params[configNr].resp_queue))
 	{
@@ -1106,9 +1120,11 @@ u8 *rndis_get_next_response(int configNr, u32 *length)
 		if (!r->send) {
 			r->send = 1;
 			*length = r->length;
+			spin_unlock_irqrestore(&rndis_resp_lock, flags);
 			return r->buf;
 		}
 	}
+	spin_unlock_irqrestore(&rndis_resp_lock, flags);
 
 	return NULL;
 }
@@ -1117,6 +1133,7 @@ EXPORT_SYMBOL_GPL(rndis_get_next_response);
 static rndis_resp_t *rndis_add_response(int configNr, u32 length)
 {
 	rndis_resp_t *r;
+	unsigned long flags;
 
 	/* NOTE: this gets copied into ether.c USB_BUFSIZ bytes ... */
 	r = kmalloc(sizeof(rndis_resp_t) + length, GFP_ATOMIC);
@@ -1126,8 +1143,10 @@ static rndis_resp_t *rndis_add_response(int configNr, u32 length)
 	r->length = length;
 	r->send = 0;
 
+	spin_lock_irqsave(&rndis_resp_lock, flags);
 	list_add_tail(&r->list,
 		&(rndis_per_dev_params[configNr].resp_queue));
+	spin_unlock_irqrestore(&rndis_resp_lock, flags);
 	return r;
 }
 
@@ -1163,7 +1182,9 @@ int rndis_rm_hdr(struct gether *port,
 		data_offset = le32_to_cpu(hdr->DataOffset);
 		data_len = le32_to_cpu(hdr->DataLength);
 
-		if (skb->len < msg_len ||
+		/* a message is never shorter than its header, sums can wrap */
+		if (skb->len < msg_len || msg_len < sizeof *hdr ||
+				data_offset > msg_len || data_len > msg_len ||
 				((data_offset + data_len + 8) > msg_len)) {
 			pr_err("invalid rndis message: %d/%d/%d/%d, len:%d\n",
 					le32_to_cpu(hdr->MessageType),

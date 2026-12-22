@@ -135,3 +135,30 @@ Avertissements du build r70 : 10 lignes. 9 `-Wmaybe-uninitialized` dans du code 
 `posix-cpu-timers.c`, `af_unix.c`, `soc-cache.c`, faux positifs connus de GCC 4.9) et 1 à nous
 (`AUDIO_INFRA_BASE_VIRTUAL` inutilisé dans `btcvsd/inc/mt8127/AudDrv_BTCVSD.h`), corrigé (r71).
 
+## Audit du 22/12/2026 (r89) et corrections
+
+Relecture des entrées ouvertes aux applis (`copy_from_user`, `mmap`, ioctl, droits des fichiers) dans le code MediaTek,
+Autochips et Jancar, et contrôle des failles publiées dans les parties génériques. Règle : **aucune structure visible des
+modules ni aucun prototype exporté ne change** (621 symboles comparés, `module_layout` = `0xad738591`).
+
+| Partie | Corrigé |
+|---|---|
+| Affichage (`dispsys`) | plus de `mmap` sur `mtk_disp` (aucun programme du stock V1.1.21R7 ne s'en sert) ; `ddp_cmdq` contrôle la taille, le scénario et les mutex reçus, et ses fichiers de lecture ne dépassent plus le tampon ; un verrou rendu deux fois après une fin tardive |
+| Wi-Fi gen2 | longueurs des commandes privées et des clés (WAPI, Wi-Fi Direct) ; longueurs des éléments des trames reçues (balises, association, mesures, itinérance, TDLS, WMM, Wi-Fi Direct) ; réseaux protégés (802.11w, WPA3) : une trame refusée est jetée, la puce ne redémarre plus |
+| Caméra ISP, thermique | nombre de tampons lu une seule fois et borné, longueurs d'écriture bornées |
+| USB, côté autoradio | caméra UVC : CVE-2024-53104 ; son : CVE-2024-53197, CVE-2024-53150, CVE-2018-19824, CVE-2019-15117, CVE-2019-15118, CVE-2019-15927 ; clavier et souris : CVE-2024-50302, CVE-2020-0465 ; descripteurs : CVE-2025-39760, CVE-2018-20169 |
+| Son | `a8ff48cb7083` : carte USB qui échoue avant d'être enregistrée |
+| USB, autoradio branché à un PC ou à un téléphone | CVE-2021-39685, CVE-2022-25258, CVE-2022-25375 ; longueurs des trames NCM |
+| Binder | CVE-2019-2215, CVE-2020-0030, CVE-2020-0423, CVE-2022-20421, CVE-2019-2213, CVE-2019-2025, CVE-2019-1999, CVE-2018-9465, CVE-2018-20510 |
+| epoll, AF_UNIX | CVE-2020-0466, CVE-2021-1048, CVE-2021-0920, CVE-2024-26923 |
+| Réseau | CVE-2024-36971, CVE-2019-11478 (CVE-2019-11477 sans objet : compteur sur 32 bits ici) |
+| Minuteries, points d'arrêt | CVE-2025-38352, CVE-2018-1000199 |
+
+**Essais** : le code générique de cet arbre a été démarré sous QEMU (`virt`, 4 cœurs ARMv7) avec lockdep, SLUB debug, kmemleak
+et `DEBUG_LIST`, avant et après les corrections : sockets UNIX, epoll, binder, TCP, minuteries, et de faux appareils USB
+(cartes son de classe 1 et 2, caméra, souris, descripteurs abîmés). Avant : panique dans binder, dans le son USB et dans la
+caméra USB. Après : aucune erreur ; seule fuite restante, celle du binder officiel (un nœud quand un processus meurt pendant un appel). Pas couvert par ces essais : les pilotes MediaTek, le Wi-Fi, les points d'arrêt matériels, un vrai autoradio.
+
+**Reste ouvert** : CVE-2021-39686 (demande de changer les prototypes LSM), CVE-2018-12896 (changerait une structure),
+`DISP_IOCTL_MUTEX_CONTROL` (garde un mutex entre deux appels, utilisé par `atci_service`), contenu des commandes GCE non
+filtré, table des tampons de la caméra partagée avec l'espace utilisateur.

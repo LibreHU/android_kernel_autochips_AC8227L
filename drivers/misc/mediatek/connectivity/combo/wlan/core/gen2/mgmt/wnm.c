@@ -510,7 +510,9 @@ VOID wnmRecvBTMRequest(IN P_ADAPTER_T prAdapter, IN P_SW_RFB_T prSwRfb)
 	}
 	ucRequestMode = prBtmParam->ucRequestMode;
 	u2TmpLen = OFFSET_OF(struct ACTION_BTM_REQ_FRAME_T, aucOptInfo);
-	if (ucRequestMode & BTM_REQ_MODE_BSS_TERM_INCLUDE) {
+	/* An optional field which is not in the received frame is ignored */
+	if ((ucRequestMode & BTM_REQ_MODE_BSS_TERM_INCLUDE) &&
+		prSwRfb->u2PacketLen >= u2TmpLen + sizeof(struct SUB_IE_BSS_TERM_DURATION_T)) {
 		struct SUB_IE_BSS_TERM_DURATION_T *prBssTermDuration =
 				(struct SUB_IE_BSS_TERM_DURATION_T *)pucOptInfo;
 
@@ -519,7 +521,8 @@ VOID wnmRecvBTMRequest(IN P_ADAPTER_T prAdapter, IN P_SW_RFB_T prSwRfb)
 		pucOptInfo += sizeof(*prBssTermDuration);
 		u2TmpLen += sizeof(*prBssTermDuration);
 	}
-	if (ucRequestMode & BTM_REQ_MODE_ESS_DISC_IMM) {
+	if ((ucRequestMode & BTM_REQ_MODE_ESS_DISC_IMM) &&
+		prSwRfb->u2PacketLen > u2TmpLen && prSwRfb->u2PacketLen > u2TmpLen + pucOptInfo[0]) {
 		kalMemCopy(prBtmParam->aucSessionURL, &pucOptInfo[1], pucOptInfo[0]);
 		prBtmParam->ucSessionURLLen = pucOptInfo[0];
 		u2TmpLen += pucOptInfo[0];
@@ -529,6 +532,9 @@ VOID wnmRecvBTMRequest(IN P_ADAPTER_T prAdapter, IN P_SW_RFB_T prSwRfb)
 
 	if (ucRequestMode & BTM_REQ_MODE_CAND_INCLUDED_BIT) {
 		if (prSwRfb->u2PacketLen > u2TmpLen) {
+			if (prBtmParam->u2PeerNeighborBssLen > 0)
+				kalMemFree(prBtmParam->pucPeerNeighborBss, VIR_MEM_TYPE,
+					prBtmParam->u2PeerNeighborBssLen);
 			prBtmParam->u2PeerNeighborBssLen = prSwRfb->u2PacketLen - u2TmpLen;
 			prBtmParam->pucPeerNeighborBss =
 				kalMemAlloc(prBtmParam->u2PeerNeighborBssLen, VIR_MEM_TYPE);

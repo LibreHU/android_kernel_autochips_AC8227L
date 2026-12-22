@@ -705,7 +705,8 @@ static int data_ep_set_params(struct snd_usb_endpoint *ep,
 		u->index = i;
 		u->ep = ep;
 		u->packets = urb_packs;
-		u->buffer_size = maxsize * u->packets;
+		/* with fill_max, the packets are bigger than maxsize */
+		u->buffer_size = max(maxsize, ep->curpacksize) * u->packets;
 
 		if (fmt->fmt_type == UAC_FORMAT_TYPE_II)
 			u->packets++; /* for transfer delimiter */
@@ -1080,8 +1081,11 @@ void snd_usb_handle_sync_urb(struct snd_usb_endpoint *ep,
 		out_packet->packets = in_ctx->packets;
 		for (i = 0; i < in_ctx->packets; i++) {
 			if (urb->iso_frame_desc[i].status == 0)
+				/* no more than the playback URB buffer holds */
 				out_packet->packet_size[i] =
-					urb->iso_frame_desc[i].actual_length / sender->stride;
+					min_t(unsigned int,
+					      urb->iso_frame_desc[i].actual_length / sender->stride,
+					      ep->curpacksize / ep->stride);
 			else
 				out_packet->packet_size[i] = 0;
 		}

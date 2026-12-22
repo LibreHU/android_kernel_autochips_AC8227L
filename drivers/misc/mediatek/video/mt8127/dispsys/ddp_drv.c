@@ -2541,7 +2541,7 @@ static long disp_unlocked_ioctl(struct file *file, unsigned int cmd, unsigned lo
 			DISP_ERR("DISP_IOCTL_LOCK_RESOURCE, copy_from_user failed\n");
 			return -EFAULT;
 		}
-		if ((-1) != mutex_id) {
+		if (mutex_id >= 0 && mutex_id < 32) {
 			int ret = wait_event_interruptible_timeout(gResourceWaitQueue,
 								   (gLockedResource &
 								    (1 << mutex_id)) == 0,
@@ -2561,7 +2561,7 @@ static long disp_unlocked_ioctl(struct file *file, unsigned int cmd, unsigned lo
 			pNode->u4LockedResource = gLockedResource;
 			spin_unlock(&pNode->node_lock);
 		} else {
-			DISP_ERR("DISP_IOCTL_LOCK_RESOURCE, mutex_id = -1 failed\n");
+			DISP_ERR("DISP_IOCTL_LOCK_RESOURCE, mutex_id = %d failed\n", mutex_id);
 			return -EFAULT;
 		}
 		break;
@@ -2572,7 +2572,7 @@ static long disp_unlocked_ioctl(struct file *file, unsigned int cmd, unsigned lo
 			DISP_ERR("DISP_IOCTL_UNLOCK_RESOURCE, copy_from_user failed\n");
 			return -EFAULT;
 		}
-		if ((-1) != mutex_id) {
+		if (mutex_id >= 0 && mutex_id < 32) {
 			spin_lock(&gResourceLock);
 			gLockedResource &= ~(1 << mutex_id);
 			spin_unlock(&gResourceLock);
@@ -2583,7 +2583,7 @@ static long disp_unlocked_ioctl(struct file *file, unsigned int cmd, unsigned lo
 
 			wake_up_interruptible(&gResourceWaitQueue);
 		} else {
-			DISP_ERR("DISP_IOCTL_UNLOCK_RESOURCE, mutex_id = -1 failed\n");
+			DISP_ERR("DISP_IOCTL_UNLOCK_RESOURCE, mutex_id = %d failed\n", mutex_id);
 			return -EFAULT;
 		}
 		break;
@@ -3246,34 +3246,14 @@ static int disp_flush(struct file *file, fl_owner_t a_id)
 	return 0;
 }
 
-/* remap register to user space */
-static int disp_mmap(struct file *file, struct vm_area_struct *a_pstVMArea)
-{
-
-	a_pstVMArea->vm_page_prot = pgprot_noncached(a_pstVMArea->vm_page_prot);
-	if (remap_pfn_range(a_pstVMArea,
-			    a_pstVMArea->vm_start,
-			    a_pstVMArea->vm_pgoff,
-			    (a_pstVMArea->vm_end - a_pstVMArea->vm_start),
-			    a_pstVMArea->vm_page_prot)) {
-		DISP_MSG("MMAP failed!!\n");
-		return -1;
-	}
-
-
-	return 0;
-}
-
-
-/* Kernel interface */
+/* Kernel interface. No mmap: user space reaches the registers through the ioctls only. */
 static const struct file_operations disp_fops = {
 	.owner = THIS_MODULE,
 	.unlocked_ioctl = disp_unlocked_ioctl,
 	.open = disp_open,
 	.release = disp_release,
 	.flush = disp_flush,
-	.read = disp_read,
-	.mmap = disp_mmap
+	.read = disp_read
 };
 
 static int disp_probe(struct platform_device *pdev)

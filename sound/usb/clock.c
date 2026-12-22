@@ -34,6 +34,8 @@
 #include "clock.h"
 #include "quirks.h"
 
+#define MAX_CLOCK_ENTITIES	32	/* visited for one clock path */
+
 static struct uac_clock_source_descriptor *
 	snd_usb_find_clock_source(struct usb_host_interface *ctrl_iface,
 				  int clock_id)
@@ -43,7 +45,7 @@ static struct uac_clock_source_descriptor *
 	while ((cs = snd_usb_find_csint_desc(ctrl_iface->extra,
 					     ctrl_iface->extralen,
 					     cs, UAC2_CLOCK_SOURCE))) {
-		if (cs->bClockID == clock_id)
+		if (cs->bLength >= sizeof(*cs) && cs->bClockID == clock_id)
 			return cs;
 	}
 
@@ -59,7 +61,8 @@ static struct uac_clock_selector_descriptor *
 	while ((cs = snd_usb_find_csint_desc(ctrl_iface->extra,
 					     ctrl_iface->extralen,
 					     cs, UAC2_CLOCK_SELECTOR))) {
-		if (cs->bClockID == clock_id)
+		if (cs->bLength >= sizeof(*cs) && cs->bClockID == clock_id &&
+		    cs->bLength >= sizeof(*cs) + cs->bNrInPins)
 			return cs;
 	}
 
@@ -75,7 +78,7 @@ static struct uac_clock_multiplier_descriptor *
 	while ((cs = snd_usb_find_csint_desc(ctrl_iface->extra,
 					     ctrl_iface->extralen,
 					     cs, UAC2_CLOCK_MULTIPLIER))) {
-		if (cs->bClockID == clock_id)
+		if (cs->bLength >= sizeof(*cs) && cs->bClockID == clock_id)
 			return cs;
 	}
 
@@ -177,7 +180,9 @@ static int __uac_clock_find_source(struct snd_usb_audio *chip,
 
 	entity_id &= 0xff;
 
-	if (test_and_set_bit(entity_id, visited)) {
+	/* the limit on the visited entities bounds the kernel stack usage */
+	if (test_and_set_bit(entity_id, visited) ||
+	    bitmap_weight(visited, 256) > MAX_CLOCK_ENTITIES) {
 		usb_audio_warn(chip,
 			 "%s(): recursive clock topology detected, id %d.\n",
 			 __func__, entity_id);

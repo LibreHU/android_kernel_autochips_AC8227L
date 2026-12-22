@@ -56,8 +56,10 @@ Comme le stock V1.1.80R6 :
 Passage de main avec l'ARM2 (16/12/2026, même code que les noyaux AC8257 4.9 et 4.19) : l'ioctl « appli prête »
 attend la réponse `MSG_ARM2_RESPONSE` dans une file statique, 10 s au plus (1 s depuis la mise en veille). Sans
 réponse, les horloges et la mémoire de l'ARM2 restent en place et le message n'est pas renvoyé ; la mise en veille
-est alors refusée (`-EBUSY`) au lieu de rester bloquée. Ce bloc dépend de `CONFIG_ATC_ARM2_ENABLE`, qui n'a pas de
-Kconfig sur l'AC8227L : il n'est pas compilé aujourd'hui. Les erreurs de `copy_to_user` rendent `-EFAULT`.
+est alors refusée (`-EBUSY`) au lieu de rester bloquée. Ce bloc dépend de `CONFIG_ATC_ARM2_ENABLE`, sans
+Kconfig : `backcar.c` le définit lui-même (l. 52), **il est donc compilé** (`System.map` de r84 : `backcar_isr_handler`,
+`arm2_resp_wq`, `arm2_resp_received` ; corrigé ici le 22/12/2026, la doc disait l'inverse). Les erreurs de
+`copy_to_user` rendent `-EFAULT`.
 
 Les ioctls ont les numéros du stock (`0x01`, `0x06`, `0x07`, `0x11` à `0x15`) ; `0x16` (état de l'ARM2) vient de
 l'AC8257, en plus.
@@ -143,7 +145,7 @@ la metazone ci-dessous). Une partie des autres n'est qu'un autre nom ou une fonc
   réveille une tâche (`wch_hw_get_buf_thread`) qui passe les trames au DI, et le DI les rend par
   `wch_hw_set_di_buf_status` (appelé par `avin`). L'AC8257 donne un seul tampon par déclenchement. Les deux
   conceptions pilotent le même bloc ; on garde celle de l'AC8257 tant qu'aucun essai sur carte n'est possible
-  (désassemblage décodé, notes dans le vault).
+  (désassemblage décodé).
 
 **Fait** dans `drivers/misc/autochips/` (suite du 07/12/2026) : `MetaZone_ReadReserved`, `_WriteReserved` et
 leurs variantes `_Offset` avec leurs ioctls ; `arm2_log` lit le journal ARM2 d'un bloc à chaque lecture

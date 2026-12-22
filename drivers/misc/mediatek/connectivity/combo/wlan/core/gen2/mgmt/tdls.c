@@ -5400,6 +5400,7 @@ VOID TdlsexRxFrameHandle(GLUE_INFO_T *prGlueInfo, struct sk_buff *skb)
 		pPkt += 12 + 2 + 2 + 1 + 1 + 2;	/* skip action, dialog token, capability */
 	else
 		pPkt += 12 + 2 + 2 + 1 + 2 + 1 + 2;	/* skip action, status code, dialog token, capability */
+	s2FmeLen -= (INT16) (pPkt - skb->data);
 
 	eNetworkType = GLUE_GET_PKT_IS_P2P(skb) ? NETWORK_TYPE_P2P_INDEX : NETWORK_TYPE_AIS_INDEX;
 	/* check station record */
@@ -5423,9 +5424,11 @@ VOID TdlsexRxFrameHandle(GLUE_INFO_T *prGlueInfo, struct sk_buff *skb)
 
 	/* backup HT IE to station record */
 	/* TODO: Maybe our TDLS only supports non-11n */
-	while (s2FmeLen > 0) {
+	while (s2FmeLen >= 2) {
 		ucElmId = *pPkt++;
 		ucElmLen = *pPkt++;
+		if (ucElmLen > s2FmeLen - 2)
+			return;
 
 		switch (ucElmId) {
 		case ELEM_ID_HT_CAP:	/* 0x2d */

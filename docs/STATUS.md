@@ -25,6 +25,8 @@ Premiers essais sur une unité le 09/12/2026 : voir [Essais sur l'unité JCAC100
 | Suite des logs r64 et parité stock (12/12/2026) : `ioctl` MetaZone dans l'ordre Win32 (r66), 2e port USB `usb21` (r67), tas ION réservé + alimentation LVDS + `lcm_index` (r69), PCM `Carplay_Voice_Call_Playback` (r70) | CI verte, 0 CRC changé ; pas encore essayé sur l'unité ([MISSING.md](MISSING.md), [AUDIT.md](AUDIT.md)) |
 | Correctifs du noyau Jancar AC8257 (16/12/2026) : `mtk_tpd`, FocalTech (états d'alimentation facultatifs, retrait qui ne bloque plus), GT928 / `goodix_tool`, `dualarm` (attente bornée), `backcar` (passage de main ARM2, libération des réserves), tueur de mémoire (`librehu.service` et `jancar.services` épargnés, `/sys/module/lowmemorykiller/parameters/protect`), codes `KEY_JERRY_*` | CI verte `r77-6d4b3f28d` (9 avertissements génériques, aucun dans ces fichiers), pas essayé ([TOUCH.md](TOUCH.md), [AUTOCHIPS.md](AUTOCHIPS.md)) |
 | Écran MIPI des cartes JAC_8229C2 (16/12/2026) : pilote `nt35532_fhd_dsi_vdo_truly` reconstruit du stock (réglages et table d'init MIPI lus en MetaZone), choisi par `lcm_index=0` ; menu de démarrage tourné sur fb portrait | CI verte `r78-3da995cfb` ; **essayé sur une JAC_8229C2 le 16/12/2026 : démarre, écran OK** ([Essais sur la carte JAC_8229C2](#essais-sur-la-carte-jac_8229c2-écran-mipi-720--1280)) |
+| Relecture du 22/12/2026 : `focaltech_touch` (`/proc/ftxxxx-debug` : tampon de 25 octets rempli avec jusqu'à 512 octets, ouvert à toutes les applis ; comparaison bornée, mode 0660), `f_iap2` (écriture sans fin si l'iPhone ne lit plus, lecture pendant le débranchement), `carplay.c` (verrou prêt dès le départ, référence sur l'iPhone, plus de mutex dans la minuterie OTG), `gpios` (broches absentes du DT au démarrage), fichiers debugfs `memblock/4k`… retirés (mémoire perdue à chaque lecture), pauses de 20 ms des essais r54 retirées (init Mali, MFG et SMI ; la cause était PP2, corrigée en r56) | compilé, pas essayé sur une unité |
+| Audit de sécurité du 22/12/2026 (r89) : affichage, Wi-Fi, caméra, USB, binder, epoll, sockets, TCP, minuteries ([AUDIT.md](AUDIT.md)) | essayé sous QEMU pour le code générique, compilé pour les pilotes MediaTek, pas essayé sur une unité |
 | Démarrage sur une unité | 09/12/2026, JCAC10003 (image `recovery_test` en `RECOVERY`) : **Android démarre depuis r49** (adb, `uname` = notre build), **écran allumé depuis r51**, **tactile et luminosité depuis r56**, **MCU, Wi-Fi et BT depuis r58**, identifiant de carte depuis r60 ; r63 à essayer (DL2, BT CVSD, `gt9xx_disabletp`, sans faux clavier IR, MetaZone lue) ; détail et correctifs dans [Essais sur l'unité JCAC10003](#essais-sur-lunité-jcac10003) |
 
 ## Essais sur l'unité JCAC10003
@@ -52,8 +54,7 @@ Méthode `recovery_test` ([BUILD.md](BUILD.md)) : l'image va dans `RECOVERY`, `B
 
 ## Menu plein écran r81 du 17/12/2026
 
-[Build 50050235254](https://github.com/LibreHU/android_kernel_autochips_AC8227L/actions/runs/50050235254)
-du commit `4aa66db66`. SHA-256 de `boot_bootmenu_ac8227l.img` (16 Mio)
+[Sources r81](https://github.com/LibreHU/android_kernel_autochips_AC8227L/commit/ab08b121d). SHA-256 de `boot_bootmenu_ac8227l.img` (16 Mio)
 `cebad2b145d91430c25f151e2e2fe38a2ef8ce513a18560f7708502f6ca5226c`.
 
 Le menu choisit son rendu suivant les dimensions visibles de fb0. Il occupe tout l’écran
@@ -66,8 +67,7 @@ stock. LineageOS intègre séparément un menu compilé pour sa propre racine.
 
 ## Image commune r80 du 17/12/2026
 
-[Build 50002466332](https://github.com/LibreHU/android_kernel_autochips_AC8227L/actions/runs/50002466332)
-du commit `5c632663e`. SHA-256 de `boot_bootmenu_ac8227l.img` (16 Mio)
+[Sources r80](https://github.com/LibreHU/android_kernel_autochips_AC8227L/commit/ae7eda383). SHA-256 de `boot_bootmenu_ac8227l.img` (16 Mio)
 `694107e7c96fc174d5a0b8117b78aa87fede835c0b9abb6a1a22218698ebde8d`.
 
 - Ramdisk extrait de la publication, contrôlé sous QEMU ARM avec les deux vendors. Les fichiers

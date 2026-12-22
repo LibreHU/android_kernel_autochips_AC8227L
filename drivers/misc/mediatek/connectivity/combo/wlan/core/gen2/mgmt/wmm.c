@@ -760,6 +760,7 @@ wmmStartTsmMeasurement(P_ADAPTER_T prAdapter, ULONG ulParam)
 		/* if current TID is not admitted, don't start measurement, only save this requirement */
 		if (prStaRec->afgAcmRequired[prTsmReq->ucACI] && !(ucTsAcs & BIT(prTsmReq->ucACI))) {
 			DBGLOG(WMM, INFO, "ACM is set for UP %d, but No tspec is setup\n", ucTid);
+			cnmMemFree(prAdapter, prTsmReq);
 			rlmScheduleNextRm(prAdapter);
 			return;
 		}
@@ -795,16 +796,16 @@ wmmStartTsmMeasurement(P_ADAPTER_T prAdapter, ULONG ulParam)
 		}
 		prActiveTsmReq = wmmGetActiveTsmReq(prAdapter, ucTid, !!prTsmReq->u2Duration, TRUE);
 		/* if exist normal tsm on the same ts, replace it */
-		if (prActiveTsmReq->prTsmReq)
+		if (prActiveTsmReq->prTsmReq && prActiveTsmReq->prTsmReq != prTsmReq)
 			cnmMemFree(prAdapter, prActiveTsmReq->prTsmReq);
 		DBGLOG(WMM, INFO, "%p tid %d, aci %d, duration %d\n",
 			   prTsmReq, prTsmReq->ucTID, prTsmReq->ucACI, prTsmReq->u2Duration);
 		cnmTimerInitTimer(prAdapter, &prWMMInfo->rTsmTimer, wmmQueryTsmResult, (ULONG)prActiveTsmReq);
 		cnmTimerStartTimer(prAdapter, &prWMMInfo->rTsmTimer, TU_TO_MSEC(prTsmReq->u2Duration));
 	} else {
-		prActiveTsmReq = wmmGetActiveTsmReq(prAdapter, ucTid, !prTsmReq->u2Duration, TRUE);
+		prActiveTsmReq = wmmGetActiveTsmReq(prAdapter, ucTid, !!prTsmReq->u2Duration, TRUE);
 		/* if exist triggered tsm on the same ts, replace it */
-		if (prActiveTsmReq->prTsmReq)  {
+		if (prActiveTsmReq->prTsmReq && prActiveTsmReq->prTsmReq != prTsmReq)  {
 			cnmTimerStopTimer(prAdapter,  &prActiveTsmReq->rTsmTimer);
 			cnmMemFree(prAdapter, prActiveTsmReq->prTsmReq);
 		}
@@ -840,22 +841,15 @@ VOID wmmRemoveAllTsmMeasurement(P_ADAPTER_T prAdapter, BOOLEAN fgOnlyTriggered)
 {
 	P_LINK_T prActiveTsmLink = &prAdapter->rWifiVar.rWmmInfo.rActiveTsmReq;
 	struct ACTIVE_RM_TSM_REQ *prActiveTsm = NULL;
-	struct ACTIVE_RM_TSM_REQ *prHead =
-		LINK_PEEK_HEAD(prActiveTsmLink, struct ACTIVE_RM_TSM_REQ, rLinkEntry);
-	BOOLEAN fgFinished = FALSE;
+	struct ACTIVE_RM_TSM_REQ *prNextTsm = NULL;
 
 	if (!fgOnlyTriggered)
 		cnmTimerStopTimer(prAdapter, &prAdapter->rWifiVar.rWmmInfo.rTsmTimer);
-	do {
-		prActiveTsm = LINK_PEEK_TAIL(prActiveTsmLink, struct ACTIVE_RM_TSM_REQ, rLinkEntry);
-		if (!prActiveTsm)
-			break;
-		if (prActiveTsm == prHead)
-			fgFinished = TRUE;
+	LINK_FOR_EACH_ENTRY_SAFE(prActiveTsm, prNextTsm, prActiveTsmLink, rLinkEntry, struct ACTIVE_RM_TSM_REQ) {
 		if (fgOnlyTriggered && prActiveTsm->prTsmReq->u2Duration)
 			continue;
 		wmmRemoveTSM(prAdapter, prActiveTsm, TRUE);
-	} while (!fgFinished);
+	}
 	prAdapter->rWifiVar.rWmmInfo.rTriggeredTsmRptTime = 0;
 }
 
@@ -879,6 +873,9 @@ wmmParseQosAction(
 	switch (prWlanActionFrame->ucAction) {
 	case ACTION_ADDTS_RSP:
 	{
+		if (prSwRfb->u2PacketLen < prSwRfb->u2HeaderLen +
+			OFFSET_OF(ACTION_ADDTS_RSP_FRAME, aucInfoElem) - WLAN_MAC_HEADER_LEN)
+			break;
 		kalMemZero(&rStepParam, sizeof(rStepParam));
 		if (prWlanActionFrame->ucCategory == CATEGORY_WME_MGT_NOTIFICATION) {
 			struct WMM_ACTION_TSPEC_FRAME *prAddTsRsp = (struct WMM_ACTION_TSPEC_FRAME *)prWlanActionFrame;
@@ -931,6 +928,8 @@ wmmParseQosAction(
 			/* wmm Tspec */
 			struct WMM_ACTION_TSPEC_FRAME *prDelTs = (struct WMM_ACTION_TSPEC_FRAME *)prWlanActionFrame;
 
+			if (prSwRfb->u2PacketLen < OFFSET_OF(struct WMM_ACTION_TSPEC_FRAME, aucInfoElem))
+				break;
 			u2IEsBufLen = prSwRfb->u2PacketLen -
 				(UINT_16)OFFSET_OF(struct WMM_ACTION_TSPEC_FRAME, aucInfoElem);
 			u2Offset = 0;
@@ -976,6 +975,7 @@ wmmParseTspecIE(P_ADAPTER_T prAdapter, PUINT_8 pucIE, P_PARAM_QOS_TSPEC prTspec)
 		UINT_8 aucWfaOui[] = VENDOR_OUI_WFA;
 
 		if (prIeWmmTspec->ucId != ELEM_ID_VENDOR ||
+			 IE_LEN(pucIE) < ELEM_MAX_LEN_WMM_TSPEC ||
 			 kalMemCmp(prIeWmmTspec->aucOui, aucWfaOui, sizeof(aucWfaOui)) ||
 			 prIeWmmTspec->ucOuiType != VENDOR_OUI_TYPE_WMM ||
 			 prIeWmmTspec->ucOuiSubtype != VENDOR_OUI_SUBTYPE_WMM_TSPEC) {
@@ -1180,6 +1180,7 @@ UINT_32 wmmDumpActiveTspecs(P_ADAPTER_T prAdapter, PUINT_8 pucBuffer, UINT_16 u2
 {
 	UINT_8 ucTid = 0;
 	INT_32 i4BytesWritten = 0;
+	INT_32 i4LineLen = 0;
 
 	struct TSPEC_INFO *prTspec = &prAdapter->rWifiVar.rWmmInfo.arTsInfo[0];
 
@@ -1187,13 +1188,19 @@ UINT_32 wmmDumpActiveTspecs(P_ADAPTER_T prAdapter, PUINT_8 pucBuffer, UINT_16 u2
 		if (prTspec->eState != QOS_TS_ACTIVE)
 			continue;
 		if (u2BufferLen > 0 && pucBuffer) {
-			i4BytesWritten += kalSnprintf(pucBuffer+i4BytesWritten, u2BufferLen,
+			i4LineLen = kalSnprintf(pucBuffer+i4BytesWritten, u2BufferLen,
 						"Tid %d, AC %d, Dir %d, Uapsd %d, MediumTime %d, PhyRate %u\n",
 						ucTid, prTspec->eAC, prTspec->eDir, prTspec->fgUapsd,
 						prTspec->u2MediumTime, prTspec->u4PhyRate);
-			if (i4BytesWritten <= 0)
+			if (i4LineLen <= 0)
 				break;
-			u2BufferLen -= (UINT_16)i4BytesWritten;
+			if (i4LineLen >= u2BufferLen) {
+				/* The line was truncated, the buffer is full */
+				i4BytesWritten += u2BufferLen - 1;
+				break;
+			}
+			i4BytesWritten += i4LineLen;
+			u2BufferLen -= (UINT_16)i4LineLen;
 		} else
 			DBGLOG(WMM, INFO, "Tid %d, AC %d, Dir %d, Uapsd %d, MediumTime %d, PhyRate %u\n",
 				   ucTid, prTspec->eAC, prTspec->eDir, prTspec->fgUapsd,

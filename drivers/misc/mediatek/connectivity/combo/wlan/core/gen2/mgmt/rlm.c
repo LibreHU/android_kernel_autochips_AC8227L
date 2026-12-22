@@ -1102,7 +1102,7 @@ static UINT_8 rlmRecIeInfoForClient(P_ADAPTER_T prAdapter, P_BSS_INFO_T prBssInf
 
 #if CFG_SUPPORT_DFS		/* Add by Enlai */
 		case ELEM_ID_CH_SW_ANNOUNCEMENT:
-			{
+			if (IE_LEN(pucIE) >= (sizeof(IE_CHANNEL_SWITCH_T) - 2)) {
 				rlmProcessChannelSwitchIE(prAdapter, (P_IE_CHANNEL_SWITCH_T) pucIE);
 			}
 			break;
@@ -1523,6 +1523,8 @@ VOID rlmProcessAssocRsp(P_ADAPTER_T prAdapter, P_SW_RFB_T prSwRfb, PUINT_8 pucIE
 		{
 			struct IE_BSS_MAX_IDLE_PERIOD *prBssMaxIdle = (struct IE_BSS_MAX_IDLE_PERIOD *)pucIE;
 
+			if (IE_LEN(pucIE) < sizeof(struct IE_BSS_MAX_IDLE_PERIOD) - 2)
+				break;
 			prStaRec->u2MaxIdlePeriod = prBssMaxIdle->u2MaxIdlePeriod;
 			prStaRec->ucIdleOption = prBssMaxIdle->ucIdleOption;
 			break;
@@ -1789,7 +1791,7 @@ VOID rlmProcessSpecMgtAction(P_ADAPTER_T prAdapter, P_SW_RFB_T prSwRfb)
 
 	prRxFrame = (P_ACTION_CHANNEL_SWITCH_FRAME) prSwRfb->pvHeader;
 	DBGLOG(RLM, INFO, "[5G DFS]prRxFrame->ucAction[%d] \r\n", prRxFrame->ucAction);
-	if (prRxFrame->ucAction == ACTION_CHNL_SWITCH)
+	if (prRxFrame->ucAction == ACTION_CHNL_SWITCH && prSwRfb->u2PacketLen >= sizeof(*prRxFrame))
 		rlmProcessChannelSwitchIE(prAdapter, (P_IE_CHANNEL_SWITCH_T) prRxFrame->aucInfoElem);
 
 }
@@ -1952,7 +1954,7 @@ VOID rlmComposeEmptyBeaconReport(P_ADAPTER_T prAdapter)
 	prBcnReport->ucRSNI = 255; /* 255 means RSNI is not available */
 	prBcnReport->ucAntennaID = 1;
 
-	prRmRep->u2ReportFrameLen += IE_SIZE(&prRepIE);
+	prRmRep->u2ReportFrameLen += IE_SIZE(prRepIE);
 }
 
 VOID rlmFreeMeasurementResources(P_ADAPTER_T prAdapter)
@@ -2088,7 +2090,7 @@ schedule_next:
 				fgNewLoop = TRUE;
 				prRmReq->fgInitialLoop = FALSE;
 				prRmReq->u2Repetitions--;
-				prRmReq->prCurrMeasElem = (P_IE_MEASUREMENT_REQ_T)prRmReq->pucReqIeBuf;
+				prCurrReq = prRmReq->prCurrMeasElem = (P_IE_MEASUREMENT_REQ_T)prRmReq->pucReqIeBuf;
 				prRmReq->u2RemainReqLen = prRmReq->u2ReqIeBufLen;
 			} else {
 				/* don't free radio measurement resource due to TSM is running */
@@ -2154,6 +2156,15 @@ schedule_next:
 			wmmRemoveAllTsmMeasurement(prAdapter, TRUE);
 			break;
 		}
+		/* the TS tables of WMM only have WMM_TSPEC_ID_NUM entries */
+		if (((prTsmReqIE->ucTrafficID & 0xf0) >> 4) >= WMM_TSPEC_ID_NUM) {
+			DBGLOG(RLM, INFO, "TSM on TID %d is not supported\n", (prTsmReqIE->ucTrafficID & 0xf0) >> 4);
+			if (prRmRep->u2ReportFrameLen + 5 > RM_REPORT_FRAME_MAX_LENGTH)
+				rlmTxRadioMeasurementReport(prAdapter);
+			rlmComposeIncapableRmRep(prRmRep, prCurrReq->ucToken, prCurrReq->ucMeasurementType);
+			fgNewStarted = FALSE;
+			goto schedule_next;
+		}
 		prTsmReq = cnmMemAlloc(prAdapter, RAM_TYPE_BUF, sizeof(struct RM_TSM_REQ));
 		if (!prTsmReq) {
 			DBGLOG(RLM, ERROR, "No memory\n");
@@ -2165,10 +2176,12 @@ schedule_next:
 		prTsmReq->ucB0Range = prTsmReqIE->ucBin0Range;
 		prReportFrame = (P_ACTION_RM_REPORT_FRAME)prRmRep->pucReportFrameBuff;
 		COPY_MAC_ADDR(prTsmReq->aucPeerAddr, prReportFrame->aucDestAddr);
-		IE_FOR_EACH(pucIE, prCurrReq->ucLength - 3, u2OffSet) {
+		IE_FOR_EACH(pucIE, prCurrReq->ucLength - 3 - OFFSET_OF(RM_TS_MEASURE_REQ_T, aucSubElements), u2OffSet) {
 			switch (IE_ID(pucIE)) {
 			case 1: /* Triggered Reporting */
-				kalMemCopy(&prTsmReq->rTriggerCond, pucIE+2, IE_LEN(pucIE));
+				kalMemCopy(&prTsmReq->rTriggerCond, pucIE+2,
+					IE_LEN(pucIE) < sizeof(prTsmReq->rTriggerCond) ?
+					IE_LEN(pucIE) : sizeof(prTsmReq->rTriggerCond));
 				break;
 			case 221: /* Vendor Specified */
 				break; /* No vendor IE now */
@@ -2272,7 +2285,7 @@ BOOLEAN rlmFillScanMsg(P_ADAPTER_T prAdapter, P_MSG_SCN_SCAN_REQ prMsg)
 			pucIE = prBssDesc->aucIEBuf;
 			u2IELength = prBssDesc->u2IELength;
 			IE_FOR_EACH(pucIE, u2IELength, u2Offset) {
-				if (IE_ID(pucIE) != ELEM_ID_AP_CHANNEL_REPORT)
+				if (IE_ID(pucIE) != ELEM_ID_AP_CHANNEL_REPORT || !IE_LEN(pucIE))
 					continue;
 				pucChnl = ((struct IE_AP_CHNL_REPORT_T *)pucIE)->aucChnlList;
 				ucChnlNum = pucIE[1] - 1;
@@ -2300,13 +2313,13 @@ BOOLEAN rlmFillScanMsg(P_ADAPTER_T prAdapter, P_MSG_SCN_SCAN_REQ prMsg)
 	}
 	u2RemainLen = prCurrReq->ucLength - 3 - OFFSET_OF(RM_BCN_REQ_T, aucSubElements);
 	pucSubIE = &prBeaconReq->aucSubElements[0];
-	while (u2RemainLen > 0) {
+	while (u2RemainLen >= ELEM_HDR_LEN) {
 		if (IE_SIZE(pucSubIE) > u2RemainLen)
 			break;
 		switch (pucSubIE[0]) {
 		case 0: /* SSID */
 			/* length of sub-element ssid is 0 or first byte is 0, means wildcard ssid matching */
-			if (!IE_LEN(pucSubIE) || !pucSubIE[2])
+			if (!IE_LEN(pucSubIE) || IE_LEN(pucSubIE) > ELEM_MAX_LEN_SSID || !pucSubIE[2])
 				break;
 			COPY_SSID(prMsg->aucSSID, prMsg->ucSSIDLength, &pucSubIE[2], pucSubIE[1]);
 			prMsg->ucSSIDType = SCAN_REQ_SSID_SPECIFIED_ONLY;
@@ -2317,7 +2330,7 @@ BOOLEAN rlmFillScanMsg(P_ADAPTER_T prAdapter, P_MSG_SCN_SCAN_REQ prMsg)
 			UINT_8 ucChannelCnt = prApChnl->ucLength - 1;
 			UINT_8 ucIndex = 0;
 
-			if (prBeaconReq->ucChannel == 0)
+			if (prBeaconReq->ucChannel == 0 || !prApChnl->ucLength)
 				break;
 			prMsg->eScanChannel = SCAN_CHANNEL_SPECIFIED;
 			DBGLOG(RLM, INFO, "Channel number in measurement AP channel report %d\n", ucChannelCnt);
@@ -2375,7 +2388,8 @@ VOID rlmDoBeaconMeasurement(P_ADAPTER_T prAdapter, ULONG ulParam)
 			scanCollectBeaconReport(prAdapter, prBssDesc->aucIEBuf, prBssDesc->u2IELength,
 				prBssDesc->aucBSSID, &rRepParams);
 		}
-		rlmStartNextMeasurement(prAdapter, FALSE);
+		/* by message: a direct call would nest once per element of the request */
+		rlmScheduleNextRm(prAdapter);
 		return;
 	}
 	if (prConnSettings->fgIsScanReqIssued) {
@@ -2534,6 +2548,8 @@ VOID rlmProcessNeighborReportResonse(
 
 	ASSERT(prAdapter);
 	ASSERT(prNeighborResponse);
+	if (u2PacketLen < OFFSET_OF(struct ACTION_NEIGHBOR_REPORT_FRAME, aucInfoElem))
+		return;
 	DBGLOG(RLM, INFO, "Neighbor Resp From %pM, DialogToken %d\n",
 			prNeighborResponse->aucSrcAddr, prNeighborResponse->ucDialogToken);
 	aisCollectNeighborAPChannel(prAdapter,
@@ -2608,12 +2624,15 @@ VOID rlmTxRadioMeasurementReport(P_ADAPTER_T prAdapter)
 
 	if (prAdapter->rWifiVar.rAisFsmInfo.prTargetStaRec == NULL) {
 		DBGLOG(RLM, INFO, "prAdapter->rWifiVar.rAisFsmInfo.prTargetStaRec is NULL\n");
+		/* the callers go on writing in the buffer, so drop the report */
+		prRmRepParam->u2ReportFrameLen = OFFSET_OF(ACTION_RM_REPORT_FRAME, aucInfoElem);
 		return;
 	}
 
 	prMsduInfo = (P_MSDU_INFO_T) cnmMgtPktAlloc(prAdapter, prRmRepParam->u2ReportFrameLen);
 	if (!prMsduInfo) {
 		DBGLOG(RLM, INFO, "Alloc MSDU Info failed, frame length %d\n", prRmRepParam->u2ReportFrameLen);
+		prRmRepParam->u2ReportFrameLen = OFFSET_OF(ACTION_RM_REPORT_FRAME, aucInfoElem);
 		return;
 	}
 	DBGLOG(RLM, INFO, "frame length %d\n", prRmRepParam->u2ReportFrameLen);
@@ -2749,6 +2768,8 @@ static VOID rlmCalibrateRepetions(struct RADIO_MEASUREMENT_REQ_PARAMS *prRmReq)
 			return;
 		}
 		u2RemainReqLen -= u2IeSize;
+		if (u2RemainReqLen < ELEM_HDR_LEN)
+			break;
 		prCurrReq = (P_IE_MEASUREMENT_REQ_T)((PUINT_8)prCurrReq + u2IeSize);
 		u2IeSize = IE_SIZE(prCurrReq);
 	}
@@ -2768,6 +2789,10 @@ VOID rlmScheduleNextRm(P_ADAPTER_T prAdapter)
 	P_MSG_HDR_T prMsg = NULL;
 
 	prMsg = cnmMemAlloc(prAdapter, RAM_TYPE_MSG, sizeof(*prMsg));
+	if (!prMsg) {
+		DBGLOG(RLM, ERROR, "No memory for the next measurement\n");
+		return;
+	}
 	prMsg->eMsgId = MID_RLM_RM_SCHEDULE;
 	mboxSendMsg(prAdapter, MBOX_ID_0, prMsg, MSG_SEND_METHOD_BUF);
 }

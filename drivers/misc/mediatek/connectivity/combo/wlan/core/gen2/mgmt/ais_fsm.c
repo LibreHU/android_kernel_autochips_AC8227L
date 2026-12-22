@@ -3862,6 +3862,11 @@ VOID aisFsmDisconnect(IN P_ADAPTER_T prAdapter, IN BOOLEAN fgDelayIndication)
 
 	nicPmIndicateBssAbort(prAdapter, NETWORK_TYPE_AIS_INDEX);
 
+#if CFG_SUPPORT_802_11W
+	/* Before prStaRecOfAP is cleared below */
+	rsnStopSaQuery(prAdapter);
+#endif
+
 #if CFG_SUPPORT_ADHOC
 	if (prAisBssInfo->fgIsBeaconActivated) {
 		nicUpdateBeaconIETemplate(prAdapter, IE_UPD_METHOD_DELETE_ALL, NETWORK_TYPE_AIS_INDEX, 0, NULL, 0);
@@ -5820,8 +5825,8 @@ VOID aisCollectNeighborAPChannel(P_ADAPTER_T prAdapter,
 	BOOLEAN fgValidChannel = FALSE;
 
 	kalMemZero(pucChnlList, CFG_NEIGHBOR_AP_CHANNEL_NUM);
-	while (u2Length > ELEM_HDR_LEN && i < CFG_NEIGHBOR_AP_CHANNEL_NUM) {
-		fgValidChannel = rlmDomainIsLegalChannel(prAdapter,
+	while (u2Length > ELEM_HDR_LEN && IE_SIZE(prNeiRep) <= u2Length && i < CFG_NEIGHBOR_AP_CHANNEL_NUM) {
+		fgValidChannel = IE_SIZE(prNeiRep) >= sizeof(*prNeiRep) && rlmDomainIsLegalChannel(prAdapter,
 			prNeiRep->ucChnlNumber <= 14 ? BAND_2G4:BAND_5G, prNeiRep->ucChnlNumber);
 		if (fgValidChannel) {
 			*pucChnlList++ = prNeiRep->ucChnlNumber;
