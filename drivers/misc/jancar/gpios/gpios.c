@@ -51,7 +51,6 @@ unsigned int MetaZone_Read(unsigned int u4Idx, unsigned int *pu4Data);
 static int gpio_pin_ctrl_46 = -EINVAL;	/* LED */
 static int jancar_app_mute_status;
 static int gpio_pin_ctrl_26 = -EINVAL;	/* mute */
-static struct device_node *gpio_ioctl_node;
 static int gpio_pin_ctrl_24 = -EINVAL;
 
 /*
@@ -63,13 +62,15 @@ EXPORT_SYMBOL(jancar_kernel_mute_status);
 
 static int gpio_ioctl_get_pin(const char *name)
 {
+	struct device_node *node;
 	int gpio;
 
-	gpio_ioctl_node = of_find_compatible_node(NULL, NULL, GPIO_IOCTL_COMPATIBLE);
-	if (!gpio_ioctl_node)
+	node = of_find_compatible_node(NULL, NULL, GPIO_IOCTL_COMPATIBLE);
+	if (!node)
 		return -ENODEV;
 
-	gpio = of_get_named_gpio(gpio_ioctl_node, name, 0);
+	gpio = of_get_named_gpio(node, name, 0);
+	of_node_put(node);
 	/*
 	 * The stock driver calls gpio_request() even for a pin missing from the DT, and gpiolib then
 	 * prints a WARNING with a stack dump for each call ("invalid GPIO -2"). Same result, no dump.
@@ -236,16 +237,14 @@ static int __init misc_gpio_init(void)
 
 	ret = misc_register(&gpio_pin_ctrl);
 
-	gpio_ioctl_node = of_find_compatible_node(NULL, NULL, GPIO_IOCTL_COMPATIBLE);
-	if (gpio_ioctl_node) {
-		gpio_pin_ctrl_46 = of_get_named_gpio(gpio_ioctl_node, "ac8227l_pin_46", 0);
-		gpio_request(gpio_pin_ctrl_46, GPIO_IOCTL_LABEL);
+	gpio_pin_ctrl_46 = gpio_ioctl_get_pin("ac8227l_pin_46");
 #ifdef CONFIG_ATC_METAZONE
+	if (gpio_is_valid(gpio_pin_ctrl_46)) {
 		task = kthread_run(led_kthread, NULL, "led_kthread");
 		if (IS_ERR(task))
 			pr_info("led_kthread: %ld\n", PTR_ERR(task));
-#endif
 	}
+#endif
 	if (ret)
 		pr_info("Unable to register misc_gpio device.\n");
 
@@ -253,15 +252,10 @@ static int __init misc_gpio_init(void)
 	if (dir)
 		proc_create("jancar/app_mute", 0666, NULL, &jancar_app_mute_proc_fops);
 
-	gpio_ioctl_node = of_find_compatible_node(NULL, NULL, GPIO_IOCTL_COMPATIBLE);
-	if (gpio_ioctl_node) {
-		gpio_pin_ctrl_26 = of_get_named_gpio(gpio_ioctl_node, "ac8227l_pin_26", 0);
-		gpio_request(gpio_pin_ctrl_26, GPIO_IOCTL_LABEL);
-		gpio_pin_ctrl_24 = of_get_named_gpio(gpio_ioctl_node, "ac8227l_pin_24", 0);
-		gpio_request(gpio_pin_ctrl_24, GPIO_IOCTL_LABEL);
-		if (gpio_is_valid(gpio_pin_ctrl_24))
-			gpio_direction_output(gpio_pin_ctrl_24, 0);
-	}
+	gpio_pin_ctrl_26 = gpio_ioctl_get_pin("ac8227l_pin_26");
+	gpio_pin_ctrl_24 = gpio_ioctl_get_pin("ac8227l_pin_24");
+	if (gpio_is_valid(gpio_pin_ctrl_24))
+		gpio_direction_output(gpio_pin_ctrl_24, 0);
 	return ret;
 }
 

@@ -157,14 +157,9 @@ static u32 mali_cpu_clock_last_value[8] = {0,};
 
 /* Export symbols from common code: mali_user_settings.c */
 #include "mali_user_settings_db.h"
-#include <linux/delay.h>
 
-/*
- * LibreHU (JCAC10003 bring-up): marker, then a pause so that the CPU that writes the console (about
- * 0.6 ms per line on the ram console and pstore) prints it before the next step; r52 to r54 lost every
- * message after the second mali_probe() on a full hang.
- */
-#define LHU_MARK(fmt, ...) do { pr_info("LHU: " fmt "\n", ##__VA_ARGS__); msleep(20); } while (0)
+/* LibreHU: markers of the first boots (without the 20 ms pauses since the hang of r52 to r54 is fixed, r56) */
+#define LHU_MARK(fmt, ...) pr_info("LHU: " fmt "\n", ##__VA_ARGS__)
 
 EXPORT_SYMBOL(mali_set_user_setting);
 EXPORT_SYMBOL(mali_get_user_setting);
