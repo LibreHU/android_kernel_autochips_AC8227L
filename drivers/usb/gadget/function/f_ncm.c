@@ -1213,6 +1213,12 @@ static enum hrtimer_restart ncm_tx_timeout(struct hrtimer *data)
 	return HRTIMER_NORESTART;
 }
 
+/* is this area inside the received NTB ? */
+static inline bool ncm_in_ntb(struct sk_buff *skb, unsigned index, unsigned len)
+{
+	return index <= skb->len && len <= skb->len - index;
+}
+
 static int ncm_unwrap_ntb(struct gether *port,
 			  struct sk_buff *skb,
 			  struct sk_buff_head *list)
@@ -1229,6 +1235,13 @@ static int ncm_unwrap_ntb(struct gether *port,
 	const struct ndp_parser_opts *opts = ncm->parser_opts;
 	unsigned	crc_len = ncm->is_crc ? sizeof(uint32_t) : 0;
 	int		dgram_counter;
+	unsigned	dg_total = 0;
+
+	if (!ncm_in_ntb(skb, 0, opts->nth_size)) {
+		INFO(port->func.config->cdev, "Short NTB, skblen %d\n",
+			skb->len);
+		goto err;
+	}
 
 	/* dwSignature */
 	if (get_unaligned_le32(tmp) != opts->nth_sign) {
@@ -1258,8 +1271,9 @@ static int ncm_unwrap_ntb(struct gether *port,
 	/* Run through all the NDP's in the NTB */
 	do {
 		/* NCM 3.2 */
-		if (((ndp_index % 4) != 0) &&
-				(ndp_index < opts->nth_size)) {
+		if (((ndp_index % 4) != 0) ||
+				(ndp_index < opts->nth_size) ||
+				!ncm_in_ntb(skb, ndp_index, opts->ndp_size)) {
 			INFO(port->func.config->cdev, "Bad index: %#X\n",
 			     ndp_index);
 			goto err;
@@ -1283,7 +1297,8 @@ static int ncm_unwrap_ntb(struct gether *port,
 		 */
 		if ((ndp_len < opts->ndp_size
 				+ 2 * 2 * (opts->dgram_item_len * 2))
-				|| (ndp_len % opts->ndplen_align != 0)) {
+				|| (ndp_len % opts->ndplen_align != 0)
+				|| !ncm_in_ntb(skb, ndp_index, ndp_len)) {
 			INFO(port->func.config->cdev, "Bad NDP length: %#X\n",
 			     ndp_len);
 			goto err;
@@ -1304,6 +1319,20 @@ static int ncm_unwrap_ntb(struct gether *port,
 			if (dg_len < 14 + crc_len) { /* ethernet hdr + crc */
 				INFO(port->func.config->cdev,
 				     "Bad dgram length: %#X\n", dg_len);
+				goto err;
+			}
+			if (!ncm_in_ntb(skb, index, dg_len)) {
+				INFO(port->func.config->cdev,
+				     "Bad index: %#X\n", index);
+				goto err;
+			}
+			/*
+			 * Datagrams do not overlap, more data than the NTB
+			 * contains means that the NDPs are chained in a loop.
+			 */
+			dg_total += dg_len;
+			if (dg_total > skb->len) {
+				INFO(port->func.config->cdev, "Bad NDP chain\n");
 				goto err;
 			}
 			if (ncm->is_crc) {

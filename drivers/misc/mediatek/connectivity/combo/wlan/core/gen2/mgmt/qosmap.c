@@ -133,6 +133,11 @@ int qosHandleQosMapConfigure(IN P_ADAPTER_T prAdapter, IN P_SW_RFB_T prSwRfb)
 	if ((!prStaRec) || (!prStaRec->fgIsInUse))
 		return -1;
 
+	if (prSwRfb->u2PacketLen < OFFSET_OF(struct _ACTION_QOS_MAP_CONFIGURE_FRAME, qosMapSet) + ELEM_HDR_LEN ||
+	    prSwRfb->u2PacketLen < OFFSET_OF(struct _ACTION_QOS_MAP_CONFIGURE_FRAME, qosMapSet) +
+	    IE_SIZE(prRxFrame->qosMapSet))
+		return -1;
+
 	DBGLOG(INIT, INFO, "IEEE 802.11: Received Qos Map Configure Frame from " MACSTR "\n",
 		MAC2STR(prStaRec->aucMacAddr));
 

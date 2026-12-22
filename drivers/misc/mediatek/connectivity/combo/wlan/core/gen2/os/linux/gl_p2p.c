@@ -2177,6 +2177,13 @@ mtk_p2p_wext_set_key(IN struct net_device *prDev,
 			break;
 		}
 
+		/* the whole structure and the announced key have to be there */
+		if (u4ExtraSize < sizeof(struct iw_encode_ext) ||
+		    prIWEncExt->key_len > u4ExtraSize - sizeof(struct iw_encode_ext)) {
+			ret = -EINVAL;
+			break;
+		}
+
 		memset(keyStructBuf, 0, sizeof(keyStructBuf));
 
 		if ((prEnc->flags & IW_ENCODE_MODE) == IW_ENCODE_DISABLED) {	/* Key Removal */

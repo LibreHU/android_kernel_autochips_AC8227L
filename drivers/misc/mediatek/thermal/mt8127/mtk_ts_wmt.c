@@ -875,6 +875,8 @@ ssize_t wmt_wifi_algo_write(struct file *filp, const char __user *buf, size_t le
 	if (sscanf
 	    (desc, "%d %d/%d %d %d/%d %d", &tmp_up_dur, &tmp_up_num, &tmp_up_den, &tmp_low_dur,
 	     &tmp_low_num, &tmp_low_den, &tmp_low_rst_max) == 7) {
+		if (tmp_up_den == 0 || tmp_low_den == 0)
+			return -EINVAL;
 
 		up_duration = tmp_up_dur;
 		up_denominator = tmp_up_den;
@@ -937,6 +939,8 @@ ssize_t wmt_tm_wfd_write(struct file *filp, const char __user *buf, size_t len, 
 	int ret = 0;
 	char tmp[MAX_LEN] = { 0 };
 
+	len = (len < (MAX_LEN - 1)) ? len : (MAX_LEN - 1);
+
 	/* write data to the buffer */
 	if (copy_from_user(tmp, buf, len))
 		return -EFAULT;
@@ -973,6 +977,8 @@ ssize_t wmt_tm_pid_write(struct file *filp, const char __user *buf, size_t len, 
 {
 	int ret = 0;
 	char tmp[MAX_LEN] = { 0 };
+
+	len = (len < (MAX_LEN - 1)) ? len : (MAX_LEN - 1);
 
 	/* write data to the buffer */
 	if (copy_from_user(tmp, buf, len))
@@ -1053,6 +1059,7 @@ static ssize_t wmt_tm_write(struct file *filp, const char __user *buf, size_t co
 {
 	int i = 0;
 	int len = 0, time_msec = 0;
+	int num_trip = 0;
 	int trip_temp[COOLER_NUM] = { 0 };
 	int thermal_trip[COOLER_NUM] = { 0 };
 
@@ -1081,13 +1088,19 @@ static ssize_t wmt_tm_write(struct file *filp, const char __user *buf, size_t co
 
 	if (sscanf
 	    (desc,
-	     "%d %d %d %s %d %d %s %d %d %s %d %d %s %d %d %s %d %d %s %d %d %s %d %d %s %d %d %s %d %d %s %d",
-	     &g_num_trip, &trip_temp[0], &thermal_trip[0], bind0, &trip_temp[1], &thermal_trip[1],
+	     "%d %d %d %19s %d %d %19s %d %d %19s %d %d %19s %d %d %19s %d %d %19s %d %d %19s %d %d %19s %d %d %19s %d %d %19s %d",
+	     &num_trip, &trip_temp[0], &thermal_trip[0], bind0, &trip_temp[1], &thermal_trip[1],
 	     bind1, &trip_temp[2], &thermal_trip[2], bind2, &trip_temp[3], &thermal_trip[3], bind3,
 	     &trip_temp[4], &thermal_trip[4], bind4, &trip_temp[5], &thermal_trip[5], bind5,
 	     &trip_temp[6], &thermal_trip[6], bind6, &trip_temp[7], &thermal_trip[7], bind7,
 	     &trip_temp[8], &thermal_trip[8], bind8, &trip_temp[9], &thermal_trip[9], bind9,
 	     &time_msec) == 32) {
+		if (num_trip < 0 || num_trip > COOLER_NUM) {
+			tswmt_dprintk("[wmt_tm_write] bad argument\n");
+			return -EINVAL;
+		}
+		g_num_trip = num_trip;
+
 		/* unregister */
 		if (p_linux_if->thz_dev) {
 			mtk_thermal_zone_device_unregister(p_linux_if->thz_dev);

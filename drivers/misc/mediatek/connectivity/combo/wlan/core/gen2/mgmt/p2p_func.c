@@ -491,6 +491,9 @@ WLAN_STATUS p2pFuncProcessBeacon(IN P_ADAPTER_T prAdapter,
 	P_WLAN_BEACON_FRAME_T prBcnFrame = (P_WLAN_BEACON_FRAME_T) NULL;
 	P_MSDU_INFO_T prBcnMsduInfo = (P_MSDU_INFO_T) NULL;
 	PUINT_8 pucCachedIEBuf = (PUINT_8) NULL;
+	/* Size of the packet of prBeacon */
+	const UINT_32 u4MaxLen = OFFSET_OF(WLAN_BEACON_FRAME_T, aucInfoElem[0]) + MAX_IE_LENGTH;
+	UINT_32 u4HdrLen;
 
 	do {
 		ASSERT_BREAK((prAdapter != NULL) && (prBcnUpdateInfo != NULL));
@@ -514,6 +517,15 @@ WLAN_STATUS p2pFuncProcessBeacon(IN P_ADAPTER_T prAdapter,
 			ASSERT(u4NewBodyLen == 0);
 			u4NewBodyLen = prBcnUpdateInfo->u4BcnBodyLen;
 		}
+
+		u4HdrLen = pucNewBcnHdr ? u4NewHdrLen : prBcnUpdateInfo->u4BcnHdrLen;
+		if (u4HdrLen < OFFSET_OF(WLAN_BEACON_FRAME_T, aucInfoElem[0]) || u4HdrLen > u4MaxLen) {
+			DBGLOG(P2P, ERROR, "Invalid length of the Beacon head: %u\n", u4HdrLen);
+			return WLAN_STATUS_FAILURE;
+		}
+		/* An IE which is cut here is skipped by p2pFuncParseBeaconIEs() */
+		if (u4NewBodyLen > u4MaxLen - u4HdrLen)
+			u4NewBodyLen = u4MaxLen - u4HdrLen;
 
 		pucCachedIEBuf = kalMemAlloc(MAX_IE_LENGTH, VIR_MEM_TYPE);
 		if (pucCachedIEBuf == NULL) {
@@ -2080,6 +2092,7 @@ VOID p2pFuncParseBeaconIEs(IN P_ADAPTER_T prAdapter,
 	BOOLEAN ucOldSecMode = FALSE;
 	UINT_8 ucOuiType;
 	UINT_16 u2SubTypeVersion;
+	UINT_8 ucRatesLen;
 
 	do {
 		ASSERT_BREAK((prAdapter != NULL) && (prP2pBssInfo != NULL));
@@ -2119,11 +2132,14 @@ VOID p2pFuncParseBeaconIEs(IN P_ADAPTER_T prAdapter,
 			case ELEM_ID_SUP_RATES:
 				/* 1 */ /* V */
 				DBGLOG(P2P, TRACE, "Supported Rate IE\n");
+				ucRatesLen = SUP_RATES_IE(pucIE)->ucLength;
+				if (ucRatesLen > RATE_NUM)
+					ucRatesLen = RATE_NUM;
 				kalMemCopy(prP2pBssInfo->aucAllSupportedRates,
 					   SUP_RATES_IE(pucIE)->aucSupportedRates,
-					   SUP_RATES_IE(pucIE)->ucLength);
+					   ucRatesLen);
 
-				prP2pBssInfo->ucAllSupportedRatesLen = SUP_RATES_IE(pucIE)->ucLength;
+				prP2pBssInfo->ucAllSupportedRatesLen = ucRatesLen;
 
 				DBGLOG_MEM8(P2P, TRACE, SUP_RATES_IE(pucIE)->aucSupportedRates,
 					    ELEM_MAX_LEN_SUP_RATES);
@@ -2259,14 +2275,17 @@ VOID p2pFuncParseBeaconIEs(IN P_ADAPTER_T prAdapter,
 				*/
 				DBGLOG(P2P, TRACE, "Extended Supported Rate IE\n");
 				ASSERT(prP2pBssInfo->ucAllSupportedRatesLen <= RATE_NUM);
+				ucRatesLen = EXT_SUP_RATES_IE(pucIE)->ucLength;
+				if (ucRatesLen > RATE_NUM - prP2pBssInfo->ucAllSupportedRatesLen)
+					ucRatesLen = RATE_NUM - prP2pBssInfo->ucAllSupportedRatesLen;
 				kalMemCopy(&(prP2pBssInfo->aucAllSupportedRates[prP2pBssInfo->ucAllSupportedRatesLen]),
 					   EXT_SUP_RATES_IE(pucIE)->aucExtSupportedRates,
-					   EXT_SUP_RATES_IE(pucIE)->ucLength);
+					   ucRatesLen);
 
 				DBGLOG_MEM8(P2P, TRACE, EXT_SUP_RATES_IE(pucIE)->aucExtSupportedRates,
 					    EXT_SUP_RATES_IE(pucIE)->ucLength);
 
-				prP2pBssInfo->ucAllSupportedRatesLen += EXT_SUP_RATES_IE(pucIE)->ucLength;
+				prP2pBssInfo->ucAllSupportedRatesLen += ucRatesLen;
 				break;
 			case ELEM_ID_HT_OP:
 				/* 61 */ /* V */
@@ -2343,6 +2362,11 @@ VOID p2pFuncParseBeaconIEs(IN P_ADAPTER_T prAdapter,
 					    && (u2SubTypeVersion == VERSION_WPA)) {
 						kalP2PSetCipher(prAdapter->prGlueInfo, IW_AUTH_CIPHER_TKIP);
 						ucNewSecMode = TRUE;
+						/* rsnGenerateWPAIE() builds a WPA IE when none is kept here */
+						if (IE_SIZE(pucIE) > sizeof(prP2pSpecificBssInfo->aucWpaIeBuffer)) {
+							prP2pSpecificBssInfo->u2WpaIeLen = 0;
+							break;
+						}
 						kalMemCopy(prP2pSpecificBssInfo->aucWpaIeBuffer, pucIE,
 							   IE_SIZE(pucIE));
 						prP2pSpecificBssInfo->u2WpaIeLen = IE_SIZE(pucIE);
@@ -2354,6 +2378,9 @@ VOID p2pFuncParseBeaconIEs(IN P_ADAPTER_T prAdapter,
 				} else if (p2pFuncParseCheckForP2PInfoElem(prAdapter, pucIE, &ucOuiType)) {
 					/* TODO Store the whole P2P IE & generate later. */
 					/* Be aware that there may be one or more P2P IE. */
+					if (prP2pSpecificBssInfo->u2AttributeLen + IE_SIZE(pucIE) >
+						P2P_MAXIMUM_ATTRIBUTES_CACHE_SIZE)
+						break;
 					if (ucOuiType == VENDOR_OUI_TYPE_P2P) {
 						kalMemCopy(&prP2pSpecificBssInfo->aucAttributesCache
 							   [prP2pSpecificBssInfo->u2AttributeLen], pucIE,
@@ -2370,6 +2397,9 @@ VOID p2pFuncParseBeaconIEs(IN P_ADAPTER_T prAdapter,
 					}
 				} else {
 
+					if (prP2pSpecificBssInfo->u2AttributeLen + IE_SIZE(pucIE) >
+						P2P_MAXIMUM_ATTRIBUTES_CACHE_SIZE)
+						break;
 					kalMemCopy(&prP2pSpecificBssInfo->aucAttributesCache
 						   [prP2pSpecificBssInfo->u2AttributeLen], pucIE,
 						   IE_SIZE(pucIE));
@@ -2461,6 +2491,8 @@ VOID p2pFuncStoreAssocRspIEBuffer(IN P_ADAPTER_T prAdapter, IN P_SW_RFB_T prSwRf
 
 		prP2pFsmInfo = prAdapter->rWifiVar.prP2pFsmInfo;
 		prJoinInfo = &(prP2pFsmInfo->rJoinInfo);
+		if (i2IELen > (INT_16)sizeof(prJoinInfo->aucIEBuf))
+			i2IELen = sizeof(prJoinInfo->aucIEBuf);
 		prJoinInfo->u4BufLength = (UINT_32) i2IELen;
 
 		kalMemCopy(prJoinInfo->aucIEBuf, prAssocRspFrame->aucInfoElem, prJoinInfo->u4BufLength);
@@ -2768,6 +2800,9 @@ P_MSDU_INFO_T p2pFuncProcessP2pProbeRsp(IN P_ADAPTER_T prAdapter, IN P_MSDU_INFO
 		prProbeRspFrame = (P_WLAN_PROBE_RSP_FRAME_T) ((ULONG) prMgmtTxMsdu->prPacket + MAC_TX_RESERVED_FIELD);
 		ASSERT_BREAK((prProbeRspFrame->u2FrameCtrl & MASK_FRAME_TYPE) == MAC_FRAME_PROBE_RSP);
 
+		if (prMgmtTxMsdu->u2FrameLength < OFFSET_OF(WLAN_PROBE_RSP_FRAME_T, aucInfoElem))
+			break;
+
 		if (prP2pBssInfo->u2BeaconInterval)
 			prProbeRspFrame->u2BeaconInterval = prP2pBssInfo->u2BeaconInterval;
 
@@ -2785,7 +2820,7 @@ P_MSDU_INFO_T p2pFuncProcessP2pProbeRsp(IN P_ADAPTER_T prAdapter, IN P_MSDU_INFO
 		IE_FOR_EACH(pucIEBuf, u2IELength, u2Offset) {
 			switch (IE_ID(pucIEBuf)) {
 			case ELEM_ID_SSID:
-				{
+				if (IE_LEN(pucIEBuf) <= ELEM_MAX_LEN_SSID) {
 
 					COPY_SSID(prP2pBssInfo->aucSSID,
 						  prP2pBssInfo->ucSSIDLen,
@@ -3092,6 +3127,11 @@ VOID p2pFuncGenerateP2p_IEForBeacon(IN P_ADAPTER_T prAdapter, IN P_MSDU_INFO_T p
 		if (p2pFuncIsAPMode(prAdapter->rWifiVar.prP2pFsmInfo))
 			break;
 
+		/* No room for them in the packet of prBeacon */
+		if (prMsduInfo->u2FrameLength + prP2pSpeBssInfo->u2AttributeLen >
+			OFFSET_OF(WLAN_BEACON_FRAME_T, aucInfoElem[0]) + MAX_IE_LENGTH)
+			break;
+
 		pucIEBuf = (PUINT_8) ((ULONG) prMsduInfo->prPacket + (UINT_32) prMsduInfo->u2FrameLength);
 
 		kalMemCopy(pucIEBuf, prP2pSpeBssInfo->aucAttributesCache, prP2pSpeBssInfo->u2AttributeLen);
@@ -3124,6 +3164,10 @@ VOID p2pFuncGenerateWSC_IEForBeacon(IN P_ADAPTER_T prAdapter, IN P_MSDU_INFO_T p
 		return;
 
 	u2IELen = (UINT_16) kalP2PCalWSC_IELen(prAdapter->prGlueInfo, 0);
+
+	/* No room for it in the packet of prBeacon */
+	if (prMsduInfo->u2FrameLength + u2IELen > OFFSET_OF(WLAN_BEACON_FRAME_T, aucInfoElem[0]) + MAX_IE_LENGTH)
+		return;
 
 	pucBuffer = (PUINT_8) ((ULONG) prMsduInfo->prPacket + (UINT_32) prMsduInfo->u2FrameLength);
 
@@ -3489,7 +3533,8 @@ p2pFuncGetSpecAttri(IN P_ADAPTER_T prAdapter,
 	P_ATTRIBUTE_HDR_T prTargetAttri = (P_ATTRIBUTE_HDR_T) NULL;
 	BOOLEAN fgIsMore = FALSE;
 	PUINT_8 pucIE = (PUINT_8) NULL, pucAttri = (PUINT_8) NULL;
-	UINT_16 u2OffsetAttri = 0;
+	/* Wider than the 16 bits of an attribute length, for the loops below to end */
+	UINT_32 u4OffsetAttri = 0;
 	UINT_16 u2BufferLenLeft = 0;
 	UINT_8 aucWfaOui[] = VENDOR_OUI_WFA_SPECIFIC;
 
@@ -3509,7 +3554,9 @@ p2pFuncGetSpecAttri(IN P_ADAPTER_T prAdapter,
 
 		ASSERT((ULONG) prP2pIE >= (ULONG) pucIE);
 
-		u2BufferLenLeft = u2BufferLen - (UINT_16) (((ULONG) prP2pIE) - ((ULONG) pucIEBuf));
+		/* Next search: after this IE, also when it is skipped below */
+		pucIE = (PUINT_8) (((ULONG) prP2pIE) + IE_SIZE(prP2pIE));
+		u2BufferLenLeft = u2BufferLen - (UINT_16) (((ULONG) pucIE) - ((ULONG) pucIEBuf));
 
 		DBGLOG(P2P, INFO, "Find vendor id %u len %u oui %u more %u LeftLen %u\n",
 				   IE_ID(prP2pIE), IE_LEN(prP2pIE), prP2pIE->ucOuiType, fgIsMore,
@@ -3536,12 +3583,12 @@ p2pFuncGetSpecAttri(IN P_ADAPTER_T prAdapter,
 				|| (prP2pIE->aucOui[2] != aucWfaOui[2]))
 				continue;
 
-			u2OffsetAttri = 0;
+			u4OffsetAttri = 0;
 			pucAttri = prP2pIE->aucP2PAttributes;
 
 			if (ucOuiType == VENDOR_OUI_TYPE_WPS) {
 				WSC_ATTRI_FOR_EACH(pucAttri,
-					(IE_LEN(prP2pIE) - P2P_OUI_TYPE_LEN), u2OffsetAttri) {
+					(IE_LEN(prP2pIE) - P2P_OUI_TYPE_LEN), u4OffsetAttri) {
 					/*
 					 * LOG_FUNC("WSC: attri id=%u len=%u\n",
 					 * WSC_ATTRI_ID(pucAttri),
@@ -3556,7 +3603,7 @@ p2pFuncGetSpecAttri(IN P_ADAPTER_T prAdapter,
 
 			} else if (ucOuiType == VENDOR_OUI_TYPE_P2P) {
 				P2P_ATTRI_FOR_EACH(pucAttri,
-					(IE_LEN(prP2pIE) - P2P_OUI_TYPE_LEN), u2OffsetAttri) {
+					(IE_LEN(prP2pIE) - P2P_OUI_TYPE_LEN), u4OffsetAttri) {
 					/*
 					 * LOG_FUNC("P2P: attri id=%u len=%u\n",
 					 * ATTRI_ID(pucAttri), ATTRI_LEN(pucAttri));
@@ -3570,7 +3617,7 @@ p2pFuncGetSpecAttri(IN P_ADAPTER_T prAdapter,
 #if CFG_SUPPORT_WFD
 			else if (ucOuiType == VENDOR_OUI_TYPE_WFD) {
 				WFD_ATTRI_FOR_EACH(pucAttri,
-					(IE_LEN(prP2pIE) - P2P_OUI_TYPE_LEN), u2OffsetAttri) {
+					(IE_LEN(prP2pIE) - P2P_OUI_TYPE_LEN), u4OffsetAttri) {
 					/*
 					 * DBGLOG(P2P, INFO, ("WFD: attri id=%u
 					 * len=%u\n",WFD_ATTRI_ID(pucAttri),
@@ -3588,7 +3635,6 @@ p2pFuncGetSpecAttri(IN P_ADAPTER_T prAdapter,
 			/* Possible or else. */
 		}	/* ucOuiType */
 		/* P2P_OUI_TYPE_LEN */
-		pucIE = (PUINT_8) (((ULONG) prP2pIE) + IE_SIZE(prP2pIE));
 		/* prP2pIE */
 	} while (prP2pIE && fgIsMore && u2BufferLenLeft);
 

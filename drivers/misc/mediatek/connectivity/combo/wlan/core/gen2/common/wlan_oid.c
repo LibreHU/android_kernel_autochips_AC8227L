@@ -7561,6 +7561,12 @@ wlanoidSetWapiKey(IN P_ADAPTER_T prAdapter, IN PVOID pvSetBuffer, IN UINT_32 u4S
 		return WLAN_STATUS_ADAPTER_NOT_READY;
 	}
 
+	if (u4SetBufferLen < sizeof(PARAM_WPI_KEY_T)) {
+		DBGLOG(OID, WARN, "Invalid WAPI key structure length %u\n", u4SetBufferLen);
+		*pu4SetInfoLen = sizeof(PARAM_WPI_KEY_T);
+		return WLAN_STATUS_INVALID_LENGTH;
+	}
+
 	prNewKey = (P_PARAM_WPI_KEY_T) pvSetBuffer;
 
 	DBGLOG_MEM8(OID, TRACE, (PUINT_8) pvSetBuffer, 560);
@@ -11120,6 +11126,12 @@ WLAN_STATUS wlanoidTspecOperation(P_ADAPTER_T prAdapter, PVOID pvBuffer, UINT_32
 		}
 		pucItem = (PUINT_8)strtok_r(NULL, ",", (CHAR **)&pucSavedPtr);
 	}
+	/* index of aucUp2ACIMap, here and in wmmTspecSteps() */
+	if (prTspecParam->rTsInfo.ucuserPriority >= ARRAY_SIZE(aucUp2ACIMap)) {
+		DBGLOG(OID, ERROR, "invalid user priority %d\n", prTspecParam->rTsInfo.ucuserPriority);
+		cnmMemFree(prAdapter, prMsgTsOperate);
+		return WLAN_STATUS_FAILURE;
+	}
 	/* if APSD is not set in addts request, use global wmmps settings */
 	if (ucApsdSetting == 2) {
 		P_PM_PROFILE_SETUP_INFO_T prPmProf =
@@ -11204,6 +11216,10 @@ wlanoidRadioMeasurementIT(P_ADAPTER_T prAdapter, PVOID pvBuffer, UINT_32 u4Buffe
 
 	pucItem = strtok_r((CHAR *)pvBuffer, ",", (CHAR **)&pucSavedPtr);
 	while (pucItem) {
+		if (j >= sizeof(aucPacket)) {
+			DBGLOG(OID, ERROR, "more than %zu bytes\n", sizeof(aucPacket));
+			return WLAN_STATUS_FAILURE;
+		}
 		ucByte = *pucItem;
 		i = 0;
 		while (ucByte) {

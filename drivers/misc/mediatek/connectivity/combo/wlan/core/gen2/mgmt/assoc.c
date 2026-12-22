@@ -826,7 +826,8 @@ assocCheckRxReAssocRspFrameStatus(IN P_ADAPTER_T prAdapter, IN P_SW_RFB_T prSwRf
 		 * OID_802_11_ASSOCIATION_INFORMATION.
 		 */
 		kalUpdateReAssocRspInfo(prAdapter->prGlueInfo,
-					(PUINT_8) &prAssocRspFrame->u2CapInfo, (UINT_32) (prSwRfb->u2PacketLen));
+					(PUINT_8) &prAssocRspFrame->u2CapInfo,
+					(UINT_32) (prSwRfb->u2PacketLen - prSwRfb->u2HeaderLen));
 #endif
 	}
 	/* 4 <5> Update CAP_INFO and ASSOC_ID */
@@ -1126,6 +1127,10 @@ WLAN_STATUS assocProcessRxAssocReqFrame(IN P_ADAPTER_T prAdapter, IN P_SW_RFB_T 
 	u2RxFrameCtrl = prAssocReqFrame->u2FrameCtrl;	/* NOTE(Kevin): Optimized for ARM */
 	u2RxFrameCtrl &= MASK_FRAME_TYPE;
 	if (u2RxFrameCtrl == MAC_FRAME_REASSOC_REQ) {
+		if ((prSwRfb->u2PacketLen - prSwRfb->u2HeaderLen) <
+		    (OFFSET_OF(WLAN_REASSOC_REQ_FRAME_T, aucInfoElem[0]) - WLAN_MAC_MGMT_HEADER_LEN))
+			return WLAN_STATUS_FAILURE;
+
 		prStaRec->fgIsReAssoc = TRUE;
 
 		u2IELength = (prSwRfb->u2PacketLen - prSwRfb->u2HeaderLen) -
@@ -1180,6 +1185,8 @@ WLAN_STATUS assocProcessRxAssocReqFrame(IN P_ADAPTER_T prAdapter, IN P_SW_RFB_T 
 				prIeExtSupportedRate = EXT_SUP_RATES_IE(pucIE);
 			break;
 		case ELEM_ID_HT_CAP:
+			if (IE_LEN(pucIE) < 2)
+				break;
 			prStaRec->ucPhyTypeSet |= PHY_TYPE_BIT_HT;
 			kalMemCopy(&prStaRec->u2HtCapInfo, &(HT_CAP_IE(pucIE)->u2HtCapInfo), 2);
 			break;

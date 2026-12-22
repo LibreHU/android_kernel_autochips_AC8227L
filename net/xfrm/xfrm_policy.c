@@ -2625,10 +2625,8 @@ static void xfrm_link_failure(struct sk_buff *skb)
 static struct dst_entry *xfrm_negative_advice(struct dst_entry *dst)
 {
 	if (dst) {
-		if (dst->obsolete) {
-			dst_release(dst);
+		if (dst->obsolete)
 			dst = NULL;
-		}
 	}
 	return dst;
 }

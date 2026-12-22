@@ -450,6 +450,7 @@ int32_t cmdq_sec_release_context_handle_unlocked(cmdqSecContextHandle handle)
 		/* 2. delete secContext from list */
 		list_del(&(handle->listEntry));
 		/* 3. release secure path resource in normal world */
+		kfree(handle);
 
 	} while (0);
 	return status;
@@ -507,7 +508,8 @@ cmdqSecContextHandle cmdq_sec_acquire_context_handle(uint32_t tgid)
 		/* if it dose not exist, create new one */
 		if (NULL == handle) {
 			handle = cmdq_sec_context_handle_create(tgid);
-			list_add_tail(&(handle->listEntry), &gCmdqSecContextList);
+			if (handle)
+				list_add_tail(&(handle->listEntry), &gCmdqSecContextList);
 		}
 	} while (0);
 
@@ -516,7 +518,7 @@ cmdqSecContextHandle cmdq_sec_acquire_context_handle(uint32_t tgid)
 		handle->referCount++;
 
 	CMDQ_MSG("[CMDQ]SecCtxHandle_ACQUIRE, Handle[0x%p], tgid[%d], refCount[%d]\n",
-		handle, tgid, handle->referCount);
+		handle, tgid, (handle) ? (handle->referCount) : 0);
 	mutex_unlock(&gCmdqSecContextLock);
 
 	return handle;

@@ -1685,14 +1685,6 @@ BOOLEAN bowValidateProbeReq(IN P_ADAPTER_T prAdapter, IN P_SW_RFB_T prSwRfb, OUT
 		}
 	}			/* end of IE_FOR_EACH */
 
-	IE_FOR_EACH(pucIE, u2IELength, u2Offset) {
-		if (IE_ID(pucIE) == ELEM_ID_SSID) {
-			if ((!prIeSsid) && (IE_LEN(pucIE) <= ELEM_MAX_LEN_SSID))
-				prIeSsid = (P_IE_SSID_T) pucIE;
-			break;
-		}
-	}			/* end of IE_FOR_EACH */
-
 	/* 4 <2> Check network conditions */
 	/*If BoW AP is beaconing */
 	if (prBssInfo->eCurrentOPMode == OP_MODE_BOW && g_u4Beaconing > 0) {
