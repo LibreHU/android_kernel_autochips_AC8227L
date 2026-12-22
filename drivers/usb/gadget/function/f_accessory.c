@@ -348,18 +348,37 @@ static void acc_complete_set_string(struct usb_ep *ep, struct usb_request *req)
 	}
 }
 
+/* Caller must hold dev->lock; hid may already have been freed. */
+static bool acc_hid_is_listed(struct list_head *list, struct acc_hid_dev *hid)
+{
+	struct acc_hid_dev *entry;
+
+	list_for_each_entry(entry, list, list) {
+		if (entry == hid)
+			return true;
+	}
+	return false;
+}
+
 static void acc_complete_set_hid_report_desc(struct usb_ep *ep,
 		struct usb_request *req)
 {
 	struct acc_hid_dev *hid = req->context;
-	struct acc_dev *dev = hid->dev;
+	struct acc_dev *dev = _acc_dev;
 	int length = req->actual;
+	unsigned long flags;
 
 	if (req->status != 0) {
 		pr_err("acc_complete_set_hid_report_desc, err %d\n",
 			req->status);
 		return;
 	}
+
+	spin_lock_irqsave(&dev->lock, flags);
+	/* the HID device may be gone since the request was queued */
+	if (!acc_hid_is_listed(&dev->new_hid_list, hid) ||
+			length > hid->report_desc_len - hid->report_desc_offset)
+		goto out;
 
 	memcpy(hid->report_desc + hid->report_desc_offset, req->buf, length);
 	hid->report_desc_offset += length;
@@ -369,20 +388,43 @@ static void acc_complete_set_hid_report_desc(struct usb_ep *ep,
 		 */
 		schedule_work(&dev->hid_work);
 	}
+out:
+	spin_unlock_irqrestore(&dev->lock, flags);
 }
 
 static void acc_complete_send_hid_event(struct usb_ep *ep,
 		struct usb_request *req)
 {
 	struct acc_hid_dev *hid = req->context;
+	struct acc_dev *dev = _acc_dev;
 	int length = req->actual;
+	struct hid_report_enum *report_enum;
+	struct hid_report *report;
+	u8 *buf = req->buf;
+	unsigned long flags;
 
 	if (req->status != 0) {
 		pr_err("acc_complete_send_hid_event, err %d\n", req->status);
 		return;
 	}
 
+	/* dev->lock keeps acc_hid_work() from destroying the HID device */
+	spin_lock_irqsave(&dev->lock, flags);
+	if (!acc_hid_is_listed(&dev->hid_list, hid))
+		goto out;
+
+	/* hid_report_raw_event() pads short data up to the report size */
+	report_enum = hid->hid->report_enum + HID_INPUT_REPORT;
+	report = report_enum->report_id_hash[report_enum->numbered ? buf[0] : 0];
+	if (report && DIV_ROUND_UP(report->size, 8) + report_enum->numbered >
+			USB_COMP_EP0_BUFSIZ) {
+		pr_err("acc_complete_send_hid_event, report too long\n");
+		goto out;
+	}
+
 	hid_report_raw_event(hid->hid, HID_INPUT_REPORT, req->buf, length, 1);
+out:
+	spin_unlock_irqrestore(&dev->lock, flags);
 }
 
 static int acc_hid_parse(struct hid_device *hid)
@@ -884,14 +926,12 @@ int acc_ctrlrequest(struct usb_composite_dev *cdev,
 		} else if (b_request == ACCESSORY_SET_HID_REPORT_DESC) {
 			spin_lock_irqsave(&dev->lock, flags);
 			hid = acc_hid_get(&dev->new_hid_list, w_value);
+			offset = w_index;
+			if (hid && (offset != hid->report_desc_offset
+				|| offset + w_length > hid->report_desc_len))
+				hid = NULL;
 			spin_unlock_irqrestore(&dev->lock, flags);
 			if (!hid) {
-				value = -EINVAL;
-				goto err;
-			}
-			offset = w_index;
-			if (offset != hid->report_desc_offset
-				|| offset + w_length > hid->report_desc_len) {
 				value = -EINVAL;
 				goto err;
 			}
@@ -1042,8 +1082,9 @@ kill_all_hid_devices(struct acc_dev *dev)
 static void
 acc_hid_unbind(struct acc_dev *dev)
 {
-	hid_unregister_driver(&acc_hid_driver);
+	/* off the lists first, so that no ep0 completion still uses them */
 	kill_all_hid_devices(dev);
+	hid_unregister_driver(&acc_hid_driver);
 }
 
 static void
@@ -1141,6 +1182,7 @@ static void acc_hid_work(struct work_struct *data)
 		hid = list_entry(entry, struct acc_hid_dev, list);
 		if (acc_hid_init(hid)) {
 			pr_err("can't add HID device %p\n", hid);
+			list_del(&hid->list);
 			acc_hid_delete(hid);
 		} else {
 			spin_lock_irqsave(&dev->lock, flags);
