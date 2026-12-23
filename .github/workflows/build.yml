@@ -35,12 +35,14 @@ permissions:
 
 concurrency:
   group: build-${{ github.ref_name }}
-  cancel-in-progress: true
+  # A new push waits for the end: a run stopped during the upload would leave files of two kernels in the release
+  cancel-in-progress: false
 
 jobs:
   build:
     if: github.ref_name == 'main'
-    runs-on: ubuntu-22.04
+    # ubuntu-22.04 stops working on some days from 23/03/2027 and disappears on 17/04/2027 (actions/runner-images #14254)
+    runs-on: ubuntu-24.04
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v5
@@ -49,18 +51,32 @@ jobs:
 
       - name: Host packages
         run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends bc bison flex libssl-dev cpio device-tree-compiler \
-            clang lld python3-pil qemu-user
+          sudo apt-get -o Acquire::Retries=5 update
+          sudo apt-get -o Acquire::Retries=5 install -y --no-install-recommends bc bison flex libssl-dev cpio \
+            device-tree-compiler clang lld python3-pil qemu-user ccache python-is-python3
 
       - name: Toolchain (AOSP GCC 4.9 ARM)
         run: |
           git init -q "$RUNNER_TEMP/gcc49"
           cd "$RUNNER_TEMP/gcc49"
           git remote add origin "$TOOLCHAIN_REPO"
-          git fetch -q --depth 1 origin "$TOOLCHAIN_SHA"
+          for i in 1 2 3; do git fetch -q --depth 1 origin "$TOOLCHAIN_SHA" && break; sleep 20; done
           git checkout -q FETCH_HEAD
-          echo "$RUNNER_TEMP/gcc49/bin" >> "$GITHUB_PATH"
+          # ccache in front of the two compilers (host and ARM)
+          mkdir -p "$RUNNER_TEMP/ccbin"
+          for c in gcc arm-linux-androideabi-gcc; do ln -s "$(command -v ccache)" "$RUNNER_TEMP/ccbin/$c"; done
+          echo "$RUNNER_TEMP/ccbin:$RUNNER_TEMP/gcc49/bin" >> "$GITHUB_PATH"
+
+      # Files that did not change are not compiled again (about 1 minute instead of 4)
+      # The compiler is in the key: its gcc is only a wrapper, ccache does not see a new assembler behind it
+      - name: Compiler cache
+        uses: actions/cache@v5
+        with:
+          path: ~/.cache/ccache
+          key: kernel-ccache-${{ env.TOOLCHAIN_SHA }}-${{ github.ref_name }}-${{ github.run_id }}
+          restore-keys: |
+            kernel-ccache-${{ env.TOOLCHAIN_SHA }}-${{ github.ref_name }}-
+            kernel-ccache-${{ env.TOOLCHAIN_SHA }}-
 
       - name: Configure
         run: |
@@ -72,6 +88,8 @@ jobs:
       - name: Build
         run: |
           set -o pipefail
+          export CCACHE_COMPILERCHECK=content
+          ccache -M 1G >/dev/null; ccache -z >/dev/null
           # -k: keep going after the first error, so one run lists every file that fails
           if ! make -k O=out $KMAKE HOSTCC="gcc -fcommon" -j"$(nproc)" 2>&1 | tee build.log; then
             grep -E '(error|Error [0-9]+|undefined reference|No such file)' build.log | sort -u | head -300 > errors.txt || true
@@ -79,6 +97,7 @@ jobs:
             head -100 errors.txt
             exit 1
           fi
+          ccache -s
 
       - name: Collect
         run: |
@@ -172,7 +191,11 @@ jobs:
           fi
           # boot image without the menu, published until 13/12/2026: removed from the release
           gh release delete-asset "$TAG" boot_ac8227l.img -y 2>/dev/null || true
-          gh release upload "$TAG" dist/* --clobber
+          for i in 1 2 3; do
+            gh release upload "$TAG" dist/* --clobber && exit 0
+            sleep $((i * 20))
+          done
+          echo "::error::upload to $TAG failed: its files may be of two builds, run this workflow again"; exit 1
 
       - uses: actions/upload-artifact@v6
         if: failure()
