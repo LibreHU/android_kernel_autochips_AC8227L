@@ -103,8 +103,9 @@ Détail : [BUILD.md](BUILD.md).
 - **Commandes** : `make O=out ARCH=arm SUBARCH=arm TARGET_ARCH=arm CROSS_COMPILE=arm-linux-androideabi-
   ac8227l_defconfig`, puis la même ligne avec `HOSTCC="gcc -fcommon" -j"$(nproc)"`. La CI compile avec `-k`.
 - **CI** (`.github/workflows/build.yml`) : à chaque push sur `main` sauf `*.md` / `docs/` et les commits
-  `[skip ci]` ; `concurrency` par branche avec `cancel-in-progress: true` (un push annule le build en cours). Le
-  numéro de build **rN** est le `run_number` GitHub Actions. Durée ≈ 5 min.
+  `[skip ci]` ; `concurrency` par branche, un nouveau push attend la fin du build en cours (coupé pendant l'envoi, il
+  laisserait des fichiers de deux noyaux dans la pré-version). Machine `ubuntu-24.04`. `ccache` gardé d'un build à l'autre.
+  Le numéro de build **rN** est le `run_number` GitHub Actions. Durée ≈ 5 min, moins quand peu de fichiers ont changé.
 - **Sorties** (artefact + pré-version `latest-main`) : `zImage`, `zImage-dtb`, `config`, `System.map`,
   `Module.symvers`, `build.log`, `BUILD_INFO.txt` (sha256 de chaque fichier, ligne `recovery_test cmdline append`),
   `boot_bootmenu_ac8227l.img` (seule image boot depuis le 13/12/2026), `recovery_ac8227l.img`,
