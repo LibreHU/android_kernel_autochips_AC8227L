@@ -1,7 +1,7 @@
 # KernelSU dans le noyau AC8227L (32 bits)
 
 KernelSU donne l'accès root **appli par appli** : une appli n'a rien tant que l'utilisateur ne l'a pas autorisée dans
-appli de gestion. Ajouté le 24/12/2026 dans `drivers/kernelsu/`.
+l'appli de gestion. Ajouté le 24/12/2026 dans `drivers/kernelsu/`.
 
 **État : testé dans un simulateur (QEMU, ARM 32 bits), pas encore sur un autoradio.**
 
