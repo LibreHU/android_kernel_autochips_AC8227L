@@ -2166,6 +2166,11 @@ static int selinux_vm_enough_memory(struct mm_struct *mm, long pages)
 
 /* binprm security operations */
 
+#ifdef CONFIG_KSU
+extern bool is_ksu_transition(const struct task_security_struct *old_tsec,
+			      const struct task_security_struct *new_tsec);
+#endif
+
 static int check_nnp_nosuid(const struct linux_binprm *bprm,
 			    const struct task_security_struct *old_tsec,
 			    const struct task_security_struct *new_tsec)
@@ -2179,6 +2184,17 @@ static int check_nnp_nosuid(const struct linux_binprm *bprm,
 
 	if (new_tsec->sid == old_tsec->sid)
 		return 0; /* No change in credentials */
+
+#ifdef CONFIG_KSU
+	/*
+	 * LibreHU: init runs "/data/adb/ksud post-fs-data" and "ksud services"
+	 * in the ksu domain, from /data (nosuid). That domain is not bounded by
+	 * init, so the transition was refused, in permissive mode too, and the
+	 * KernelSU modules never started. Same fix as the AC8257 kernels.
+	 */
+	if (!nnp && is_ksu_transition(old_tsec, new_tsec))
+		return 0;
+#endif
 
 	/*
 	 * The only transitions we permit under NNP or nosuid

@@ -221,6 +221,22 @@ bool is_init(const struct cred *cred)
 	return is_sid_match(cred, cached_init_sid, INIT_CONTEXT);
 }
 
+/*
+ * LibreHU: init (u:r:init:s0) starting a program in the ksu domain, and nothing else. Used by check_nnp_nosuid() in
+ * security/selinux/hooks.c.
+ */
+bool is_ksu_transition(const struct task_security_struct *old_tsec,
+		       const struct task_security_struct *new_tsec)
+{
+	u32 init_sid = cached_init_sid, ksu_sid = cached_su_sid;
+
+	if (!init_sid && security_secctx_to_secid(INIT_CONTEXT, strlen(INIT_CONTEXT), &init_sid))
+		return false;
+	if (!ksu_sid && security_secctx_to_secid(KERNEL_SU_CONTEXT, strlen(KERNEL_SU_CONTEXT), &ksu_sid))
+		return false;
+	return old_tsec->sid == init_sid && new_tsec->sid == ksu_sid;
+}
+
 bool is_adbd(const struct cred *cred)
 {
 	return is_sid_match(cred, cached_adbd_sid, ADBD_CONTEXT);

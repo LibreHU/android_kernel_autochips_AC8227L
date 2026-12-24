@@ -1,7 +1,7 @@
 # KernelSU dans le noyau AC8227L (32 bits)
 
 KernelSU donne l'accès root **appli par appli** : une appli n'a rien tant que l'utilisateur ne l'a pas autorisée dans
-l'appli de gestion. Ajouté le 24/12/2026 dans `drivers/kernelsu/`.
+appli de gestion. Ajouté le 24/12/2026 dans `drivers/kernelsu/`.
 
 **État : testé dans un simulateur (QEMU, ARM 32 bits), pas encore sur un autoradio.**
 
@@ -29,6 +29,8 @@ L'appli officielle KernelSU Next n'existe qu'en 64 bits : elle ne s'installe pas
 | Crochets | écrits à la main, sous `#ifdef CONFIG_KSU` : `fs/exec.c`, `fs/open.c`, `fs/stat.c`, `kernel/reboot.c`, `security/security.c`. Pas de kprobes ni de table d'appels système modifiée |
 | Appli de gestion acceptée | **une seule** : `org.librehu.ksunext`, signée par la clé des applis LibreHU (signature APK v2 seule). La clé de test publique et les clés des autres forks sont retirées |
 | Règles SELinux | la politique est copiée, modifiée à part, puis échangée sous `policy_rwlock` (`ksu_policydb_write()` et `ksu_policydb_swap()` dans `security/selinux/ss/services.c`). Le code d'origine allouait de la mémoire machine arrêtée |
+| Qui peut donner le root | l'appli de gestion, et un programme qui est déjà root (`manager_or_root`), comme KernelSU Next : la ROM LibreHU s'en sert pour donner le root à ses propres applis au démarrage (`librehu_ksugrant`, [arbre de la ROM](https://github.com/LibreHU/android_device_alps_8227l_demo)). Une appli ordinaire reste refusée |
+| Démarrage de `ksud` | `init` peut le lancer depuis `/data` (monté `nosuid`) dans le contexte `ksu` : `is_ksu_transition()`, appelée par `check_nnp_nosuid()` dans `security/selinux/hooks.c`. Sans ça, les modules ne démarrent jamais, même en SELinux permissif. Même correction que les noyaux AC8257 |
 | Root retiré | effet immédiat, même pour une appli déjà ouverte (`CONFIG_KSU_ENABLE_FULL_UID_CHECKS`) |
 | Coupé | `KSU_SELINUX_HIDE`, `KSU_FEATURE_ADBROOT`, `KSU_HOSTSREDIRECT`, `KSU_SHELL_HAS_SU_ALWAYS`, `KSU_DEBUG` |
 
@@ -43,6 +45,7 @@ SELinux d'un Android 8.1.
 | Essai | Résultat |
 |---|---|
 | Pilote, avec l'appli **publiée** (33769, `9a4d039b`) et sa vraie signature : appli reconnue, fausse appli refusée, root donné puis repris, règles SELinux, 4 programmes en parallèle | 40 contrôles sur 40, aucune alarme du noyau |
+| Vrai programme de la ROM (`librehu_ksugrant`) et `ksud` lancé par `init` depuis un `/data` `nosuid` : applis LibreHU et ViPER4Android autorisées, refus de l'utilisateur gardé, autres applis refusées, choix enregistrés, `su` avant l'arrivée de `ksud`, appli désinstallée | 16 contrôles sur 16 ; 10 échouaient sur la version du 24/12/2026 (r95) |
 | Même essai avec le code d'origine des règles SELinux | alarme « sleeping function called from invalid context » : la correction est utile |
 | Même essai avec le raccourci d'origine de `su` | une appli déjà ouverte garde le root : la correction est utile |
 | Vrai `ksud` 32 bits : démarrage, règles, module installé / lancé / retiré, shell root d'une appli autorisée | 22 contrôles sur 22 |
