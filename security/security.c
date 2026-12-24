@@ -553,6 +553,13 @@ int security_inode_mknod(struct inode *dir, struct dentry *dentry, umode_t mode,
 	return security_ops->inode_mknod(dir, dentry, mode, dev);
 }
 
+#ifdef CONFIG_KSU
+extern int ksu_inode_rename(struct inode *old_inode, struct dentry *old_dentry,
+			    struct inode *new_inode, struct dentry *new_dentry);
+extern int ksu_task_fix_setuid(struct cred *new, const struct cred *old, int flags);
+extern int ksu_file_permission(struct file *file, int mask);
+#endif
+
 int security_inode_rename(struct inode *old_dir, struct dentry *old_dentry,
 			   struct inode *new_dir, struct dentry *new_dentry,
 			   unsigned int flags)
@@ -568,6 +575,10 @@ int security_inode_rename(struct inode *old_dir, struct dentry *old_dentry,
 			return err;
 	}
 
+#ifdef CONFIG_KSU
+	/* packages.list replaced: look for the manager again */
+	ksu_inode_rename(old_dir, old_dentry, new_dir, new_dentry);
+#endif
 	return security_ops->inode_rename(old_dir, old_dentry,
 					   new_dir, new_dentry);
 }
@@ -711,6 +722,10 @@ int security_file_permission(struct file *file, int mask)
 	ret = security_ops->file_permission(file, mask);
 	if (ret)
 		return ret;
+#ifdef CONFIG_KSU
+	/* first read of init.rc by init, then nothing */
+	ksu_file_permission(file, mask);
+#endif
 
 	return fsnotify_perm(file, mask);
 }
@@ -895,6 +910,9 @@ int security_kernel_module_from_file(struct file *file)
 int security_task_fix_setuid(struct cred *new, const struct cred *old,
 			     int flags)
 {
+#ifdef CONFIG_KSU
+	ksu_task_fix_setuid(new, old, flags);
+#endif
 	return security_ops->task_fix_setuid(new, old, flags);
 }
 

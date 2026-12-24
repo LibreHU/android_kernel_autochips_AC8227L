@@ -3458,3 +3458,38 @@ int security_read_policy(void **data, size_t *len)
 	return 0;
 
 }
+
+#ifdef CONFIG_KSU
+/*
+ * KernelSU (drivers/kernelsu/selinux/rules.c) adds its types and rules to a copy of the policy, then
+ * swaps the copy in. Types are only appended, so the contexts of the SID table and the class mapping
+ * stay valid and are kept.
+ */
+int ksu_policydb_write(void *data, size_t *len)
+{
+	struct policy_file fp = { data, *len };
+	int rc;
+
+	if (!ss_initialized)
+		return -EINVAL;
+
+	read_lock(&policy_rwlock);
+	rc = policydb_write(&policydb, &fp);
+	read_unlock(&policy_rwlock);
+	if (!rc)
+		*len = (char *)fp.data - (char *)data;
+	return rc;
+}
+
+/* On return @db holds the previous policy, for the caller to destroy. */
+u32 ksu_policydb_swap(struct policydb *db)
+{
+	u32 seqno;
+
+	write_lock_irq(&policy_rwlock);
+	swap(policydb, *db);
+	seqno = ++latest_granting;
+	write_unlock_irq(&policy_rwlock);
+	return seqno;
+}
+#endif

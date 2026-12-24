@@ -23,6 +23,7 @@ le reste est en cours ([STATUS.md](STATUS.md), [KERNEL.md](KERNEL.md)). Ne pas f
 | [CARPLAY.md](CARPLAY.md) | CarPlay : fonctionnement du stock ; faits : bascule de rôle, crochets MUSB, iAP2, NCM, rôle forcé, `dual_role_usb` ; reste : PCM des appels |
 | [TOUCH.md](TOUCH.md) | tactile : pilotes (GT928 Jancar, FocalTech), nouvelle tentative à l'allumage, calibration `gt9xx_props` et `pointercal.xml` |
 | [AUDIT.md](AUDIT.md) | audit du 08/12/2026 : config contre Android O-MR1 et le stock, vermagic des modules, bugs corrigés dans les pilotes |
+| [KERNELSU.md](KERNELSU.md) | root appli par appli (KernelSU 32 bits) : origine du code, choix, essais, retour en arrière |
 | [MISSING.md](MISSING.md) | tableau complet de ce qui manque par rapport au noyau stock : fichiers absents, fonctions manquantes, source AC8257 |
 | [../README.md](../README.md) | présentation, origines, branches |
 | [../LIBREHU.md](../LIBREHU.md) | notes LibreHU (assemblage, référence stock) |

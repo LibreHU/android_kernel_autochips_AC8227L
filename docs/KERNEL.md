@@ -364,6 +364,11 @@ adb shell "su -c 'echo 0 > /sys/module/ac8227l_bringup/parameters/panic_secs'"
 adb shell "su -c 'cat /sys/module/ac8227l_bringup/parameters/time_left'"
 ```
 
+### 7.18 KernelSU (`drivers/kernelsu/`)
+
+Root appli par appli, crochets écrits à la main, une seule appli de gestion acceptée. Détail, origine et essais :
+[KERNELSU.md](KERNELSU.md). **Pas essayé sur une unité.**
+
 ## 8. Interfaces créées ou changées par LibreHU (récapitulatif)
 
 | Chemin | Pilote | Depuis |

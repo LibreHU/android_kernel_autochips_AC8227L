@@ -91,3 +91,5 @@ with one experimental `boot_bootmenu_ac8227l.img` for 21R7 and 80R6 and two 21R7
 
 GPL-2.0, as the imported sources (see `COPYING`). Credit to MediaTek, Autochips, the
 obraxys and Iscle trees, the amazon-oss / LineageOS contributors and the original vendors.
+KernelSU driver (`drivers/kernelsu/`, GPL-2.0, [docs/KERNELSU.md](docs/KERNELSU.md)): tiann and the KernelSU
+contributors, rifsxd (KernelSU Next), rsuntk and backslashxx (old kernels and 32-bit ARM).

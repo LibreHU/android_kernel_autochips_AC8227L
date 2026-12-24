@@ -1294,3 +1294,9 @@ CONFIG_JANCAR_IR_TV=y
 CONFIG_JANCAR_MFI_ENCRYPT=y
 # CarPlay helpers of the stock kernel (role switch, /sys/carplay, /sys/atc2ctl)
 CONFIG_ATC_CARPLAY_FEATURE=y
+# KernelSU (drivers/kernelsu): root granted app by app, hooks written in fs/, kernel/reboot.c and security/security.c
+CONFIG_KSU=y
+# CONFIG_KSU_LSM_SECURITY_HOOKS is not set
+# CONFIG_KSU_TAMPER_SYSCALL_TABLE is not set
+# CONFIG_KSU_FEATURE_ADBROOT is not set
+CONFIG_KSU_ENABLE_FULL_UID_CHECKS=y
